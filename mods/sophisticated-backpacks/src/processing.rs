@@ -2314,18 +2314,30 @@ impl Plan {
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<Vec<Stack>> {
+        self.apply_matching_admitted(items, matches, max, safe_stack)
+    }
+
+    // Every old caller still uses safe_stack for both debits and output.
+    // Compaction can supply its separate exact plain registered domain.
+    fn apply_matching_admitted(
+        self,
+        items: &[Stack],
+        matches: impl Fn(&[u8], &[u8]) -> bool,
+        max: impl Fn(&[u8]) -> Option<u32>,
+        admitted: impl Fn(&[u8]) -> bool,
+    ) -> Option<Vec<Stack>> {
         let mut next = items.to_vec();
         for (slot, count) in self.debits {
-            if !safe_stack(next.get(slot)?.as_deref()?) {
+            if !admitted(next.get(slot)?.as_deref()?) {
                 return None;
             }
             debit(next.get_mut(slot)?, count)?;
         }
         for output in self.outputs {
-            if !storage_allows(&output) {
+            if !storage_allows(&output) || !admitted(&output) {
                 return None;
             }
-            insert_matching(&mut next, &output, &matches, &max)?;
+            insert_result(&mut next, &output, &matches, &max)?;
         }
         Some(next)
     }

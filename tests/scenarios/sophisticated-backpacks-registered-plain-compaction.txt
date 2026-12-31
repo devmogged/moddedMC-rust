@@ -1,0 +1,658 @@
+# Paid ordinary Survival Backpack Basic/Advanced Compactors preserve exact plain registered reciprocal material custody and annotated decoy.
+# -Seed 9237
+mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 923001: 0 tick\(s\)$ && tick query completed 923001
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1030 100 1033
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 923002: 5 tick\(s\)$ && tick query completed 923002
+await-cmd 45 \bBP_REGISTERED_COMPACT_ARENA_LOADED$ && execute if loaded 1030 100 1030 run say BP_REGISTERED_COMPACT_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart CompactPlayer
+await 45 \[bot\] joined as CompactPlayer
+bot physics manual
+await 25 ^\[bot\] did: physics manual$
+cmd gamemode survival CompactPlayer
+cmd tp CompactPlayer 1030.5 100 1031.5 0 0
+await 25 \[bot\] teleported to .*
+cmd item replace entity CompactPlayer hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={RegCompactShell:9101}]
+cmd item replace entity CompactPlayer hotbar.1 with sophisticatedbackpacks:compacting_upgrade[minecraft:custom_data={RegCompactUpgrade:9102}]
+cmd item replace entity CompactPlayer hotbar.2 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={RegCompactShell:9103}]
+cmd item replace entity CompactPlayer hotbar.3 with sophisticatedbackpacks:advanced_compacting_upgrade[minecraft:custom_data={RegCompactUpgrade:9104}]
+cmd item replace entity CompactPlayer hotbar.4 with create:zinc_ingot 9
+cmd item replace entity CompactPlayer hotbar.5 with create:cardboard 9
+cmd item replace entity CompactPlayer hotbar.6 with create:zinc_ingot 19
+cmd item replace entity CompactPlayer hotbar.7 with create:brass_ingot 9
+cmd item replace entity CompactPlayer hotbar.8 with create:andesite_alloy 9
+cmd item replace entity CompactPlayer inventory.0 with create:zinc_ingot[minecraft:custom_data={CompactDecoy:9105}] 9
+cmd item replace entity CompactPlayer inventory.1 with minecraft:emerald[minecraft:custom_data={CompactDecoy:9106}] 3
+await-cmd 45 \bBP_REGISTERED_COMPACT_REAL_FUNDS$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity CompactPlayer Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity CompactPlayer Inventory[{Slot:3b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity CompactPlayer Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:9}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity CompactPlayer Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_REAL_FUNDS
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923003: 29 tick\(s\)$ && tick query completed 923003
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923004: 47 tick\(s\)$ && tick query completed 923004
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 82 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 82\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923005: 65 tick\(s\)$ && tick query completed 923005
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:compacting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:compacting_upgrade\ 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923006: 73 tick\(s\)$ && tick query completed 923006
+bot hotbar 2
+await 25 ^\[bot\] did: hotbar\ 2$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923007: 97 tick\(s\)$ && tick query completed 923007
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923008: 115 tick\(s\)$ && tick query completed 923008
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 84 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 84\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923009: 133 tick\(s\)$ && tick query completed 923009
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_compacting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_compacting_upgrade\ 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923010: 141 tick\(s\)$ && tick query completed 923010
+await-cmd 45 \bBP_REGISTERED_COMPACT_TWO_PAID_UPGRADES$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{Slot:1b}] unless data entity CompactPlayer Inventory[{Slot:3b}] if data entity CompactPlayer Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:9}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity CompactPlayer Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_TWO_PAID_UPGRADES
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923011: 157 tick\(s\)$ && tick query completed 923011
+bot expect inventory-within 12 slot 40 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 40\ create:zinc_ingot\ 9$
+bot inventory-click 40 left
+await 25 ^\[bot\] did: inventory\-click\ 40\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923012: 175 tick\(s\)$ && tick query completed 923012
+bot expect inventory-within 12 cursor create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 9$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923013: 199 tick\(s\)$ && tick query completed 923013
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 40\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_COMPACT_BASIC_ZINC_OFFER_PAID$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{Slot:4b}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:9}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity CompactPlayer Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_BASIC_ZINC_OFFER_PAID
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot expect inventory-within 12 slot 41 create:cardboard 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 41\ create:cardboard\ 9$
+bot inventory-click 36 left
+await 25 ^\[bot\] did: inventory\-click\ 36\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923014: 217 tick\(s\)$ && tick query completed 923014
+bot expect inventory-within 12 cursor sophisticatedbackpacks:netherite_backpack 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:netherite_backpack\ 1$
+bot inventory-click 41 right
+await 25 ^\[bot\] did: inventory\-click\ 41\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923015: 241 tick\(s\)$ && tick query completed 923015
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 41\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:netherite_backpack 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:netherite_backpack\ 1$
+bot inventory-click 36 left
+await 25 ^\[bot\] did: inventory\-click\ 36\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923016: 259 tick\(s\)$ && tick query completed 923016
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_COMPACT_BASIC_CARDBOARD_OFFER_PAID$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{Slot:4b}] unless data entity CompactPlayer Inventory[{Slot:5b}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity CompactPlayer Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_BASIC_CARDBOARD_OFFER_PAID
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot expect inventory-within 12 slot 42 create:zinc_ingot 19
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 42\ create:zinc_ingot\ 19$
+bot inventory-click 42 left
+await 25 ^\[bot\] did: inventory\-click\ 42\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923017: 277 tick\(s\)$ && tick query completed 923017
+bot expect inventory-within 12 cursor create:zinc_ingot 19
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 19$
+bot inventory-click 38 right
+await 25 ^\[bot\] did: inventory\-click\ 38\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923018: 301 tick\(s\)$ && tick query completed 923018
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 42 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 42\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_COMPACT_ADVANCED_ZINC_OFFER_PAID$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{Slot:4b}] unless data entity CompactPlayer Inventory[{Slot:5b}] unless data entity CompactPlayer Inventory[{Slot:6b}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity CompactPlayer Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ADVANCED_ZINC_OFFER_PAID
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot expect inventory-within 12 slot 43 create:brass_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 43\ create:brass_ingot\ 9$
+bot inventory-click 38 left
+await 25 ^\[bot\] did: inventory\-click\ 38\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923019: 319 tick\(s\)$ && tick query completed 923019
+bot expect inventory-within 12 cursor sophisticatedbackpacks:netherite_backpack 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:netherite_backpack\ 1$
+bot inventory-click 43 right
+await 25 ^\[bot\] did: inventory\-click\ 43\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923020: 343 tick\(s\)$ && tick query completed 923020
+bot expect inventory-within 12 slot 43 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 43\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:netherite_backpack 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:netherite_backpack\ 1$
+bot inventory-click 38 left
+await 25 ^\[bot\] did: inventory\-click\ 38\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923021: 361 tick\(s\)$ && tick query completed 923021
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_COMPACT_ADVANCED_BRASS_OFFER_PAID$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{Slot:4b}] unless data entity CompactPlayer Inventory[{Slot:5b}] unless data entity CompactPlayer Inventory[{Slot:6b}] unless data entity CompactPlayer Inventory[{Slot:7b}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity CompactPlayer Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ADVANCED_BRASS_OFFER_PAID
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot expect inventory-within 12 slot 44 create:andesite_alloy 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 44\ create:andesite_alloy\ 9$
+bot inventory-click 44 left
+await 25 ^\[bot\] did: inventory\-click\ 44\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923022: 379 tick\(s\)$ && tick query completed 923022
+bot expect inventory-within 12 cursor create:andesite_alloy 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:andesite_alloy\ 9$
+bot inventory-click 38 right
+await 25 ^\[bot\] did: inventory\-click\ 38\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923023: 403 tick\(s\)$ && tick query completed 923023
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 44 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 44\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_COMPACT_ADVANCED_ALLOY_OFFER_PAID$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{Slot:4b}] unless data entity CompactPlayer Inventory[{Slot:5b}] unless data entity CompactPlayer Inventory[{Slot:6b}] unless data entity CompactPlayer Inventory[{Slot:7b}] unless data entity CompactPlayer Inventory[{Slot:8b}] if data entity CompactPlayer Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ADVANCED_ALLOY_OFFER_PAID
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot expect inventory-within 12 slot 9 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ create:zinc_ingot\ 9$
+bot inventory-click 9 left
+await 25 ^\[bot\] did: inventory\-click\ 9\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923024: 421 tick\(s\)$ && tick query completed 923024
+bot expect inventory-within 12 cursor create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 9$
+bot inventory-click 38 right
+await 25 ^\[bot\] did: inventory\-click\ 38\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923025: 445 tick\(s\)$ && tick query completed 923025
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:air\ 0$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923026: 453 tick\(s\)$ && tick query completed 923026
+await-cmd 45 \bBP_REGISTERED_COMPACT_ANNOTATED_OFFER_STORED$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"create:zinc_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:cardboard"}] unless data entity CompactPlayer Inventory[{id:"create:brass_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy"}] unless data entity CompactPlayer Inventory[{id:"create:zinc_block"}] unless data entity CompactPlayer Inventory[{id:"create:cardboard_block"}] unless data entity CompactPlayer Inventory[{id:"create:brass_block"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy_block"}] unless data entity CompactPlayer Inventory[{Slot:9b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ANNOTATED_OFFER_STORED
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923027: 477 tick\(s\)$ && tick query completed 923027
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 9$
+bot expect inventory-within 12 slot 1 create:cardboard 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:cardboard\ 1$
+bot expect inventory-within 12 slot 2 create:cardboard_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:cardboard_block\ 2$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923028: 495 tick\(s\)$ && tick query completed 923028
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:compacting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:compacting_upgrade\ 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923029: 503 tick\(s\)$ && tick query completed 923029
+bot hotbar 2
+await 25 ^\[bot\] did: hotbar\ 2$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923030: 527 tick\(s\)$ && tick query completed 923030
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot expect inventory-within 12 slot 1 create:zinc_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:zinc_block\ 2$
+bot expect inventory-within 12 slot 2 create:brass_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:brass_block\ 1$
+bot expect inventory-within 12 slot 3 create:andesite_alloy_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ create:andesite_alloy_block\ 1$
+bot expect inventory-within 12 slot 4 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ create:zinc_ingot\ 9$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923031: 545 tick\(s\)$ && tick query completed 923031
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_compacting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_compacting_upgrade\ 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923032: 553 tick\(s\)$ && tick query completed 923032
+await-cmd 45 \bBP_REGISTERED_COMPACT_WARM_TWO_INDEPENDENT_BANKS$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"create:zinc_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:cardboard"}] unless data entity CompactPlayer Inventory[{id:"create:brass_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy"}] unless data entity CompactPlayer Inventory[{id:"create:zinc_block"}] unless data entity CompactPlayer Inventory[{id:"create:cardboard_block"}] unless data entity CompactPlayer Inventory[{id:"create:brass_block"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy_block"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_WARM_TWO_INDEPENDENT_BANKS
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 923033: 553 tick\(s\)$ && tick query completed 923033
+botstart CompactPlayer
+await 45 \[bot\] joined as CompactPlayer
+bot physics manual
+await 25 ^\[bot\] did: physics manual$
+await-cmd 45 \bBP_REGISTERED_COMPACT_FIRST_COLD_BOTH_BANKS$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"create:zinc_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:cardboard"}] unless data entity CompactPlayer Inventory[{id:"create:brass_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy"}] unless data entity CompactPlayer Inventory[{id:"create:zinc_block"}] unless data entity CompactPlayer Inventory[{id:"create:cardboard_block"}] unless data entity CompactPlayer Inventory[{id:"create:brass_block"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy_block"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_FIRST_COLD_BOTH_BANKS
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923034: 577 tick\(s\)$ && tick query completed 923034
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 9$
+bot expect inventory-within 12 slot 1 create:cardboard 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:cardboard\ 1$
+bot expect inventory-within 12 slot 2 create:cardboard_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:cardboard_block\ 2$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot inventory-click 0 swap-4
+await 25 ^\[bot\] did: inventory\-click\ 0\ swap\-4$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923035: 595 tick\(s\)$ && tick query completed 923035
+bot inventory-click 1 swap-5
+await 25 ^\[bot\] did: inventory\-click\ 1\ swap\-5$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923036: 613 tick\(s\)$ && tick query completed 923036
+bot inventory-click 2 swap-6
+await 25 ^\[bot\] did: inventory\-click\ 2\ swap\-6$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923037: 631 tick\(s\)$ && tick query completed 923037
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923038: 649 tick\(s\)$ && tick query completed 923038
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:compacting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:compacting_upgrade\ 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-click 0 swap-1
+await 25 ^\[bot\] did: inventory\-click\ 0\ swap\-1$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923039: 667 tick\(s\)$ && tick query completed 923039
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923040: 675 tick\(s\)$ && tick query completed 923040
+await-cmd 45 \bBP_REGISTERED_COMPACT_BASIC_COLD_PAID_RETURNS$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity CompactPlayer Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity CompactPlayer Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:cardboard_block",count:2}] unless data entity CompactPlayer Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity CompactPlayer Inventory[{id:"create:zinc_block"}] unless data entity CompactPlayer Inventory[{id:"create:brass_block"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy_block"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_BASIC_COLD_PAID_RETURNS
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot hotbar 2
+await 25 ^\[bot\] did: hotbar\ 2$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923041: 699 tick\(s\)$ && tick query completed 923041
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot expect inventory-within 12 slot 1 create:zinc_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:zinc_block\ 2$
+bot expect inventory-within 12 slot 2 create:brass_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:brass_block\ 1$
+bot expect inventory-within 12 slot 3 create:andesite_alloy_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ create:andesite_alloy_block\ 1$
+bot expect inventory-within 12 slot 4 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ create:zinc_ingot\ 9$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:air\ 0$
+bot inventory-click 0 swap-7
+await 25 ^\[bot\] did: inventory\-click\ 0\ swap\-7$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923042: 717 tick\(s\)$ && tick query completed 923042
+bot inventory-click 1 swap-8
+await 25 ^\[bot\] did: inventory\-click\ 1\ swap\-8$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923043: 735 tick\(s\)$ && tick query completed 923043
+bot inventory-click 2 swap-3
+await 25 ^\[bot\] did: inventory\-click\ 2\ swap\-3$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923044: 753 tick\(s\)$ && tick query completed 923044
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 57\ minecraft:air\ 0$
+bot inventory-click 3 left
+await 25 ^\[bot\] did: inventory\-click\ 3\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923045: 771 tick\(s\)$ && tick query completed 923045
+bot expect inventory-within 12 cursor create:andesite_alloy_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:andesite_alloy_block\ 1$
+bot inventory-click 57 left
+await 25 ^\[bot\] did: inventory\-click\ 57\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923046: 789 tick\(s\)$ && tick query completed 923046
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 58 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 58\ minecraft:air\ 0$
+bot inventory-click 4 left
+await 25 ^\[bot\] did: inventory\-click\ 4\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923047: 807 tick\(s\)$ && tick query completed 923047
+bot expect inventory-within 12 cursor create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 9$
+bot inventory-click 58 left
+await 25 ^\[bot\] did: inventory\-click\ 58\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923048: 825 tick\(s\)$ && tick query completed 923048
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923049: 843 tick\(s\)$ && tick query completed 923049
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_compacting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_compacting_upgrade\ 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot expect inventory-within 12 slot 59 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 59\ minecraft:air\ 0$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923050: 861 tick\(s\)$ && tick query completed 923050
+bot expect inventory-within 12 cursor sophisticatedbackpacks:advanced_compacting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:advanced_compacting_upgrade\ 1$
+bot inventory-click 59 left
+await 25 ^\[bot\] did: inventory\-click\ 59\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923051: 879 tick\(s\)$ && tick query completed 923051
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923052: 887 tick\(s\)$ && tick query completed 923052
+await-cmd 45 \bBP_REGISTERED_COMPACT_ALL_COLD_EXACT_RETURNS$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity CompactPlayer Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity CompactPlayer Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:cardboard_block",count:2}] if data entity CompactPlayer Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity CompactPlayer Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:zinc_block",count:2}] if data entity CompactPlayer Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity CompactPlayer Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless data entity CompactPlayer Inventory[{id:"create:brass_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ALL_COLD_EXACT_RETURNS
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923053: 903 tick\(s\)$ && tick query completed 923053
+bot expect inventory-within 12 slot 15 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 15\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 16\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 42 create:cardboard_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 42\ create:cardboard_block\ 2$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot inventory-click 42 left
+await 25 ^\[bot\] did: inventory\-click\ 42\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923054: 921 tick\(s\)$ && tick query completed 923054
+bot expect inventory-within 12 cursor create:cardboard_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:cardboard_block\ 2$
+bot inventory-click 1 right
+await 25 ^\[bot\] did: inventory\-click\ 1\ right$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923055: 939 tick\(s\)$ && tick query completed 923055
+bot expect inventory-within 12 slot 1 create:cardboard_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:cardboard_block\ 1$
+bot expect inventory-within 12 cursor create:cardboard_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:cardboard_block\ 1$
+bot inventory-click 42 left
+await 25 ^\[bot\] did: inventory\-click\ 42\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923056: 957 tick\(s\)$ && tick query completed 923056
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 create:cardboard 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:cardboard\ 4$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923057: 975 tick\(s\)$ && tick query completed 923057
+bot expect inventory-within 12 cursor create:cardboard 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:cardboard\ 4$
+bot inventory-click 15 left
+await 25 ^\[bot\] did: inventory\-click\ 15\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923058: 993 tick\(s\)$ && tick query completed 923058
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 15 create:cardboard 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 15\ create:cardboard\ 4$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 42 create:cardboard_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 42\ create:cardboard_block\ 1$
+await-cmd 45 \bBP_REGISTERED_COMPACT_REAL_PAID_CARDBOARD_REVERSE$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity CompactPlayer Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity CompactPlayer Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:cardboard_block",count:1}] if data entity CompactPlayer Inventory[{Slot:15b,id:"create:cardboard",count:4}] if data entity CompactPlayer Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity CompactPlayer Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:zinc_block",count:2}] if data entity CompactPlayer Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity CompactPlayer Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_REAL_PAID_CARDBOARD_REVERSE
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot expect inventory-within 12 slot 44 create:zinc_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 44\ create:zinc_block\ 2$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot inventory-click 44 left
+await 25 ^\[bot\] did: inventory\-click\ 44\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923059: 1011 tick\(s\)$ && tick query completed 923059
+bot expect inventory-within 12 cursor create:zinc_block 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_block\ 2$
+bot inventory-click 1 right
+await 25 ^\[bot\] did: inventory\-click\ 1\ right$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923060: 1029 tick\(s\)$ && tick query completed 923060
+bot expect inventory-within 12 slot 1 create:zinc_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:zinc_block\ 1$
+bot expect inventory-within 12 cursor create:zinc_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_block\ 1$
+bot inventory-click 44 left
+await 25 ^\[bot\] did: inventory\-click\ 44\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923061: 1047 tick\(s\)$ && tick query completed 923061
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 9$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923062: 1065 tick\(s\)$ && tick query completed 923062
+bot expect inventory-within 12 cursor create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 9$
+bot inventory-click 16 left
+await 25 ^\[bot\] did: inventory\-click\ 16\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923063: 1083 tick\(s\)$ && tick query completed 923063
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 16 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 16\ create:zinc_ingot\ 9$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 44 create:zinc_block 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 44\ create:zinc_block\ 1$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 923064: 1091 tick\(s\)$ && tick query completed 923064
+await-cmd 45 \bBP_REGISTERED_COMPACT_REAL_PAID_ZINC_REVERSE$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity CompactPlayer Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity CompactPlayer Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:cardboard_block",count:1}] if data entity CompactPlayer Inventory[{Slot:15b,id:"create:cardboard",count:4}] if data entity CompactPlayer Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity CompactPlayer Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:zinc_block",count:1}] if data entity CompactPlayer Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity CompactPlayer Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] if data entity CompactPlayer Inventory[{Slot:16b,id:"create:zinc_ingot",count:9}] unless data entity CompactPlayer Inventory[{id:"create:brass_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_REAL_PAID_ZINC_REVERSE
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 923065: 1091 tick\(s\)$ && tick query completed 923065
+botstart CompactPlayer
+await 45 \[bot\] joined as CompactPlayer
+bot physics manual
+await 25 ^\[bot\] did: physics manual$
+await-cmd 45 \bBP_REGISTERED_COMPACT_FINAL_COLD_CONSERVED$ && execute if entity @a[name=CompactPlayer,gamemode=survival,limit=1] if data entity CompactPlayer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity CompactPlayer Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity CompactPlayer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity CompactPlayer Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity CompactPlayer Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity CompactPlayer Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity CompactPlayer Inventory[{Slot:6b,id:"create:cardboard_block",count:1}] if data entity CompactPlayer Inventory[{Slot:15b,id:"create:cardboard",count:4}] if data entity CompactPlayer Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity CompactPlayer Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity CompactPlayer Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity CompactPlayer Inventory[{Slot:8b,id:"create:zinc_block",count:1}] if data entity CompactPlayer Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity CompactPlayer Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] if data entity CompactPlayer Inventory[{Slot:16b,id:"create:zinc_ingot",count:9}] unless data entity CompactPlayer Inventory[{id:"create:brass_ingot"}] unless data entity CompactPlayer Inventory[{id:"create:andesite_alloy"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_FINAL_COLD_CONSERVED
+await-cmd 45 CompactPlayer has the following entity data: \[.*\]$ && data get entity CompactPlayer Inventory
+await-cmd 45 CompactPlayer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CompactPlayer UUID
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop
