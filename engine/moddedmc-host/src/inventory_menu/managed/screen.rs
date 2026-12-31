@@ -1640,7 +1640,10 @@ mod tests {
         ));
         assert!(!only_locked_item_names_changed(
             &state,
-            &[ItemStack::new(1, &Item::BLAZE_POWDER), ItemStack::EMPTY.clone()]
+            &[
+                ItemStack::new(1, &Item::BLAZE_POWDER),
+                ItemStack::EMPTY.clone()
+            ]
         ));
         let mut changed_component = new.clone();
         let mut data = pumpkin_nbt::compound::NbtCompound::new();

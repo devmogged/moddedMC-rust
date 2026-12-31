@@ -459,8 +459,10 @@ jobs:
           first_trial=2b46479df3d0a871b4f042278c88e4629210886d
           prior_trial=5eb68b11582fdd8c355b8e9bea0a749318c11e3c
           observer_prior=f8f4d19536d63355684e826d40e2ce21cbc7280c
-          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$observer_prior" "$prior_trial" "$first_trial" "$product" "$first_product" "$initial_product" "$candidate" "$candidate_prior" "$base" "$old_base"
-          test "$(raw_parents "$PR_HEAD")" = "$observer_prior"
+          format_prior=1d6f5dd597b3611c5758b02cbdbc1277e6140390
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$format_prior" "$observer_prior" "$prior_trial" "$first_trial" "$product" "$first_product" "$initial_product" "$candidate" "$candidate_prior" "$base" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$format_prior"
+          test "$(raw_parents "$format_prior")" = "$observer_prior"
           test "$(raw_parents "$observer_prior")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
           test "$(raw_parents "$prior_trial")" = "$(printf '%s\n%s' "$first_trial" "$product")"
           test "$(raw_parents "$first_trial")" = "$first_product"
@@ -477,6 +479,7 @@ jobs:
           test "$(git --no-replace-objects rev-parse "$first_trial^{tree}")" = 0427ede9e673fda221f4b99611279bb949801cc5
           test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = 595bf69d821f33b8eb801212c4bf6672f7c914d6
           test "$(git --no-replace-objects rev-parse "$observer_prior^{tree}")" = 17d6103cab3ba56786425acf415566050d0c211e
+          test "$(git --no-replace-objects rev-parse "$format_prior^{tree}")" = c2f1d81f58e6b2d560456791cf939cb30228fa0c
           test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 825c4fe510e69540406be3ea51131ed89ecc3aea
           test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
           test "$(exact_diff "$first_product" "$first_trial")" = $'M\t.github/workflows/ci.yml'
@@ -493,7 +496,9 @@ jobs:
           test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/pumpkin\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
           test "$(exact_diff "$prior_trial" "$observer_prior")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
           test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$observer_prior" "$format_prior")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
           test "$(exact_diff "$observer_prior" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
+          test "$(exact_diff "$format_prior" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
           # The product's exact eleven leaves (including all seven public datapack members) must be unchanged.
           git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/sophisticated-storage/src/cooking.rs mods/sophisticated-storage/src/upgrade_menu.rs tests/client/sophisticated-storage-manual-recipe-award-paid.txt tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt
           test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
@@ -511,7 +516,8 @@ jobs:
           test "$(git --no-replace-objects rev-parse "$observer_prior:engine/moddedmc-host/src/inventory_menu/managed.rs")" = 11490952294a73eb4ab4867d13d18f679b36952a
           test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed.rs)" = 84be4a06611e56f19cd90942843abcb3d5728e3f
           test "$(git --no-replace-objects rev-parse "$observer_prior:engine/moddedmc-host/src/inventory_menu/managed/screen.rs")" = 1df5bfd791e82e901fe4eef5ba2b30714fe8d660
-          test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed/screen.rs)" = 6189912049c36d9e1aef09494d462e8427565dea
+          test "$(git --no-replace-objects rev-parse "$format_prior:engine/moddedmc-host/src/inventory_menu/managed/screen.rs")" = 6189912049c36d9e1aef09494d462e8427565dea
+          test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed/screen.rs)" = dbcb367812c668412150768d52fe7914f9441c29
           test "$(git rev-parse HEAD:mods/sophisticated-storage/Cargo.toml)" = c94fd281ab1e58bc6414dc050e5710012798b1f0
           test "$(git rev-parse HEAD:mods/sophisticated-storage/module-lock.json)" = b3b93296dcd1e8b9fc6890c5b292155f14bf6f3e
           test "$(git rev-parse HEAD:mods/sophisticated-storage/src/cooking.rs)" = 47d881ec88f786552c9f167af487e0d3bcd307cb
@@ -550,7 +556,7 @@ jobs:
           b0665a7b82d450316427721206bfeaf5946c3cd5007c53691271bd7462b0154a  engine/moddedmc-bot/src/main.rs
           ca74b33f41dd1e23c7b2cca770f32ea10bc00a53a4de8f9cc78943d421c07259  engine/moddedmc-host/src/inventory_menu/cooking_awards.rs
           e078e397ab4f7d1d7d7232a23bee2c9b2a329dd61ae314a75f68baf1bc417cf3  engine/moddedmc-host/src/inventory_menu/managed.rs
-          acc7fac569dd5d655300392b7ab3fde552700db81e9aa6462f6e32db82422478  engine/moddedmc-host/src/inventory_menu/managed/screen.rs
+          973422c8a00d6e1387189a2f8f7dfbc11c054e1243b2e3f6168f3936d436c098  engine/moddedmc-host/src/inventory_menu/managed/screen.rs
           5267b9171b6f4a19a87c1ebed541a57c1def25851d10a23e00ac41a2248767d1  mods/sophisticated-storage/Cargo.toml
           caeedefb751bc15babf5c413a30093cce9d4e54dc73a6256d2b7dc4ba61d2191  mods/sophisticated-storage/module-lock.json
           ff65f44295092d754fbca865bfe89157d44c9666424a689c2f7c883576a3fb02  mods/sophisticated-storage/src/cooking.rs
