@@ -49,6 +49,15 @@ struct Absorb {
     charge: f32,
 }
 
+impl Absorb {
+    fn rescan(&mut self, target: Option<[u8; 16]>, delay: Option<u16>) {
+        // The release changes the selected actor and cooldown here, but
+        // leaves a partial absorption amount intact until a later target.
+        self.target = target;
+        self.delay = delay;
+    }
+}
+
 fn next_delay(world: World<'_>) -> Option<u16> {
     Some(300 + u16::try_from(world.random_int(300)?).ok()?)
 }
@@ -201,11 +210,9 @@ impl StatefulGoal for Absorb {
             })
         }) == Some(true);
         if !engaged {
-            self.charge = 0.;
-            self.target = candidate(world, cat, api, mobs, effects);
-            // The original resets after scan even when it found a target, so
-            // the selected entity waits the second interval before the cue.
-            self.delay = next_delay(world);
+            // Both missing and newly selected targets wait the next interval.
+            // An already-started charge resumes instead of replaying its cue.
+            self.rescan(candidate(world, cat, api, mobs, effects), next_delay(world));
         }
     }
 }
@@ -233,5 +240,38 @@ mod tests {
         }
         assert!(advance_charge(&mut charge));
         assert_eq!(charge, 0.0);
+    }
+
+    #[test]
+    fn missing_target_rescan_keeps_the_same_partial_charge_until_reacquisition() {
+        let mut goal = Absorb::default();
+        goal.rescan(Some([1; 16]), Some(300));
+        assert_eq!(goal.charge, 0.0);
+        goal.charge = 1.0;
+        for _ in 0..7 {
+            assert!(!advance_charge(&mut goal.charge));
+        }
+        let partial = goal.charge.to_bits();
+        goal.rescan(None, Some(300));
+        assert_eq!(goal.target, None);
+        for _ in 0..300 {
+            assert!(still_waiting(goal.delay.as_mut().unwrap()));
+        }
+        assert!(!still_waiting(goal.delay.as_mut().unwrap()));
+        assert_eq!(goal.charge.to_bits(), partial);
+
+        goal.rescan(Some([2; 16]), Some(599));
+        assert_eq!(goal.target, Some([2; 16]));
+        for _ in 0..599 {
+            assert!(still_waiting(goal.delay.as_mut().unwrap()));
+        }
+        assert!(!still_waiting(goal.delay.as_mut().unwrap()));
+        assert_eq!(goal.charge.to_bits(), partial);
+        assert!(goal.charge > 0.0);
+        for _ in 0..12 {
+            assert!(!advance_charge(&mut goal.charge));
+        }
+        assert!(advance_charge(&mut goal.charge));
+        assert_eq!(goal.charge, 0.0);
     }
 }

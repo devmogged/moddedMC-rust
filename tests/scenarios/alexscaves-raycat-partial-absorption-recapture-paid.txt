@@ -1,0 +1,215 @@
+# Raycat released partial absorption recapture. Real three marked spawn eggs, two paid subjects, actual sound cue, controlled local disappearance by real same-UUID cross-dimension transfer. Random intervals are measured, never injected. No original renderer or runtime proof claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
+cmd forceload add 1024 1024 1055 1055
+cmd execute in minecraft:the_nether run forceload add -1 -1 1 1
+await-cmd 180 \bRC_LOCAL_LOADED$ && execute if loaded 1024 149 1024 if loaded 1040 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1040 run say RC_LOCAL_LOADED
+cmd fill 1030 149 1030 1048 149 1048 minecraft:bedrock
+cmd fill 1030 150 1030 1048 154 1048 minecraft:air
+cmd fill 1030 150 1030 1030 154 1048 minecraft:bedrock
+cmd fill 1048 150 1030 1048 154 1048 minecraft:bedrock
+cmd fill 1030 150 1030 1048 154 1030 minecraft:bedrock
+cmd fill 1030 150 1048 1048 154 1048 minecraft:bedrock
+cmd fill 1030 154 1030 1048 154 1048 minecraft:bedrock
+cmd fill 1035 150 1039 1037 152 1041 minecraft:glass
+cmd fill 1036 150 1040 1036 152 1040 minecraft:air
+cmd setworldspawn 1040 150 1044
+cmd time set midnight
+await-cmd 45 \bRC_ROOM_SAFE$ && execute if block 1040 149 1044 minecraft:bedrock if block 1040 150 1044 minecraft:air if block 1036 150 1040 minecraft:air if block 1036 151 1040 minecraft:air if block 1035 151 1040 minecraft:glass if block 1040 154 1040 minecraft:bedrock unless entity @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=18,dy=6,dz=18] unless entity @e[type=alexscaves:raycat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18] run say RC_ROOM_SAFE
+botstart raycat_witness
+await 25 \[bot\] joined as raycat_witness
+bot physics manual
+cmd gamemode survival raycat_witness
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity raycat_witness UUID
+await-cmd 45 following entity data: 20f$ && data get entity raycat_witness Health
+cmd tick sprint 40t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410101: 40 tick\(s\)$ && tick query completed 97410101
+await-cmd 45 ^The game time is 40 tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 180 \bRC_REMOTE_LOADED$ && execute in minecraft:the_nether if loaded -1 129 -1 if loaded -1 129 1 if loaded 1 129 -1 if loaded 1 129 1 run say RC_REMOTE_LOADED
+cmd execute in minecraft:the_nether run fill -1 129 -1 1 129 1 minecraft:bedrock
+cmd execute in minecraft:the_nether run fill -1 130 -1 1 133 1 minecraft:bedrock
+cmd execute in minecraft:the_nether run fill 0 130 0 0 132 0 minecraft:air
+await-cmd 45 \bRC_REMOTE_SAFE$ && execute in minecraft:the_nether if block 0 129 0 minecraft:bedrock if block 0 130 0 minecraft:air if block 0 131 0 minecraft:air if block 1 130 0 minecraft:bedrock run say RC_REMOTE_SAFE
+cmd execute in minecraft:overworld run tp raycat_witness 1040.5 150 1044.5 0 0
+await 25 \[bot\] teleported to
+cmd item replace entity raycat_witness hotbar.0 with minecraft:cow_spawn_egg[minecraft:custom_data={RaycatScope:9741}]
+cmd item replace entity raycat_witness hotbar.1 with minecraft:cow_spawn_egg[minecraft:custom_data={RaycatScope:9742}]
+cmd item replace entity raycat_witness hotbar.2 with alexscaves:spawn_egg_raycat[minecraft:custom_data={RaycatScope:9743}]
+cmd item replace entity raycat_witness hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={RaycatScope:9744}] 17
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 45 \bRC_PAY_RC_A$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] if data entity raycat_witness {SelectedItemSlot:0} if data entity raycat_witness Inventory[{Slot:0b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{RaycatScope:9741}}}] run say RC_PAY_RC_A
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look-at 1038.5 149.99 1042.5
+await 8 ^\[bot\] did: look-at 1038\.5 149\.99 1042\.5$
+bot use 1038 149 1042 up
+await 8 ^\[bot\] did: use 1038 149 1042 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410102: 45 tick\(s\)$ && tick query completed 97410102
+await-cmd 45 ^The game time is 45 tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=18,dy=6,dz=18]
+cmd tag @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] add rc_a
+await-cmd 45 \bRC_RC_A_DELIVERED$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] if entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] run say RC_RC_A_DELIVERED
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+cmd data merge entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] 1039.5 150 1040.5 0 0
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 45 \bRC_PAY_RC_B$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] if data entity raycat_witness {SelectedItemSlot:1} if data entity raycat_witness Inventory[{Slot:1b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] run say RC_PAY_RC_B
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+bot look-at 1042.5 149.99 1042.5
+await 8 ^\[bot\] did: look-at 1042\.5 149\.99 1042\.5$
+bot use 1042 149 1042 up
+await 8 ^\[bot\] did: use 1042 149 1042 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410103: 50 tick\(s\)$ && tick query completed 97410103
+await-cmd 45 ^The game time is 50 tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=!rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18]
+cmd tag @e[type=minecraft:cow,tag=!rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] add rc_b
+await-cmd 45 \bRC_RC_B_DELIVERED$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] run say RC_RC_B_DELIVERED
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+cmd data merge entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] 1043.5 150 1040.5 0 0
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 45 \bRC_PAY_RC_CAT$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] if data entity raycat_witness {SelectedItemSlot:2} if data entity raycat_witness Inventory[{Slot:2b,id:"alexscaves:spawn_egg_raycat",count:1,components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] run say RC_PAY_RC_CAT
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+bot look-at 1037.5 149.99 1043.5
+await 8 ^\[bot\] did: look-at 1037\.5 149\.99 1043\.5$
+bot use 1037 149 1043 up
+await 8 ^\[bot\] did: use 1037 149 1043 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410104: 55 tick\(s\)$ && tick query completed 97410104
+await-cmd 45 ^The game time is 55 tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:raycat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18]
+cmd tag @e[type=alexscaves:raycat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] add rc_cat
+await-cmd 45 \bRC_RC_CAT_DELIVERED$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] run say RC_RC_CAT_DELIVERED
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+cmd data merge entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] 1036.5 150 1040.5 0 0
+await-cmd 45 is 24(?:\.0+)?$ && attribute @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] minecraft:max_health get
+await-cmd 45 following entity data: 24(?:\.0)?f$ && data get entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] Health
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] Health
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity raycat_witness Inventory
+await-cmd 45 \bRC_ALL_PAID_BASE$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {Pos:[1036.5d,150.0d,1040.5d]} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {Pos:[1039.5d,150.0d,1040.5d]} if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {Pos:[1043.5d,150.0d,1040.5d]} unless data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RC_ALL_PAID_BASE
+cmd effect give @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] alexscaves:irradiated 180 0 false
+await-cmd 45 \bRC_FIRST_ONLY_IRRADIATED$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RC_FIRST_ONLY_IRRADIATED
+await-cmd 45 following entity data: 3\d{3}$ && data get entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+cmd tick sprint 590t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410105: 645 tick\(s\)$ && tick query completed 97410105
+await-cmd 45 ^The game time is 645 tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 45 \bRC_PRE_CUE_NO_TRANSFER$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RC_PRE_CUE_NO_TRANSFER
+# The real cue starts at a release random second-delay boundary. Observe it, then freeze. Require the old selected target still has its actual dose after the observed cue and seven additional actual ticks; if a delayed freeze allows completion, the fixture fails before changing target.
+cmd tick unfreeze
+await 15 The game is running normally
+await 120 \[bot\] entity sound: alexscaves:raycat_absorb \(entity \d+\)$
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^The game time is (?:6[4-9]\d|[7-9]\d\d|1[01]\d\d|12[0-9]\d) tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 45 \bRC_FIRST_CUE_UNFINISHED$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RC_FIRST_CUE_UNFINISHED
+cmd tick sprint 7t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410106: \d+ tick\(s\)$ && tick query completed 97410106
+await-cmd 45 ^The game time is \d+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 45 \bRC_SEVEN_REAL_CHARGE_TICKS$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RC_SEVEN_REAL_CHARGE_TICKS
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+await-cmd 45 following entity data: [23]\d{3}$ && data get entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+# Move the selected paid Cow to a genuinely loaded other world, not death or a synthetic target flag. The body must remain there with its own dose and same UUID; a new eligible local dose is the only candidate.
+cmd execute as @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] in minecraft:the_nether run tp @s 0.5 130 0.5 0 0
+await-cmd 45 \bRC_LOCAL_A_GONE$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] unless entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RC_LOCAL_A_GONE
+await-cmd 45 \bRC_REMOTE_A_SAME_DOSE$ && execute in minecraft:the_nether if entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] if data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier if data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] {Pos:[0.5d,130.0d,0.5d],NoAI:1b,PersistenceRequired:1b} run say RC_REMOTE_A_SAME_DOSE
+await-cmd 45 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2]
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] UUID
+await-cmd 45 following entity data: [23]\d{3}$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+cmd effect give @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] alexscaves:irradiated 180 0 false
+await-cmd 45 \bRC_RECAPTURE_B_ONLY$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18] run say RC_RECAPTURE_B_ONLY
+await-cmd 45 following entity data: 3\d{3}$ && data get entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+cmd tick sprint 624t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410107: \d+ tick\(s\)$ && tick query completed 97410107
+await-cmd 45 ^The game time is \d+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 45 \bRC_B_REAL_SINGLE_DOSE_REMOVED$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18] run say RC_B_REAL_SINGLE_DOSE_REMOVED
+await-cmd 45 \bRC_A_REMOTE_UNTOUCHED$ && execute in minecraft:the_nether if entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] if data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier if data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] {NoAI:1b,PersistenceRequired:1b} run say RC_A_REMOTE_UNTOUCHED
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18]
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18]
+await-cmd 45 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2]
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity raycat_witness UUID
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] UUID
+await-cmd 45 following entity data: [12]\d{3}$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && data get entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] Health
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity raycat_witness Inventory
+# Full completed Native Bot raw must contain exactly one raycat_absorb entity sound across this whole warm history. A second cue is a real failure even if B was reduced. No cursor-based negative is promoted to a whole-history count.
+# Save the actual post-transfer/remote state; raw completed frozen time is captured before and after cold join, then forty actual ticks allow both saved chunk tickets to warm. The external grade compares actual per-mode clocks and complete same UUID/identity/custody, never requires identical random live durations between modes.
+await-cmd 45 ^The game time is \d+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start frozen
+botstart raycat_witness
+await 30 \[bot\] joined as raycat_witness
+bot physics manual
+await-cmd 45 ^The game time is \d+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd forceload add 1024 1024 1055 1055
+cmd execute in minecraft:the_nether run forceload add -1 -1 1 1
+cmd tick sprint 40t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 97410108: \d+ tick\(s\)$ && tick query completed 97410108
+await-cmd 45 ^The game time is \d+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 180 \bRC_COLD_LOCAL_LOADED$ && execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 run say RC_COLD_LOCAL_LOADED
+await-cmd 180 \bRC_COLD_REMOTE_LOADED$ && execute in minecraft:the_nether if loaded -1 129 -1 if loaded -1 129 1 if loaded 1 129 -1 if loaded 1 129 1 run say RC_COLD_REMOTE_LOADED
+await-cmd 45 \bRC_COLD_LOCAL_PAID_CUSTODY$ && execute if entity @a[name=raycat_witness,gamemode=survival,limit=1] if data entity raycat_witness {Health:20f,DeathTime:0s} if data entity raycat_witness Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaycatScope:9744}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9741}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9741}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9742}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9742}}}}] unless data entity raycat_witness Inventory[{components:{"minecraft:custom_data":{RaycatScope:9743}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatScope:9743}}}}] if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] unless data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless entity @e[type=minecraft:cow,tag=rc_a,x=1030,y=149,z=1030,dx=18,dy=6,dz=18] if data entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] {PersistenceRequired:1b,NoAI:1b} run say RC_COLD_LOCAL_PAID_CUSTODY
+await-cmd 45 \bRC_COLD_REMOTE_A_CUSTODY$ && execute in minecraft:the_nether if entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] if data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier if data entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] {Pos:[0.5d,130.0d,0.5d],PersistenceRequired:1b,NoAI:1b} run say RC_COLD_REMOTE_A_CUSTODY
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18]
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18]
+await-cmd 45 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2]
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity raycat_witness UUID
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] UUID
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] UUID
+await-cmd 45 following entity data: [12]\d{3}$ && execute in minecraft:the_nether run data get entity @e[type=minecraft:cow,tag=rc_a,x=-1,y=129,z=-1,dx=2,dy=4,dz=2,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && data get entity @e[type=alexscaves:raycat,tag=rc_cat,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] Health
+await-cmd 45 following entity data: (?:[1-9]|[1-9]\d)(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=rc_b,x=1030,y=149,z=1030,dx=18,dy=6,dz=18,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity raycat_witness Inventory
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
