@@ -3,7 +3,7 @@
 use super::*;
 use moddedmc_api::{
     Pos,
-    equipment::{self, Equipment, Slot, SpawnRandom, vanilla_spawn_reason},
+    equipment::{self, Equipment, EquipmentDropActorKind, Slot, SpawnRandom, vanilla_spawn_reason},
     mobs::{AttributeOperation, require_attribute_modifiers},
 };
 
@@ -69,6 +69,7 @@ struct Config {
     buff_with_potion_effects: bool,
     equip_with_armor: bool,
     play_jukebox: bool,
+    drop_to_fake_players: bool,
     backpack_drop_chance: f32,
     looting_chance_increase_per_level: f32,
     leather_weight: u32,
@@ -91,6 +92,7 @@ impl Default for Config {
             buff_with_potion_effects: crate::release_settings::BUFF_WITH_POTION_EFFECTS,
             equip_with_armor: crate::release_settings::EQUIP_WITH_ARMOR,
             play_jukebox: crate::release_settings::PLAY_JUKEBOX,
+            drop_to_fake_players: false,
             backpack_drop_chance: 0.5,
             looting_chance_increase_per_level: 0.15,
             leather_weight: crate::release_settings::LEATHER_WEIGHT,
@@ -146,6 +148,15 @@ fn entity_loot_tables(data: Option<&[u8]>) -> HashMap<String, Option<String>> {
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    equipment
+        .require_equipment_drop_actor()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // The host admits these hooks only with the actual native actor policy installed.
+    // Do not register the older bool-only callback if the identity is unavailable.
+    for (name, ..) in TIERS {
+        equipment.on_equipment_drop_actor(registry, &format!("{NS}{name}"), equipment_drop)?;
+    }
     let dir = moddedmc_api::data_dir();
     let data = std::fs::read(dir.join("entity-backpacks.json"))
         .or_else(|error| {
@@ -162,13 +173,11 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .unwrap_or_default();
     let _ = CONFIG.set(config);
     let _ = LOOT_TABLES.set(entity_loot_tables(data.as_deref()));
-    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (kind, ..) in MOBS {
         equipment.on_vanilla_spawn(registry, kind, spawn)?;
     }
     for (name, ..) in TIERS {
         let id = format!("{NS}{name}");
-        equipment.on_equipment_drop(registry, &id, equipment_drop)?;
         equipment.on_equipment_conversion(registry, &id, converted)?;
     }
     Ok(())
@@ -193,21 +202,44 @@ fn converted(world: World<'_>, source: Entity<'_>, target: Entity<'_>, stack: &[
     }
 }
 
-fn equipment_drop(raw: &[u8], player_kill: bool, looting: u32) -> Option<f32> {
+fn drop_allowed(config: Config, actor: EquipmentDropActorKind) -> bool {
+    match actor {
+        EquipmentDropActorKind::NonPlayer => false,
+        EquipmentDropActorKind::ClientBackedPlayer => true,
+        EquipmentDropActorKind::SimulatedPlayer => config.drop_to_fake_players,
+    }
+}
+
+fn drop_chance(config: Config, tier: usize, looting: u32) -> f32 {
+    ((config.backpack_drop_chance.clamp(0.0, 1.0)
+        + looting as f32 * config.looting_chance_increase_per_level.clamp(0.0, 0.3))
+        * DROP_MULTIPLIER[tier])
+        .min(1.0)
+}
+
+fn equipment_drop(raw: &[u8], actor: EquipmentDropActorKind, looting: u32) -> Option<f32> {
+    equipment_drop_with_config(
+        raw,
+        actor,
+        looting,
+        CONFIG.get().copied().unwrap_or_default(),
+    )
+}
+
+fn equipment_drop_with_config(
+    raw: &[u8],
+    actor: EquipmentDropActorKind,
+    looting: u32,
+    config: Config,
+) -> Option<f32> {
     if spawned_marker(raw)? != Some(Value::Byte(1)) {
         return None;
     }
-    if !player_kill {
+    if !drop_allowed(config, actor) {
         return Some(0.0);
     }
-    let config = CONFIG.get().copied().unwrap_or_default();
     let tier = usize::from(tier(&item_id(raw)?)?);
-    Some(
-        ((config.backpack_drop_chance.clamp(0.0, 1.0)
-            + looting as f32 * config.looting_chance_increase_per_level.clamp(0.0, 0.3))
-            * DROP_MULTIPLIER[tier])
-            .min(1.0),
-    )
+    Some(drop_chance(config, tier, looting))
 }
 
 fn tier_weights(config: Config, difficulty: f32) -> (usize, [u32; 6]) {
@@ -804,5 +836,112 @@ mod tests {
         );
         assert!(entity_loot_tables(Some(br#"{"entityLootTableList":[]}"#)).is_empty());
         assert!(entity_loot_tables(Some(br#"{"entityLootTableList":null}"#)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod fake_player_drop_tests {
+    use super::*;
+
+    #[test]
+    fn fake_player_drop_defaults_off_and_requires_explicit_enable() {
+        let default = Config::default();
+        let omitted: Config = serde_json::from_str("{}").unwrap();
+        let enabled: Config = serde_json::from_str(r#"{"dropToFakePlayers":true}"#).unwrap();
+        for config in [default, omitted] {
+            assert!(!config.drop_to_fake_players);
+            assert!(drop_allowed(config, EquipmentDropActorKind::ClientBackedPlayer));
+            assert!(!drop_allowed(config, EquipmentDropActorKind::SimulatedPlayer));
+            assert!(!drop_allowed(config, EquipmentDropActorKind::NonPlayer));
+        }
+        assert!(enabled.drop_to_fake_players);
+        assert!(drop_allowed(enabled, EquipmentDropActorKind::ClientBackedPlayer));
+        assert!(drop_allowed(enabled, EquipmentDropActorKind::SimulatedPlayer));
+        assert!(!drop_allowed(enabled, EquipmentDropActorKind::NonPlayer));
+    }
+
+    #[test]
+    fn eligible_actor_keeps_original_tier_and_looting_formula() {
+        let off = Config {
+            backpack_drop_chance: 0.2,
+            looting_chance_increase_per_level: 0.15,
+            ..Config::default()
+        };
+        let on = Config {
+            drop_to_fake_players: true,
+            ..off
+        };
+        for (tier, multiplier) in DROP_MULTIPLIER.into_iter().enumerate() {
+            for looting in [0, 1, 4] {
+                let expected = ((0.2 + looting as f32 * 0.15) * multiplier).min(1.0);
+                assert_eq!(drop_chance(off, tier, looting), expected);
+                assert_eq!(drop_chance(on, tier, looting), expected);
+            }
+        }
+        let clamped = Config {
+            backpack_drop_chance: -1.0,
+            looting_chance_increase_per_level: 2.0,
+            ..off
+        };
+        assert_eq!(drop_chance(clamped, 0, 0), 0.0);
+        assert_eq!(drop_chance(clamped, 0, 1), 0.3);
+        assert_eq!(drop_chance(clamped, 5, 1), 1.0);
+    }
+
+    #[test]
+    fn spawned_and_legacy_carriers_apply_actual_actor_gate() {
+        let ordinary = marker("sophisticatedbackpacks:diamond_backpack").unwrap();
+        let off = Config {
+            backpack_drop_chance: 1.0,
+            ..Config::default()
+        };
+        let on = Config {
+            drop_to_fake_players: true,
+            ..off
+        };
+        for key in [SPAWNED, LEGACY_SPAWNED] {
+            let spawned = tank::set_field(&ordinary, key, Value::Byte(1)).unwrap();
+            for config in [off, on] {
+                assert_eq!(
+                    equipment_drop_with_config(
+                        &spawned,
+                        EquipmentDropActorKind::NonPlayer,
+                        0,
+                        config
+                    ),
+                    Some(0.0)
+                );
+                assert_eq!(
+                    equipment_drop_with_config(
+                        &spawned,
+                        EquipmentDropActorKind::ClientBackedPlayer,
+                        0,
+                        config
+                    ),
+                    Some(1.0)
+                );
+                assert_eq!(
+                    equipment_drop_with_config(
+                        &spawned,
+                        EquipmentDropActorKind::SimulatedPlayer,
+                        0,
+                        config
+                    ),
+                    Some(if config.drop_to_fake_players { 1.0 } else { 0.0 })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn unspawned_carrier_leaves_native_drop_rule_untouched() {
+        let ordinary = marker("sophisticatedbackpacks:backpack").unwrap();
+        for actor in [
+            EquipmentDropActorKind::NonPlayer,
+            EquipmentDropActorKind::ClientBackedPlayer,
+            EquipmentDropActorKind::SimulatedPlayer,
+        ] {
+            assert_eq!(equipment_drop(&ordinary, actor, 3), None);
+        }
     }
 }

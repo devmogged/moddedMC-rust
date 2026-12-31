@@ -1220,6 +1220,43 @@ impl Equipment {
         })
     }
 
+    /// Require the appended actual lethal actor equipment chance interface.
+    pub fn require_equipment_drop_actor(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_equipment_drop_actor))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_equipment_drop_actor",
+                version: 1,
+            })
+    }
+
+    /// Register a pure chance rule with the actual lethal actor class.
+    pub fn on_equipment_drop_actor(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: EquipmentDropActorChanceHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_equipment_drop_actor))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !same(&EQUIPMENT_DROP_ACTOR_CHANCE, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: checked table, borrowed registration and item, static trampoline.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_equipment_drop_actor).read())(
+                reg.reg,
+                s(item),
+                equipment_drop_actor_chance,
+            )
+        })
+    }
+
     /// Observe a converted mob that retained this mod's registered equipment.
     pub fn on_equipment_conversion(
         self,
@@ -1331,6 +1368,45 @@ unsafe extern "C" fn equipment_drop_chance(
         EQUIPMENT_DROP_CHANCE
             .get()
             .and_then(|handle| handle(unsafe { stack.bytes() }, player_kill, looting))
+            .unwrap_or(f32::NAN)
+    })
+}
+
+/// Actual lethal actor class; not the victim's historical player-kill credit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EquipmentDropActorKind {
+    NonPlayer,
+    ClientBackedPlayer,
+    SimulatedPlayer,
+}
+
+impl EquipmentDropActorKind {
+    const fn from_abi(value: u32) -> Option<Self> {
+        match value {
+            abi::equipment_drop_actor::NON_PLAYER => Some(Self::NonPlayer),
+            abi::equipment_drop_actor::CLIENT_BACKED_PLAYER => Some(Self::ClientBackedPlayer),
+            abi::equipment_drop_actor::SIMULATED_PLAYER => Some(Self::SimulatedPlayer),
+            _ => None,
+        }
+    }
+}
+
+pub type EquipmentDropActorChanceHandler = fn(&[u8], EquipmentDropActorKind, u32) -> Option<f32>;
+static EQUIPMENT_DROP_ACTOR_CHANCE: OnceLock<EquipmentDropActorChanceHandler> = OnceLock::new();
+
+unsafe extern "C" fn equipment_drop_actor_chance(
+    stack: abi::Str,
+    actor: u32,
+    looting: u32,
+) -> f32 {
+    guard("equipment drop actor", f32::NAN, || {
+        let Some(actor) = EquipmentDropActorKind::from_abi(actor) else {
+            return f32::NAN;
+        };
+        // SAFETY: the mod borrows the canonical stack only during this callback.
+        EQUIPMENT_DROP_ACTOR_CHANCE
+            .get()
+            .and_then(|handle| handle(unsafe { stack.bytes() }, actor, looting))
             .unwrap_or(f32::NAN)
     })
 }
@@ -1652,6 +1728,45 @@ unsafe extern "C" fn blocking_hurt(
             amount,
         )
     })
+}
+
+#[cfg(test)]
+mod equipment_drop_actor_tests {
+    use super::*;
+
+    #[test]
+    fn old_equipment_prefix_keeps_legacy_and_refuses_actor_policy() {
+        let old = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EquipmentV1, on_equipment_drop_actor),
+        });
+        assert!(old.require_equipment_drop_actor().is_err());
+        assert!(old.require_successful_weapon_wear().is_ok());
+        let new = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::EquipmentV1>(),
+        });
+        assert!(new.require_equipment_drop_actor().is_ok());
+    }
+
+    #[test]
+    fn unknown_actor_code_cannot_become_a_player() {
+        assert_eq!(
+            EquipmentDropActorKind::from_abi(abi::equipment_drop_actor::NON_PLAYER),
+            Some(EquipmentDropActorKind::NonPlayer)
+        );
+        assert_eq!(
+            EquipmentDropActorKind::from_abi(abi::equipment_drop_actor::CLIENT_BACKED_PLAYER),
+            Some(EquipmentDropActorKind::ClientBackedPlayer)
+        );
+        assert_eq!(
+            EquipmentDropActorKind::from_abi(abi::equipment_drop_actor::SIMULATED_PLAYER),
+            Some(EquipmentDropActorKind::SimulatedPlayer)
+        );
+        assert!(EquipmentDropActorKind::from_abi(u32::MAX).is_none());
+        // SAFETY: the unknown discriminant is rejected before accessing the stack.
+        assert!(unsafe { equipment_drop_actor_chance(abi::Str::EMPTY, u32::MAX, 0) }.is_nan());
+    }
 }
 
 #[cfg(test)]

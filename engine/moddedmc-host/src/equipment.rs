@@ -2,7 +2,7 @@
 use std::{
     collections::{HashMap, HashSet},
     ptr,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use moddedmc_api::abi::{self, Reg, Str, code};
@@ -10,7 +10,8 @@ use pumpkin_core::{
     entity::{
         EntityBase,
         living::{
-            ItemBlockingHit, ItemBlockingResult, LivingEntity, install_equipment_drop_hook,
+            EquipmentDropActorKind, ItemBlockingHit, ItemBlockingResult, LivingEntity,
+            install_equipment_drop_actor_policy, install_equipment_drop_hook,
             install_equipment_drop_policy, install_item_blocking_hook,
         },
         mob::conversion::install_equipment_conversion_hook,
@@ -144,6 +145,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     living_slot_stack,
     wear_armor_slot,
     on_successful_weapon_wear,
+    on_equipment_drop_actor,
 };
 
 unsafe extern "C" fn powder_snow_boot_marker(reg: Reg, marker: Str) -> i32 {
@@ -456,6 +458,7 @@ pub enum Hook {
     BlockingMob(abi::BlockingHitFn),
     EquipmentDrop(abi::EquipmentDropFn),
     EquipmentDropChance(abi::EquipmentDropChanceFn),
+    EquipmentDropActorChance(abi::EquipmentDropActorChanceFn),
     EquipmentConversion(abi::EquipmentConversionFn),
     PowderSnowBootMarker,
     PlayerAdmission(abi::PlayerEquipmentAdmissionFn),
@@ -476,11 +479,23 @@ struct Hooks {
     blocking_mob: HashMap<String, abi::BlockingHitFn>,
     equipment_drop: HashMap<String, abi::EquipmentDropFn>,
     equipment_drop_chance: HashMap<String, abi::EquipmentDropChanceFn>,
+    equipment_drop_actor_chance: HashMap<String, abi::EquipmentDropActorChanceFn>,
     equipment_conversion: HashMap<String, abi::EquipmentConversionFn>,
     player_admission: HashMap<String, abi::PlayerEquipmentAdmissionFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
+static EQUIPMENT_DROP_ACTOR_POLICY_READY: OnceLock<bool> = OnceLock::new();
+
+fn install_actor_policy_once(state: &OnceLock<bool>, install: impl FnOnce() -> bool) -> bool {
+    *state.get_or_init(install)
+}
+
+fn actor_policy_ready() -> bool {
+    install_actor_policy_once(&EQUIPMENT_DROP_ACTOR_POLICY_READY, || {
+        install_equipment_drop_actor_policy(equipment_drop_actor_chance)
+    })
+}
 
 fn duplicate_item_hook(id: &str, staged: Hook, item: &str, hook: Hook) -> bool {
     id == item
@@ -497,30 +512,47 @@ fn duplicate_item_hook(id: &str, staged: Hook, item: &str, hook: Hook) -> bool {
                 | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
                 | (Hook::BlockingItem(_), Hook::BlockingItem(_))
                 | (Hook::EquipmentDrop(_), Hook::EquipmentDrop(_))
-                | (Hook::EquipmentDropChance(_), Hook::EquipmentDropChance(_))
+                | (
+                    Hook::EquipmentDropChance(_) | Hook::EquipmentDropActorChance(_),
+                    Hook::EquipmentDropChance(_) | Hook::EquipmentDropActorChance(_)
+                )
                 | (Hook::EquipmentConversion(_), Hook::EquipmentConversion(_))
                 | (Hook::PlayerAdmission(_), Hook::PlayerAdmission(_))
         )
+}
+
+fn stage_item_hook(
+    staged: &mut Vec<(String, Hook)>,
+    owned: bool,
+    item: &str,
+    hook: Hook,
+    actor_ready: impl FnOnce() -> bool,
+) -> i32 {
+    if !owned {
+        return code::INVALID_DEFINITION;
+    }
+    if staged
+        .iter()
+        .any(|(id, previous)| duplicate_item_hook(id, *previous, item, hook))
+    {
+        return code::DUPLICATE_ID;
+    }
+    // An actor-aware registration is not successful unless its native dispatch
+    // was installed exactly once. A collision stays a refusal, not a map entry.
+    if matches!(hook, Hook::EquipmentDropActorChance(_)) && !actor_ready() {
+        return code::INVALID_DEFINITION;
+    }
+    staged.push((item.to_owned(), hook));
+    code::OK
 }
 
 /// Stage `hook` for one of the registering mod's own content items.
 unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
     // SAFETY: the host owns staging and the item id is borrowed for this call.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    if !(staging.content_items.iter().any(|entry| entry.id == item)
-        || matches!(hook, Hook::PlayerAdmission(_)) && crate::content::staged_item(staging, item))
-    {
-        return code::INVALID_DEFINITION;
-    }
-    let duplicate = staging
-        .equipment
-        .iter()
-        .any(|(id, staged)| duplicate_item_hook(id, *staged, item, hook));
-    if duplicate {
-        return code::DUPLICATE_ID;
-    }
-    staging.equipment.push((item.to_owned(), hook));
-    code::OK
+    let owned = staging.content_items.iter().any(|entry| entry.id == item)
+        || matches!(hook, Hook::PlayerAdmission(_)) && crate::content::staged_item(staging, item);
+    stage_item_hook(&mut staging.equipment, owned, item, hook, actor_policy_ready)
 }
 
 unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn) -> i32 {
@@ -576,6 +608,15 @@ unsafe extern "C" fn on_equipment_drop(
 ) -> i32 {
     // SAFETY: forwarded from the registering caller.
     unsafe { stage(reg, item, Hook::EquipmentDropChance(callback)) }
+}
+
+unsafe extern "C" fn on_equipment_drop_actor(
+    reg: Reg,
+    item: Str,
+    callback: abi::EquipmentDropActorChanceFn,
+) -> i32 {
+    // SAFETY: forwarded from the caller.
+    unsafe { stage(reg, item, Hook::EquipmentDropActorChance(callback)) }
 }
 
 unsafe extern "C" fn on_equipment_conversion(
@@ -1085,6 +1126,13 @@ pub fn register(staged: Vec<(String, Hook)>) {
                 }
                 hooks.equipment_drop_chance.insert(item, callback);
             }
+            Hook::EquipmentDropActorChance(callback) => {
+                // Only stage_item_hook can admit this variant for a registered item.
+                // Do not silently accept a hook that has no native dispatch.
+                assert_eq!(EQUIPMENT_DROP_ACTOR_POLICY_READY.get(), Some(&true));
+                assert!(!hooks.equipment_drop_chance.contains_key(&item));
+                hooks.equipment_drop_actor_chance.insert(item, callback);
+            }
         }
     }
 }
@@ -1131,6 +1179,32 @@ fn equipment_drop_chance(stack: &ItemStack, player_kill: bool, looting: u32) -> 
     let saved = Nbt::from(stack.to_nbt()?).write_canonical();
     // SAFETY: the saved stack is borrowed until the pure chance callback returns.
     let chance = unsafe { callback(Str::new(&saved), player_kill, looting) };
+    (0.0..=1.0).contains(&chance).then_some(chance)
+}
+
+fn equipment_drop_actor_code(actor: EquipmentDropActorKind) -> u32 {
+    match actor {
+        EquipmentDropActorKind::NonPlayer => abi::equipment_drop_actor::NON_PLAYER,
+        EquipmentDropActorKind::ClientBackedPlayer => {
+            abi::equipment_drop_actor::CLIENT_BACKED_PLAYER
+        }
+        EquipmentDropActorKind::SimulatedPlayer => abi::equipment_drop_actor::SIMULATED_PLAYER,
+    }
+}
+
+fn equipment_drop_actor_chance(
+    stack: &ItemStack,
+    actor: EquipmentDropActorKind,
+    looting: u32,
+) -> Option<f32> {
+    let callback = lock(&HOOKS)
+        .as_ref()?
+        .equipment_drop_actor_chance
+        .get(stack.item.registry_key)
+        .copied()?;
+    let saved = Nbt::from(stack.to_nbt()?).write_canonical();
+    // SAFETY: the saved stack is borrowed until the pure chance callback returns.
+    let chance = unsafe { callback(Str::new(&saved), equipment_drop_actor_code(actor), looting) };
     (0.0..=1.0).contains(&chance).then_some(chance)
 }
 
@@ -2009,6 +2083,100 @@ impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod equipment_drop_actor_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    unsafe extern "C" fn old_chance(_: Str, _: bool, _: u32) -> f32 {
+        f32::NAN
+    }
+
+    unsafe extern "C" fn actor_chance(_: Str, _: u32, _: u32) -> f32 {
+        f32::NAN
+    }
+
+    #[test]
+    fn native_actor_policy_readiness_is_confirmed_once_or_stays_refused() {
+        for installed in [false, true] {
+            let state = OnceLock::new();
+            let calls = Cell::new(0);
+            assert_eq!(
+                install_actor_policy_once(&state, || {
+                    calls.set(calls.get() + 1);
+                    installed
+                }),
+                installed
+            );
+            assert_eq!(
+                install_actor_policy_once(&state, || panic!("native policy installed twice")),
+                installed
+            );
+            assert_eq!(calls.get(), 1);
+        }
+    }
+
+    #[test]
+    fn actor_chance_stage_requires_ownership_and_native_readiness() {
+        let old = Hook::EquipmentDropChance(old_chance);
+        let new = Hook::EquipmentDropActorChance(actor_chance);
+        let mut staged = Vec::new();
+        assert_eq!(
+            stage_item_hook(&mut staged, false, "demo:bag", new, || {
+                panic!("unowned hook tried native installation")
+            }),
+            code::INVALID_DEFINITION
+        );
+        assert_eq!(
+            stage_item_hook(&mut staged, true, "demo:bag", new, || false),
+            code::INVALID_DEFINITION
+        );
+        assert!(staged.is_empty());
+        assert_eq!(
+            stage_item_hook(&mut staged, true, "demo:bag", new, || true),
+            code::OK
+        );
+        for duplicate in [old, new] {
+            assert_eq!(
+                stage_item_hook(&mut staged, true, "demo:bag", duplicate, || {
+                    panic!("duplicate hook tried native installation")
+                }),
+                code::DUPLICATE_ID
+            );
+        }
+        assert_eq!(staged.len(), 1);
+        assert_eq!(
+            stage_item_hook(&mut staged, true, "demo:other", old, || {
+                panic!("legacy chance depends on new native hook")
+            }),
+            code::OK
+        );
+        assert_eq!(
+            stage_item_hook(&mut staged, true, "demo:other", new, || {
+                panic!("duplicate legacy chance tried native installation")
+            }),
+            code::DUPLICATE_ID
+        );
+        assert_eq!(staged.len(), 2);
+    }
+
+    #[test]
+    fn native_actor_codes_are_explicit() {
+        assert_eq!(
+            equipment_drop_actor_code(EquipmentDropActorKind::NonPlayer),
+            abi::equipment_drop_actor::NON_PLAYER
+        );
+        assert_eq!(
+            equipment_drop_actor_code(EquipmentDropActorKind::ClientBackedPlayer),
+            abi::equipment_drop_actor::CLIENT_BACKED_PLAYER
+        );
+        assert_eq!(
+            equipment_drop_actor_code(EquipmentDropActorKind::SimulatedPlayer),
+            abi::equipment_drop_actor::SIMULATED_PLAYER
+        );
     }
 }
 
