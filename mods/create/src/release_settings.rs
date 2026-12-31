@@ -15,6 +15,12 @@ pub(crate) const ALLOW_SHAPELESS_IN_MIXER: bool = true;
 pub(crate) const ALLOW_STONECUTTING_ON_SAW: bool = true;
 pub(crate) const BULK_CUTTING: bool = false;
 pub(crate) const BULK_PRESSING: bool = false;
+pub(crate) const CHAIN_CONVEYOR_CAPACITY: StartupScalar<i32> = StartupScalar {
+    section: &["logistics"],
+    key: "chainConveyorCapacity",
+    default: 20,
+    bounds: Some((1, 2147483647)),
+};
 pub(crate) const DISABLE_STRESS: bool = false;
 pub(crate) const ENCHANTED_BACKTANK_CAPACITY: StartupScalar<i32> = StartupScalar {
     section: &["equipment"],
@@ -174,6 +180,7 @@ pub(crate) struct StartupSettings {
     pub(crate) fluid_tank_max_height: i32,
     pub(crate) mechanical_pump_range: u32,
     pub(crate) mechanical_arm_range: i32,
+    pub(crate) chain_conveyor_capacity: usize,
     pub(crate) harvest_partially_grown: bool,
     pub(crate) harvester_replants: bool,
     pub(crate) symmetry_wand_range: u32,
@@ -193,6 +200,7 @@ impl StartupSettings {
         fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.default,
         mechanical_pump_range: MECHANICAL_PUMP_RANGE.default as u32,
         mechanical_arm_range: MECHANICAL_ARM_RANGE.default,
+        chain_conveyor_capacity: CHAIN_CONVEYOR_CAPACITY.default as usize,
         harvest_partially_grown: HARVEST_PARTIALLY_GROWN.default,
         harvester_replants: HARVESTER_REPLANTS.default,
         symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.default as u32,
@@ -211,6 +219,7 @@ impl StartupSettings {
             fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.or_default(root),
             mechanical_pump_range: MECHANICAL_PUMP_RANGE.or_default(root) as u32,
             mechanical_arm_range: MECHANICAL_ARM_RANGE.or_default(root),
+            chain_conveyor_capacity: CHAIN_CONVEYOR_CAPACITY.or_default(root) as usize,
             harvest_partially_grown: HARVEST_PARTIALLY_GROWN.or_default(root),
             harvester_replants: HARVESTER_REPLANTS.or_default(root),
             symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.or_default(root) as u32,
