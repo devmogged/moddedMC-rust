@@ -524,6 +524,522 @@ def run(plan, root, shell, jobs, keep, *, automatic=False):
             signal.signal(sig, handler)
 
 
+# Public ordinary CI has a separate, finite case catalogue. It is not the
+# local Native manifest API above, and none of its command paths are supplied
+# by a caller. The fixed workflow authenticates the physical scripts tree
+# before importing this module.
+PUBLIC_CATALOGUE = "tests/fixtures/public-native-catalogue.json"
+PUBLIC_EMPTY = b'{"version":1,"cases":[]}\n'
+PUBLIC_REPOSITORY = "devmogged/moddedMC-rust"
+PUBLIC_BUILD_CONTROLS = ["Cargo.toml", "Cargo.lock", ".cargo/config.toml", "engine/Cargo.toml", "engine/Cargo.lock",
+                         "engine/.cargo/config.toml", "rust-toolchain.toml"]
+PUBLIC_COMMON = PUBLIC_BUILD_CONTROLS + ["scripts/pack-mod.ps1", "scripts/pack_mod.py", "scripts/mod-dependencies.json",
+                                        "scripts/scenario.ps1", "scripts/fast_scenario.py"]
+PUBLIC_CASES = json.loads(r'''{
+  "chain-capacity": {"product_branch":"dot/create-chain-conveyor-configured-capacity-paid-dec30","crate":"create","fixture":"create-chain-conveyor-configured-capacity-paid","profile":"strict-fast","preflight":true,"actor":"tester","seed":20270113,"view":3,"simulation":3,"port":31132,"source_paths":["mods/create/settings-rules.json","mods/create/src/logistics_chain.rs","mods/create/src/logistics_chain/targeting.rs","mods/create/src/release_settings.rs","mods/create/src/server_settings.rs","tests/client/create-chain-conveyor-configured-capacity-paid.txt","tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml","tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml","tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt"],"cues":["ChainCapacityLinkSelected","ChainCapacityLinkedStopped","ChainCapacityOfferFirst","ChainCapacityFirstPaid","ChainCapacityOfferSecond","ChainCapacityDestinationFull","ChainCapacityTargetFullPreimage","ChainCapacityStrandRefusedAtTarget","ChainCapacityTargetRefusalCold","ChainCapacityRecoveryPreimage","ChainCapacityRecoveredFirst","ChainCapacityStrandRetryPreimage","ChainCapacityFirstStrandPaid","ChainCapacitySourceLoopOffer","ChainCapacitySourceOneLoopOneGroup","ChainCapacityFullSourcePreimage","ChainCapacityLocalRefusalAtSource","ChainCapacitySameHeldStrandPreimage","ChainCapacitySecondStrandPaidDespiteFullSource","ChainCapacityTwoGroupItemsPreimage","ChainCapacityStillRefusesAtTwo","ChainCapacityExpandedConfigCold","ChainCapacitySameHeldThirdUnitPreimage","ChainCapacityExpandedThirdUnitPaid","ChainCapacityExactThreePreimage","ChainCapacityRefusesFourthUnit","ChainCapacityFinalColdExact"]},
+  "backpack-tool-cycle": {"product_branch":"dot/pack-bp-advanced-tool-swapper-marked-key-cycle-source-only-dec30","crate":"sophisticated-backpacks","fixture":"sophisticated-backpacks-advanced-tool-swapper-key-cycle","profile":"pwsh","preflight":false,"actor":"ToolCycle","seed":6207,"view":3,"simulation":3,"port":31132,"source_paths":["engine/moddedmc-bot/src/actions.rs","engine/moddedmc-bot/src/main.rs","mods/sophisticated-backpacks/src/tool_swapper.rs","tests/client/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt","tests/scenarios/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt"],"cues":["BP_TOOL_CYCLE_ARENA_LOADED","BP_TOOL_CYCLE_REAL_FUNDS","BP_TOOL_CYCLE_INSTALLED_AND_PAID_CARGO","BP_TOOL_CYCLE_FIRST_EXACT_A1","BP_TOOL_CYCLE_SECOND_DIAMOND_A2_BANK","BP_TOOL_CYCLE_STALE_MARKED_SUBSTITUTE_REFUSED","BP_TOOL_CYCLE_NEXT_PAID_A2","BP_TOOL_CYCLE_A2_ACTUAL_HOE_DURABILITY","BP_TOOL_CYCLE_WARM_CUSTODY","BP_TOOL_CYCLE_COLD_CUSTODY","BP_TOOL_CYCLE_FINAL_PHYSICAL_RETURNS"]},
+  "storage-cooking": {"product_branch":"dot/stateful-storage-manual-cooking-awards-current-main-source-dec30","crate":"sophisticated-storage","fixture":"sophisticated-storage-manual-recipe-award-paid","profile":"pwsh","preflight":false,"actor":"CookAwardPay","seed":6681,"view":3,"simulation":3,"port":31134,"datapack":"storage-cooking-awards","source_paths":["engine/moddedmc-bot/src/actions.rs","engine/moddedmc-bot/src/main.rs","engine/moddedmc-host/src/inventory_menu/cooking_awards.rs","mods/sophisticated-storage/src/cooking.rs","mods/sophisticated-storage/src/upgrade_menu.rs","tests/client/sophisticated-storage-manual-recipe-award-paid.txt","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta","tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt"],"cues":["CA_LOADED","CA_INITIAL_FUNDS","CA_PAID_BARREL","CA_PAID_WORKSHOP","CA_RAW_FUEL_DEBIT","CA_TWO_COMPLETIONS_NO_AWARD","CA_DISTINCT_SAME_OUTPUT_NO_AWARD","CA_LOADED_16","CA_COLD_EXACT_HISTORY","CA_WRONG_CURSOR_REFUSED","CA_PARTIAL_PAID_AWARDS_ALL_USED_ONCE","CA_FIRST_TWO_REAL_PAYER","CA_REMAINING_RESULT_NO_REPEAT","CA_LOADED_29","CA_SECOND_COLD_NO_REPLAY","CA_EMPTY_RESULT_NO_DUPLICATE"],"datapack_members":["data/storage_awards/advancement/gold_ore.json","data/storage_awards/advancement/ingredient_blocked.json","data/storage_awards/advancement/raw_gold.json","data/storage_awards/advancement/unrelated.json","data/storage_awards/loot_table/ore_recipe_reward.json","data/storage_awards/loot_table/raw_recipe_reward.json","pack.mcmeta"]},
+  "vallumraptor-elder": {"product_branch":"dot/encounters-vallumraptor-ordinary-elder-source-only-dec30","crate":"alexscaves","fixture":"alexscaves-vallumraptor-ordinary-paid-egg-elder","profile":"pwsh","preflight":true,"actor":"elder_keeper","seed":12345,"view":4,"simulation":4,"port":31134,"source_paths":["mods/alexscaves/src/lib.rs","mods/alexscaves/src/mob_catalog.rs","mods/alexscaves/src/release_entities.rs","mods/alexscaves/src/vallumraptor_elder.rs","tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt","tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt","tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt","tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt"],"cues":["RE_ARENA_LOADED","RE_SAFE_SPAWN","RE_REAL_PAYER","RE_PAID_01","RE_PAID_02","RE_PAID_03","RE_PAID_04","RE_PAID_05","RE_PAID_06","RE_PAID_07","RE_PAID_08","RE_PAID_09","RE_PAID_10","RE_PAID_11","RE_PAID_12","RE_DERIVED_BOTH_CLASSES","RE_WITNESS_PREIMAGES","RE_ELDER_REAL_SWORD","RE_ELDER_ACTUAL_ARMOR","RE_PLAIN_REAL_SWORD","RE_WARM_WOUNDS","RE_COLD_CHUNKS","RE_COLD_WOUNDS","RE_ELDER_FIRST_COLD_TICK"]}
+}''')
+PUBLIC_MAX_TEXT = 64 << 20
+PUBLIC_JAR_SIZE = 64187408
+PUBLIC_JAR_HASH = "ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96"
+
+def public_paths(case):
+    return sorted(set(PUBLIC_COMMON + case["source_paths"] +
+                      [f"mods/{case['crate']}/Cargo.toml", f"mods/{case['crate']}/module-lock.json"]))
+
+
+def public_catalogue(raw, env):
+    """Pure admission of the sole reviewed tracked data row, never a job/command manifest."""
+    need(len(raw) <= 65536, "oversized public catalogue")
+    def unique(pairs):
+        result = dict(pairs)
+        need(len(result) == len(pairs), "duplicate public catalogue key")
+        return result
+    data = json.loads(raw, object_pairs_hook=unique)
+    exact_keys(data, "version cases")
+    need(type(data["version"]) is int and data["version"] == 1 and
+         isinstance(data["cases"], list) and len(data["cases"]) == 1, "one public case required")
+    row = data["cases"][0]
+    exact_keys(row, "case base product product_tree crate_tree owner rows")
+    need(isinstance(row["case"], str) and row["case"] in PUBLIC_CASES, "unknown public case")
+    case = PUBLIC_CASES[row["case"]]
+    for field in ("base", "product", "product_tree", "crate_tree", "owner"):
+        need(isinstance(row[field], str) and re.fullmatch("[a-f0-9]{40}", row[field]), "bad public identity")
+    branch = f"dot/public-native-catalogue-{row['case']}-{row['product']}"
+    need(env.get("GITHUB_EVENT_NAME") == "pull_request" and
+         env.get("GITHUB_REPOSITORY") == PUBLIC_REPOSITORY and
+         env.get("PR_HEAD_REPO") == PUBLIC_REPOSITORY and env.get("PR_DRAFT") == "true" and
+         env.get("PR_BASE_REF") == "main" and env.get("PR_BASE") == row["base"] and
+         env.get("PR_TRIAL_BRANCH") == branch and re.fullmatch("[a-f0-9]{40}", env.get("PR_HEAD", "")),
+         "public event or exact trial identity differs")
+    need(isinstance(row["rows"], list) and len(row["rows"]) == len(public_paths(case)), "wrong public source count")
+    paths = []
+    for item in row["rows"]:
+        exact_keys(item, "path mode oid bytes sha256")
+        need(isinstance(item["path"], str) and item["mode"] in ("100644", "100755") and
+             isinstance(item["oid"], str) and re.fullmatch("[a-f0-9]{40}", item["oid"]) and
+             isinstance(item["sha256"], str) and STAMP.fullmatch(item["sha256"]) and
+             type(item["bytes"]) is int and 0 <= item["bytes"] <= (8 << 20), "bad public source row")
+        paths.append(item["path"])
+    need(paths == public_paths(case) and sum(x["bytes"] for x in row["rows"]) <= 32 << 20,
+         "wrong fixed public source domain")
+    return row, case
+
+
+def public_regular(path):
+    need(path.is_absolute() and not path.is_symlink() and path.resolve(strict=True) == path and path.is_file(),
+         "redirected or missing public regular file")
+    return path
+
+
+def public_read(path, limit, *, nonempty=False):
+    import stat
+    public_regular(path)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as handle:
+        st = os.fstat(handle.fileno())
+        need(stat.S_ISREG(st.st_mode) and 0 <= st.st_size <= limit and (st.st_size or not nonempty),
+             "public file size/type refused")
+        raw = handle.read(limit + 1)
+        need(len(raw) == st.st_size, "public file changed while read")
+    return raw
+
+
+def public_git(root, *args):
+    return subprocess.check_output(["git", "--no-replace-objects", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null", "-C", str(root), *args], timeout=45)
+
+
+def public_sources(root, revision, rows):
+    """Independent working bytes and literal Git object membership."""
+    actual = public_git(root, "ls-tree", "-lz", revision, "--", *(":(literal)" + r["path"] for r in rows))
+    by_path = {}
+    for line in actual.split(b"\0"):
+        if not line:
+            continue
+        meta, rel = line.decode("utf-8").split("\t", 1)
+        mode, kind, oid, size = meta.split()
+        need(kind == "blob" and rel not in by_path, "not a public tracked regular blob")
+        by_path[rel] = (mode, oid, int(size))
+    need(set(by_path) == {x["path"] for x in rows}, "public tracked source domain changed")
+    hashes = {}
+    for item in rows:
+        rel = item["path"]
+        path = root / rel
+        raw = public_read(path, item["bytes"])
+        git_oid = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+        digest = hashlib.sha256(raw).hexdigest()
+        need(by_path[rel] == (item["mode"], item["oid"], item["bytes"]) and
+             len(raw) == item["bytes"] and git_oid == item["oid"] and digest == item["sha256"] and
+             bool(path.stat().st_mode & 0o111) == (item["mode"] == "100755"), "public source identity changed")
+        hashes[rel] = digest
+    return hashes
+
+
+def public_admission(root, env):
+    raw = public_read(root / PUBLIC_CATALOGUE, 65536, nonempty=True)
+    row, case = public_catalogue(raw, env)
+    g = lambda *args: public_git(root, *args)
+    head, base, product = env["PR_HEAD"], row["base"], row["product"]
+    need(g("config", "--get", "remote.origin.url").strip() in
+         (b"https://github.com/devmogged/moddedMC-rust", b"https://github.com/devmogged/moddedMC-rust.git"),
+         "public origin differs")
+    def parents(rev):
+        return [x[7:].decode("ascii") for x in g("cat-file", "commit", rev).split(b"\n\n", 1)[0].splitlines()
+                if x.startswith(b"parent ")]
+    def ref(branch, commit):
+        name = "refs/heads/" + branch
+        need(g("ls-remote", "--exit-code", "--refs", "origin", name) ==
+             f"{commit}\t{name}\n".encode(), "public advertised ref differs")
+    merged = g("rev-parse", "HEAD").strip().decode()
+    need(parents(merged) == [base, head], "public merge parents differ")
+    ref("main", base)
+    ref(env["PR_TRIAL_BRANCH"], head)
+    ref(case["product_branch"], product)
+    g("fetch", "--no-tags", "--no-recurse-submodules", "--depth=16", "origin", product)
+    need(parents(head) == [product], "public trial is not exact product child")
+    g("merge-base", "--is-ancestor", base, product)
+    need(g("rev-parse", product + "^{tree}").strip().decode() == row["product_tree"] and
+         g("rev-parse", "HEAD^{tree}") == g("rev-parse", head + "^{tree}"), "public product or merge tree differs")
+    need(g("diff", "--name-status", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", product, head) ==
+         ("M\0" + PUBLIC_CATALOGUE + "\0").encode(), "public trial changes more than its catalogue row")
+    need(g("cat-file", "blob", base + ":" + PUBLIC_CATALOGUE) ==
+         g("cat-file", "blob", product + ":" + PUBLIC_CATALOGUE) == PUBLIC_EMPTY and
+         g("cat-file", "blob", head + ":" + PUBLIC_CATALOGUE) == raw, "public catalogue custody differs")
+    need(g("rev-parse", product + ":mods/" + case["crate"]).strip().decode() == row["crate_tree"] and
+         g("rev-parse", "HEAD:mods/" + case["crate"]).strip().decode() == row["crate_tree"],
+         "public crate tree differs")
+    for rev in (base, product, head):
+        need(g("rev-parse", rev + ":engine/pumpkin").strip().decode() == row["owner"], "public owner gitlink differs")
+    for path in PUBLIC_BUILD_CONTROLS:
+        need(g("rev-parse", base + ":" + path) == g("rev-parse", product + ":" + path),
+             "public shared build controls changed")
+    owner = root / "engine/pumpkin"
+    need(owner.resolve(strict=True) == owner and public_git(owner, "rev-parse", "HEAD").strip().decode() == row["owner"],
+         "public nested owner differs")
+    # Actual regular bytes are bound to both product and trial, not an inferred crate subtree.
+    return row, case, merged, public_sources(root, product, row["rows"])
+
+
+def public_datapack(case, rows, directory):
+    if "datapack" not in case:
+        return True
+    need(directory.is_dir() and not directory.is_symlink() and directory.resolve(strict=True) == directory,
+         "public datapack root differs")
+    prefix = "tests/fixtures/" + case["fixture"] + "/"
+    want = {r["path"][len(prefix):]: r for r in rows if r["path"].startswith(prefix)}
+    need(sorted(want) == case["datapack_members"], "public datapack fixed files differ")
+    dirs = {str(Path(name).parent) for name in want}
+    dirs |= {str(p) for name in want for p in Path(name).parents if str(p) != "."}
+    dirs.discard(".")
+    actual_files, actual_dirs = set(), set()
+    for path in directory.rglob("*"):
+        need(not path.is_symlink() and path.resolve(strict=True) == path, "linked public datapack member")
+        rel = path.relative_to(directory).as_posix()
+        if path.is_dir():
+            actual_dirs.add(rel)
+        else:
+            need(path.is_file() and rel in want, "unexpected public datapack member")
+            row = want[rel]
+            raw = public_read(path, row["bytes"])
+            need(len(raw) == row["bytes"] and hashlib.sha256(raw).hexdigest() == row["sha256"],
+                 "public datapack bytes changed")
+            actual_files.add(rel)
+    need(actual_files == set(want) and actual_dirs == dirs, "public datapack membership differs")
+    return True
+
+
+def public_argv(case, root, work, server, bot, mods, python, pwsh):
+    fixture = "tests/scenarios/" + case["fixture"] + ".txt"
+    if case["profile"] == "strict-fast":
+        return [python, "-B", "scripts/fast_scenario.py", fixture, "--run-dir", str(work),
+                "--port", str(case["port"]), "--seed", str(case["seed"]), "--view-distance", str(case["view"]),
+                "--simulation-distance", str(case["simulation"]), "--compression", "--required-mmc-count", "1",
+                "--strict-proof", "--no-cache", "--fail-fast", "--keep-run-dir", "--exe", str(server),
+                "--bot-exe", str(bot), "--mods-dir", str(mods)]
+    need(case["profile"] == "pwsh", "unrecognized public runner profile")
+    return [pwsh, "-NoProfile", "-File", "scripts/scenario.ps1", "-Scenario", fixture,
+            "-RunDir", work.relative_to(root).as_posix(), "-Port", str(case["port"]), "-Seed", str(case["seed"]),
+            "-ViewDistance", str(case["view"]), "-SimulationDistance", str(case["simulation"]),
+            "-Compression", "-RequiredMmcCount", "1", "-NoCache", "-FailFast", "-Keep",
+            "-Exe", str(server), "-BotExe", str(bot), "-ModsDirectory", str(mods)]
+
+
+def public_screen(raws, case, public_jar):
+    """Same public synthetic refusal-only screen; never modify retained bytes."""
+    cleaned = {}
+    for name, raw in raws.items():
+        text = raw.decode("utf-8-sig", errors="strict")
+        clean = re.sub(r"\x1b\[[0-9;]*m", "", text)
+        need(not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", clean), "unexpected control data")
+        need(not re.search(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|authorization\s*:\s*(?:bearer|basic)\s+\S+|\b(?:access_token|api[_-]?key|client_secret|private_key|password|cookie)\s*[:=]\s*\S+", clean),
+             "credential-like content")
+        need(not re.search(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b", clean),
+             "credential-like token")
+        need(not re.search(r"(?m)(?:^|\s)(?:[A-Z_][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|CREDENTIALS|COOKIE)|PATH|HOME|USER|GITHUB_[A-Z0-9_]+|ACTIONS_[A-Z0-9_]+)\s*=\s*\S+", clean),
+             "environment assignment")
+        need(not re.search(r"(?i)(?:^|[/\\])(?:\.ssh|\.aws|\.kube|\.codex|\.git-credentials|\.config[/\\](?:gh|gcloud)|cross-workspace-inputs)(?:[/\\]|\b)", clean),
+             "private path")
+        for line in clean.splitlines():
+            need("moddedmc: cannot read local asset JAR" not in line, "unverified asset admission")
+            need("moddedmc: using local " not in line or
+                 line.endswith("moddedmc: using local " + str(public_jar) + " resource assets"),
+                 "unexpected asset admission")
+            for match in re.finditer(r"\b(?:joined as|UUID of player)\s+([A-Za-z0-9_]{1,16})\b|\b([A-Za-z0-9_]{1,16})\s+(?:joined the game|left the game|logged in)\b", line):
+                need((match.group(1) or match.group(2)) == case["actor"], "unexpected player identity")
+        cleaned[name] = clean
+    observations = []
+    cue_pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, case["cues"])) + r")\s*$")
+    completed = re.compile(r"Completed overworld game time [0-9]+: [0-9]+ tick\(s\)$")
+    age = completed if case["actor"] == "ToolCycle" else re.compile(r"The game time is [0-9]+ tick\(s\)$")
+    patterns = [cue_pattern, age, re.compile(r"Seed: \[" + str(case["seed"]) + r"\]$"),
+                re.compile(r"following entity data:\s*(\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\])$")]
+    if age != completed:
+        patterns.append(completed)
+    for line in cleaned["scenario.stdout"].splitlines():
+        if not line.lstrip().startswith("ok: "):
+            continue
+        for pattern in patterns:
+            if match := pattern.search(line):
+                observations.append("synthetic fixture observation: " +
+                                    (match.group(1) if match.lastindex else match.group(0).strip()))
+    observations.extend("synthetic normal-stop exit-code=" + v for v in
+                        re.findall(r"(?m)^\[scenario\] normal-stop exit-code=(-?\d+)$", cleaned["scenario.log"]))
+    if case["profile"] == "strict-fast":
+        observations.extend("synthetic strict-boot loaded-mmc-count=" + v for v in
+                            re.findall(r"(?m)^\[scenario\] strict-boot loaded-mmc-count=(\d+)$", cleaned["scenario.stdout"]))
+    if "datapack" in case:
+        observations.extend("synthetic normal-boot loaded-mmc-count=" + v for v in
+                            re.findall(r"(?m)^\s*ok: moddedmc: loaded (\d+) mods in [^\r\n]+$", cleaned["scenario.stdout"]))
+    return observations
+
+def public_trusted_current(root, base):
+    """Recheck fixed trusted code after ordinary builds; the workflow does this before Python imports."""
+    from itertools import chain
+    expected = {}
+    raw = public_git(root, "ls-tree", "-rtlz", base, "--", "scripts", ".github")
+    for line in raw.split(b"\0"):
+        if not line:
+            continue
+        meta, rel = line.decode("utf-8").split("\t", 1)
+        mode, kind, oid, size = meta.split()
+        need(rel not in expected, "duplicate trusted source path")
+        expected[rel] = (mode, kind, oid, size)
+    observed = {}
+    for name in ("scripts", ".github"):
+        folder = root / name
+        for path in chain((folder,), folder.rglob("*")):
+            rel = path.relative_to(root).as_posix()
+            need(path.resolve(strict=True) == path and not path.is_symlink() and rel in expected,
+                 "extra or redirected trusted source")
+            mode, kind, oid, size = expected[rel]
+            if kind == "tree":
+                need(mode == "040000" and path.is_dir(), "trusted directory differs")
+            else:
+                need(kind == "blob" and mode in ("100644", "100755"), "trusted file mode refused")
+                data = public_read(path, int(size))
+                need(len(data) == int(size) and hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest() == oid and
+                     bool(path.stat().st_mode & 0o111) == (mode == "100755"), "trusted physical bytes changed")
+            observed[rel] = True
+    need(set(observed) == set(expected), "trusted physical source domain changed")
+
+
+def public_asset(root, env):
+    import urllib.parse
+    import urllib.request
+    jar = root / "cache/mc-26.4.1/server.jar"
+    need(env["MC_VERSION"] == "26.4.1" and env["PUMPKIN_MINECRAFT_SERVER_JAR"] == str(jar) and
+         public_regular(jar).stat().st_size == PUBLIC_JAR_SIZE and sha(jar) == PUBLIC_JAR_HASH,
+         "public Mojang JAR differs")
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+    opener = urllib.request.build_opener(NoRedirect())
+    def metadata(url):
+        u = urllib.parse.urlsplit(url)
+        need(u.scheme == "https" and u.netloc == "piston-meta.mojang.com" and
+             u.username is None and u.password is None and not u.query and not u.fragment,
+             "unexpected official metadata origin")
+        with opener.open(url, timeout=25) as stream:
+            need(stream.geturl() == url and stream.status == 200, "official metadata response differs")
+            raw = stream.read((2 << 20) + 1)
+        need(len(raw) <= 2 << 20, "oversized official metadata")
+        return json.loads(raw)
+    manifest = metadata("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+    rows = [x for x in manifest["versions"] if x["id"] == "26.4.1"]
+    need(len(rows) == 1 and re.fullmatch(r"https://piston-meta\.mojang\.com/v1/packages/[a-f0-9]{40}/26\.4\.1\.json",
+                                        rows[0]["url"]), "official version metadata differs")
+    server = metadata(rows[0]["url"])["downloads"]["server"]
+    need(server["size"] == PUBLIC_JAR_SIZE and re.fullmatch("[a-f0-9]{40}", server["sha1"]), "public server metadata differs")
+    with jar.open("rb") as handle:
+        need(hashlib.file_digest(handle, "sha1").hexdigest() == server["sha1"], "public Mojang SHA-1 differs")
+    return jar
+
+
+def public_runtime(files):
+    return {name: (public_regular(path).stat().st_size, sha(path)) for name, path in files.items()}
+
+
+def public_effective_build_controls(root, cargo_home):
+    """Check only Cargo's effective fixed root/engine and ancestor lookup paths, never read credentials."""
+    need(root.resolve(strict=True) == root and cargo_home.resolve(strict=True) == cargo_home,
+         "public build control root differs")
+    for cwd in (root, root / "engine"):
+        folder = cwd / ".cargo"
+        need(folder.is_dir() and not folder.is_symlink() and folder.resolve(strict=True) == folder and
+             {path.name for path in folder.iterdir()} == {"config.toml"},
+             "unexpected public checkout Cargo control")
+        public_regular(folder / "config.toml")
+    for folder in {cargo_home, *(parent / ".cargo" for parent in root.parents)}:
+        if folder.exists() or folder.is_symlink():
+            need(folder.is_dir() and not folder.is_symlink() and folder.resolve(strict=True) == folder,
+                 "redirected public ancestor Cargo control")
+            for name in ("config", "config.toml", "credentials", "credentials.toml"):
+                path = folder / name
+                need(not path.exists() and not path.is_symlink(), "unexpected effective Cargo configuration")
+    for path in (root / "rust-toolchain", root / "engine/rust-toolchain", root / "engine/rust-toolchain.toml"):
+        need(not path.exists() and not path.is_symlink(), "unexpected public nested Rust toolchain")
+    public_regular(root / "rust-toolchain.toml")
+
+
+def public_source_intact(root, row, case, merged, source, head, cargo_home):
+    public_trusted_current(root, row["base"])
+    public_effective_build_controls(root, cargo_home)
+    need(public_git(root, "rev-parse", "HEAD").strip().decode() == merged and
+         public_git(root, "cat-file", "blob", head + ":" + PUBLIC_CATALOGUE) ==
+         public_read(root / PUBLIC_CATALOGUE, 65536) and
+         public_sources(root, row["product"], row["rows"]) == source, "public source changed")
+    if "datapack" in case:
+        public_datapack(case, row["rows"], root / "tests/fixtures" / case["fixture"])
+
+def public_outcome(rc, ready, stage_ok):
+    return rc if rc else int(not (ready and stage_ok))
+
+
+def public_native_ci():
+    """Only the fixed ordinary same-repository CI step calls this entrypoint."""
+    need(sys.platform.startswith("linux"), "public Native requires the standard Linux CI runner")
+    env = os.environ
+    root = ROOT
+    need(root == Path(env["GITHUB_WORKSPACE"]).resolve(strict=True) == Path.cwd(), "public root differs")
+    row, case, merged, source = public_admission(root, env)
+    public_trusted_current(root, row["base"])
+    cargo_home = Path(env["CARGO_HOME"])
+    public_effective_build_controls(root, cargo_home)
+    jar = public_asset(root, env)
+    tmp, runner = Path(env["PUBLIC_NATIVE_TMP"]), Path(env["RUNNER_TEMP"])
+    need(tmp.parent == runner == runner.resolve(strict=True) and tmp.name.startswith("mmc-public-native.") and
+         tmp.resolve(strict=True) == tmp and tmp.is_dir(), "public temporary root differs")
+    python, pwsh = env["PUBLIC_NATIVE_PYTHON"], env["PUBLIC_NATIVE_PWSH"]
+    need(os.access(public_regular(Path(python)), os.X_OK) and os.access(public_regular(Path(pwsh)), os.X_OK),
+         "public runner executable differs")
+    run_root = root / "run"
+    run_root.mkdir(exist_ok=True)
+    need(run_root.resolve(strict=True) == run_root and not run_root.is_symlink(), "public run root redirected")
+    work, evidence = run_root / "ci-public-native", run_root / "ci-public-native-evidence"
+    target, mods = tmp / "target", tmp / "mods"
+    need(all(not p.exists() and not p.is_symlink() for p in (work, evidence, target, mods)),
+         "public owned output already exists")
+    evidence.mkdir()
+    if "datapack" in case:
+        public_datapack(case, row["rows"], root / "tests/fixtures" / case["fixture"])
+    ordinary = {key: env[key] for key in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "CARGO_HOME",
+                                            "RUSTUP_HOME", "GIT_TERMINAL_PROMPT", "CARGO_BUILD_JOBS", "CARGO_INCREMENTAL",
+                                            "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS",
+                                            "MC_VERSION", "PUMPKIN_MINECRAFT_SERVER_JAR")}
+    def command(argv, *, cwd=root, child_env=None):
+        subprocess.run(argv, cwd=cwd, env=ordinary if child_env is None else child_env, check=True)
+    if case["preflight"]:
+        command([python, "-B", "scripts/fast_scenario.py", "--validate-only",
+                 "tests/scenarios/" + case["fixture"] + ".txt"])
+    import tomllib
+    channel = tomllib.loads(public_read(root / "rust-toolchain.toml", 65536).decode("utf-8"))["toolchain"]["channel"]
+    need(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", channel), "public Rust toolchain is not exact")
+    versions = []
+    for cwd in (root, root / "engine"):
+        pair = [subprocess.check_output([tool, "--version"], cwd=cwd, env=ordinary, timeout=20).decode("utf-8").strip()
+                for tool in ("rustc", "cargo")]
+        need(all(v.split()[1] == channel for v in pair), "public ordinary Rust toolchain differs")
+        versions.extend(pair)
+    versions.append(subprocess.check_output([pwsh, "--version"], cwd=root, env=ordinary, timeout=20).decode("utf-8").strip())
+    need(re.match(r"^PowerShell 7\.", versions[-1]), "public ordinary PowerShell differs")
+    inputs = (f"product={row['product']}\ntrial={env['PR_HEAD']}\nmerge={merged}\n"
+              + public_git(root, "rev-parse", "HEAD^{tree}").decode()
+              + public_git(root / "engine/pumpkin", "rev-parse", "HEAD").decode()
+              + "\n".join(versions) + "\n" + "".join(f"{digest}  {rel}\n" for rel, digest in source.items()))
+    command(["cargo", "build", "--locked", "-p", "pack-dev", "-p", "moddedmc-bot"], cwd=root / "engine")
+    build_env = dict(ordinary, CARGO_TARGET_DIR=str(target), MODDEDMC_ASSET_JARS=str(jar))
+    command(["cargo", "build", "--locked", "--profile", "pack", "-p", case["crate"]], child_env=build_env)
+    command([pwsh, "-NoProfile", "-File", "scripts/pack-mod.ps1", "-Crate", case["crate"], "-OutDir", str(mods)],
+            child_env=build_env)
+    pkg = mods / (case["crate"] + ".mmc")
+    need(mods.resolve(strict=True) == mods and {p.name for p in mods.iterdir()} == {pkg.name},
+         "public package set differs")
+    server, bot = root / "engine/target/debug/pack-dev", root / "engine/target/debug/moddedmc-bot"
+    need(os.access(public_regular(server), os.X_OK) and os.access(public_regular(bot), os.X_OK),
+         "public native binaries unavailable")
+    files = {"server.jar": jar, "pack-dev": server, "moddedmc-bot": bot, pkg.name: pkg}
+    runtime = public_runtime(files)
+    inputs += "".join(f"{name} bytes={size} sha256={digest}\n" for name, (size, digest) in runtime.items())
+    initial = inputs.encode()
+    with (evidence / "inputs.txt").open("xb") as handle:
+        handle.write(initial)
+    print(inputs, end="", flush=True)
+    public_source_intact(root, row, case, merged, source, env["PR_HEAD"], cargo_home)
+    need(public_runtime(files) == runtime and not work.exists() and not work.is_symlink() and
+         evidence.resolve(strict=True) == evidence and {p.name for p in evidence.iterdir()} == {"inputs.txt"} and
+         public_read(evidence / "inputs.txt", PUBLIC_MAX_TEXT, nonempty=True) == initial,
+         "public dispatch custody differs")
+    home = tmp / "game-home"
+    home.mkdir()
+    child = {"PATH": env["PATH"], "HOME": str(home), "TMPDIR": str(home), "LANG": "C.UTF-8",
+             "RUST_LOG": "info", "MODDEDMC_ASSET_JARS": str(jar)}
+    child["PYTHONDONTWRITEBYTECODE" if case["profile"] == "strict-fast" else "POWERSHELL_TELEMETRY_OPTOUT"] = "1"
+    stdout = tmp / "scenario.stdout"
+    with stdout.open("xb") as handle:
+        rc = subprocess.run(public_argv(case, root, work, server, bot, mods, python, pwsh),
+                            cwd=root, env=child, stdout=handle, stderr=subprocess.STDOUT, check=False).returncode
+    return public_finish(root, row, case, merged, source, runtime, files, initial, tmp, runner, rc, env)
+
+
+def public_finish(root, row, case, merged, source, runtime, files, initial, tmp, runner, rc, env):
+    run_root = root / "run"
+    work, evidence = run_root / "ci-public-native", run_root / "ci-public-native-evidence"
+    stdout, jar = tmp / "scenario.stdout", files["server.jar"]
+    # A finite real run may fail before a world/log exists. Never publish unverified partials.
+    source_ok = runtime_ok = stage_ok = retained = public_ok = False
+    try:
+        public_source_intact(root, row, case, merged, source, env["PR_HEAD"], Path(env["CARGO_HOME"]))
+        source_ok = True
+        runtime_ok = public_runtime(files) == runtime
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    try:
+        stage_ok = public_datapack(case, row["rows"], work / "world/datapacks" / case.get("datapack", ""))
+    except (OSError, ValueError):
+        pass
+    raw = {}
+    observations = []
+    try:
+        need(source_ok and runtime_ok and evidence.resolve(strict=True) == evidence and
+             {p.name for p in evidence.iterdir()} == {"inputs.txt"}, "public evidence custody changed")
+        raw = {"inputs.txt": public_read(evidence / "inputs.txt", PUBLIC_MAX_TEXT, nonempty=True),
+               "scenario.log": public_read(work / "scenario.log", PUBLIC_MAX_TEXT, nonempty=True),
+               "scenario.stdout": public_read(stdout, PUBLIC_MAX_TEXT, nonempty=True)}
+        need(raw["inputs.txt"] == initial and sum(map(len, raw.values())) <= PUBLIC_MAX_TEXT,
+             "public evidence size or input changed")
+        observations = public_screen(raw, case, jar)
+        public_ok = True
+        for name in ("scenario.log", "scenario.stdout"):
+            with (evidence / name).open("xb") as handle:
+                handle.write(raw[name])
+        need(all(public_read(evidence / name, PUBLIC_MAX_TEXT, nonempty=True) == value for name, value in raw.items()) and
+             public_read(work / "scenario.log", PUBLIC_MAX_TEXT, nonempty=True) == raw["scenario.log"] and
+             public_read(stdout, PUBLIC_MAX_TEXT, nonempty=True) == raw["scenario.stdout"], "public raw copy/source changed")
+        retained = True
+    except (OSError, ValueError, UnicodeError):
+        print("Public Native evidence safety/custody refused.", flush=True)
+    cleanup = "refused"
+    if work.is_dir() and not work.is_symlink() and work.resolve(strict=True) == work and work.parent == run_root:
+        if subprocess.run(["rm", "-rf", "--one-file-system", "--", str(work)], check=False).returncode == 0 and not work.exists() and not work.is_symlink():
+            cleanup = "disposed"
+    elif not work.exists() and not work.is_symlink():
+        cleanup = "not_created"
+    status = (f"scenario_rc={rc}\nretained_exact_raw={int(retained)}\npublic_text_ok={int(public_ok)}\n"
+              f"source_inputs_unchanged={int(source_ok)}\nruntime_inputs_unchanged={int(runtime_ok)}\n")
+    if "datapack" in case:
+        status += f"staged_datapack_exact={int(stage_ok)}\n"
+    status += f"cleanup_status={cleanup}\n"
+    if retained and public_ok and source_ok and runtime_ok:
+        status += "".join(f"{hashlib.sha256(raw[n]).hexdigest()}  {n}\n" for n in sorted(raw))
+        status += "".join(f"{len(raw[n])} {n}\n" for n in sorted(raw))
+    terminal = status.encode()
+    ready = False
+    try:
+        need(evidence.resolve(strict=True) == evidence and not evidence.is_symlink() and
+             public_read(evidence / "inputs.txt", PUBLIC_MAX_TEXT, nonempty=True) == initial,
+             "public terminal custody differs")
+        with (evidence / "terminal.txt").open("xb") as handle:
+            handle.write(terminal)
+        need(retained and public_ok and source_ok and runtime_ok and cleanup == "disposed" and
+             set(raw) == {"inputs.txt", "scenario.log", "scenario.stdout"} and
+             {p.name for p in evidence.iterdir()} == set(raw) | {"terminal.txt"} and
+             sum(map(len, raw.values())) + len(terminal) <= PUBLIC_MAX_TEXT and
+             all(public_read(evidence / n, PUBLIC_MAX_TEXT, nonempty=True) == b for n, b in raw.items()) and
+             public_read(evidence / "terminal.txt", PUBLIC_MAX_TEXT, nonempty=True) == terminal,
+             "public evidence not ready")
+        output = public_regular(Path(env["GITHUB_OUTPUT"]))
+        need(output.is_relative_to(runner), "public output outside runner")
+        with output.open("a", encoding="utf-8") as handle:
+            handle.write("evidence_ready=true\n")
+        ready = True
+        print(status, end="")
+        print("\n".join(observations), flush=True)
+    except (OSError, ValueError):
+        print("Public Native exact artifact not admitted.", flush=True)
+    return public_outcome(rc, ready, stage_ok)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("plan", type=Path, help="local reviewed JSON manifest; never a shell program")
