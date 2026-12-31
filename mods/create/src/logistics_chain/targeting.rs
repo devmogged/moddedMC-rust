@@ -459,7 +459,7 @@ fn stopped_connected_snapshot(world: World<'_>, pos: Pos) -> Option<EntitySnapsh
     let snapshot = world.entity_snapshot(pos)?;
     (snapshot.incarnation != 0
         && crate::states()?.kind(snapshot.state) == Some(Kind::ChainConveyor))
-        .then_some(snapshot)
+    .then_some(snapshot)
 }
 
 fn stopped_single(kinetics: &Kinetics, pos: Pos) -> Option<(&Conveyor, Offset, bool)> {
@@ -992,10 +992,11 @@ mod stopped_paid_loop_tests {
         )
         .unwrap();
         assert_eq!(local.looping_packages[0].item, held);
-        assert_eq!(local.travelling_packages, available.data.travelling_packages);
-        assert!(
-            connected_package_image(&before, &source, None, None, 180.0, &held, 2).is_none()
+        assert_eq!(
+            local.travelling_packages,
+            available.data.travelling_packages
         );
+        assert!(connected_package_image(&before, &source, None, None, 180.0, &held, 2).is_none());
         let (after, replacement) = connected_package_image(
             &before,
             &source,
@@ -1040,7 +1041,13 @@ mod stopped_paid_loop_tests {
         ] {
             assert!(
                 connected_package_image(
-                    &before, source, destination, Some(direction), position, &held, 2,
+                    &before,
+                    source,
+                    destination,
+                    Some(direction),
+                    position,
+                    &held,
+                    2,
                 )
                 .is_none()
             );
@@ -1062,11 +1069,7 @@ mod stopped_paid_loop_tests {
 
     #[test]
     fn connected_pre_use_ray_never_extends_past_native_reach() {
-        let from = Pos {
-            x: 4,
-            y: 150,
-            z: 4,
-        };
+        let from = Pos { x: 4, y: 150, z: 4 };
         let step = [6, 0, 0];
         let eye = [7.5, 151.62, 8.5];
         let end = [7.5, 149.7, 3.5];
