@@ -155,7 +155,10 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     // The host admits these hooks only with the actual native actor policy installed.
     // Do not register the older bool-only callback if the identity is unavailable.
     for (name, ..) in TIERS {
-        equipment.on_equipment_drop_actor(registry, &format!("{NS}{name}"), equipment_drop)?;
+        equipment.on_equipment_drop_actor::<SpawnedBackpackDropPolicy>(
+            registry,
+            &format!("{NS}{name}"),
+        )?;
     }
     let dir = moddedmc_api::data_dir();
     let data = std::fs::read(dir.join("entity-backpacks.json"))
@@ -215,6 +218,14 @@ fn drop_chance(config: Config, tier: usize, looting: u32) -> f32 {
         + looting as f32 * config.looting_chance_increase_per_level.clamp(0.0, 0.3))
         * DROP_MULTIPLIER[tier])
         .min(1.0)
+}
+
+struct SpawnedBackpackDropPolicy;
+
+impl equipment::EquipmentDropActorChanceHandler for SpawnedBackpackDropPolicy {
+    fn chance(raw: &[u8], actor: EquipmentDropActorKind, looting: u32) -> Option<f32> {
+        equipment_drop(raw, actor, looting)
+    }
 }
 
 fn equipment_drop(raw: &[u8], actor: EquipmentDropActorKind, looting: u32) -> Option<f32> {
@@ -850,13 +861,25 @@ mod fake_player_drop_tests {
         let enabled: Config = serde_json::from_str(r#"{"dropToFakePlayers":true}"#).unwrap();
         for config in [default, omitted] {
             assert!(!config.drop_to_fake_players);
-            assert!(drop_allowed(config, EquipmentDropActorKind::ClientBackedPlayer));
-            assert!(!drop_allowed(config, EquipmentDropActorKind::SimulatedPlayer));
+            assert!(drop_allowed(
+                config,
+                EquipmentDropActorKind::ClientBackedPlayer
+            ));
+            assert!(!drop_allowed(
+                config,
+                EquipmentDropActorKind::SimulatedPlayer
+            ));
             assert!(!drop_allowed(config, EquipmentDropActorKind::NonPlayer));
         }
         assert!(enabled.drop_to_fake_players);
-        assert!(drop_allowed(enabled, EquipmentDropActorKind::ClientBackedPlayer));
-        assert!(drop_allowed(enabled, EquipmentDropActorKind::SimulatedPlayer));
+        assert!(drop_allowed(
+            enabled,
+            EquipmentDropActorKind::ClientBackedPlayer
+        ));
+        assert!(drop_allowed(
+            enabled,
+            EquipmentDropActorKind::SimulatedPlayer
+        ));
         assert!(!drop_allowed(enabled, EquipmentDropActorKind::NonPlayer));
     }
 
@@ -927,7 +950,11 @@ mod fake_player_drop_tests {
                         0,
                         config
                     ),
-                    Some(if config.drop_to_fake_players { 1.0 } else { 0.0 })
+                    Some(if config.drop_to_fake_players {
+                        1.0
+                    } else {
+                        0.0
+                    })
                 );
             }
         }

@@ -552,7 +552,13 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
     let owned = staging.content_items.iter().any(|entry| entry.id == item)
         || matches!(hook, Hook::PlayerAdmission(_)) && crate::content::staged_item(staging, item);
-    stage_item_hook(&mut staging.equipment, owned, item, hook, actor_policy_ready)
+    stage_item_hook(
+        &mut staging.equipment,
+        owned,
+        item,
+        hook,
+        actor_policy_ready,
+    )
 }
 
 unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn) -> i32 {
