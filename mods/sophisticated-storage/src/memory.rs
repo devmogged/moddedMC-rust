@@ -513,7 +513,7 @@ impl Session {
         // The six low bits remain the ordinary physical editor slot.
         let generation = if bank.is_some() {
             NEXT_LINKED_SESSION
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                     current.checked_add(1).filter(|&next| next <= u64::MAX >> 6)
                 })
                 .ok()?
