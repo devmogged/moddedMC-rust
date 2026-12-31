@@ -1,0 +1,590 @@
+# Real paid ordinary clutches and Tremorzilla egg: actual native low falls / ground, exact mob-griefing and logical dinosaur exclusions. One fixed real fall cohort, no retries for RNG.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 148 1024 1055 162 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+world-file ../fixtures/survival-raid-flat-world/pack.mcmeta datapacks/flat-world/pack.mcmeta
+world-file ../fixtures/survival-raid-flat-world/data/minecraft/dimension/overworld.json datapacks/flat-world/data/minecraft/dimension/overworld.json
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1024 149 1024 if loaded 1039 149 1055 if loaded 1055 149 1039 if loaded 1055 149 1055 run say EGG_TRAMPLE_ARENA
+expect \bEGG_TRAMPLE_ARENA$
+cmd fill 1024 149 1024 1055 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 162 1055 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1040.5 150 1048.5 0 0
+client wait_position {"pos":[1040.5,150,1048.5],"tolerance":0.25}
+client wait_chunks
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:vallumraptor_egg[minecraft:custom_data={EggBatch:662101}] 8
+cmd item replace entity TestClient hotbar.1 with alexscaves:tremorzilla_egg[minecraft:custom_data={EggBatch:662102}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:cow_spawn_egg[minecraft:custom_data={EggBatch:662103}] 1
+cmd item replace entity TestClient hotbar.3 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_data={EggBatch:662104}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:paper[minecraft:custom_data={EggBank:662109}] 17
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:8,components:{"minecraft:custom_data":{EggBatch:662101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:tremorzilla_egg",count:1,components:{"minecraft:custom_data":{EggBatch:662102}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{EggBatch:662103}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{EggBatch:662104}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_INITIAL_MARKED_FUNDS
+expect \bEGG_TRAMPLE_INITIAL_MARKED_FUNDS$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:7,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_OFF_1
+expect \bEGG_TRAMPLE_PAID_OFF_1$
+client look_at {"pos":[1032.5,150.55,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:6,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_OFF_2
+expect \bEGG_TRAMPLE_PAID_OFF_2$
+cmd tp TestClient 1040.5 150 1029.5 0 0
+client wait_position {"pos":[1040.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1040.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:5,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_1
+expect \bEGG_TRAMPLE_PAID_ACTIVE_1$
+client look_at {"pos":[1040.5,150.55,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,150,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:4,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_2
+expect \bEGG_TRAMPLE_PAID_ACTIVE_2$
+client look_at {"pos":[1040.5,150.43,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,150,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:3,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_3
+expect \bEGG_TRAMPLE_PAID_ACTIVE_3$
+client look_at {"pos":[1040.5,150.43,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,150,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:2,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_4
+expect \bEGG_TRAMPLE_PAID_ACTIVE_4$
+cmd tp TestClient 1040.5 150 1037.5 0 0
+client wait_position {"pos":[1040.5,150,1037.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1040.5,149.99,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,149,1040],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:1,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_DINO_1
+expect \bEGG_TRAMPLE_PAID_DINO_1$
+client look_at {"pos":[1040.5,150.55,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,150,1040],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity TestClient Inventory[{Slot:0b}] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_DINO_2
+expect \bEGG_TRAMPLE_PAID_DINO_2$
+cmd tp TestClient 1048.5 150 1029.5 0 0
+client wait_position {"pos":[1048.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1048.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity TestClient Inventory[{Slot:1b}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_TREMOR
+expect \bEGG_TRAMPLE_PAID_TREMOR$
+cmd tp TestClient 1032.5 150 1042.5 0 0
+client wait_position {"pos":[1032.5,150,1042.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[1032.5,149.99,1045.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1045],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,x=1030,y=149,z=1043,dx=4,dy=6,dz=4]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,x=1030,y=149,z=1043,dx=4,dy=6,dz=4] add egg_cow
+cmd data merge entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity TestClient Inventory[{Slot:2b}] if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_COW
+expect \bEGG_TRAMPLE_PAID_COW$
+cmd tp TestClient 1048.5 150 1042.5 0 0
+client wait_position {"pos":[1048.5,150,1042.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[1048.5,149.99,1045.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1045],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,x=1046,y=149,z=1043,dx=4,dy=6,dz=4]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:vallumraptor,x=1046,y=149,z=1043,dx=4,dy=6,dz=4] add egg_dino
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity TestClient Inventory[{Slot:3b}] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_DINO
+expect \bEGG_TRAMPLE_PAID_DINO$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1040.5 150 1048.5 0 0
+client wait_position {"pos":[1040.5,150,1048.5],"tolerance":0.25}
+client wait_chunks
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+expect following entity data: (?:[1-9]\d?)(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+expect following entity data: (?:[1-9]\d?)(?:\.\d+)?f$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] run say EGG_TRAMPLE_PAID_ALL_WARM
+expect \bEGG_TRAMPLE_PAID_ALL_WARM$
+# Eight genuine low landing opportunities with mob griefing disabled, then real standing time. Only a physically grounded actor is admitted.
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_1
+expect \bEGG_TRAMPLE_OFF_LAND_1$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_2
+expect \bEGG_TRAMPLE_OFF_LAND_2$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_3
+expect \bEGG_TRAMPLE_OFF_LAND_3$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_4
+expect \bEGG_TRAMPLE_OFF_LAND_4$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_5
+expect \bEGG_TRAMPLE_OFF_LAND_5$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_6
+expect \bEGG_TRAMPLE_OFF_LAND_6$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_7
+expect \bEGG_TRAMPLE_OFF_LAND_7$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_8
+expect \bEGG_TRAMPLE_OFF_LAND_8$
+tick 180
+completed-clock
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f,OnGround:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_MOB_GRIEFING_OFF_SAFE
+expect \bEGG_TRAMPLE_MOB_GRIEFING_OFF_SAFE$
+cmd gamerule minecraft:mob_griefing true
+# The same physical cow now lands on a separately paid ordinary clutch with mob griefing enabled. Capture actual per-landing count markers; no fixed RNG, no synthetic expected state.
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_1
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_1$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_2
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_2$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_3
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_3$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_4
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_4$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_5
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_5$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_6
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_6$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_7
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_7$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_8
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_8$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_9
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_9$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_10
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_10$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_11
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_11$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_12
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_12$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_13
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_13$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_14
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_14$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_15
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_15$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_16
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_16$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_17
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_17$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_18
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_18$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_19
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_19$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_20
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_20$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_21
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_21$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_22
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_22$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_23
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_23$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_24
+expect \bEGG_TRAMPLE_ACTIVE_GROUNDED_24$
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_0
+tick 360
+completed-clock
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f,OnGround:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ORDINARY_CLUTCH_PHYSICALLY_LOST
+expect \bEGG_TRAMPLE_ORDINARY_CLUTCH_PHYSICALLY_LOST$
+# Exact logical Dinosaur tag excludes the paid animal while mob griefing remains enabled.
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_1
+expect \bEGG_TRAMPLE_DINO_LAND_1$
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_2
+expect \bEGG_TRAMPLE_DINO_LAND_2$
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_3
+expect \bEGG_TRAMPLE_DINO_LAND_3$
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_4
+expect \bEGG_TRAMPLE_DINO_LAND_4$
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_5
+expect \bEGG_TRAMPLE_DINO_LAND_5$
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_6
+expect \bEGG_TRAMPLE_DINO_LAND_6$
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_7
+expect \bEGG_TRAMPLE_DINO_LAND_7$
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_8
+expect \bEGG_TRAMPLE_DINO_LAND_8$
+tick 180
+completed-clock
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_LOGICAL_DINO_SAFE
+expect \bEGG_TRAMPLE_LOGICAL_DINO_SAFE$
+# Tremorzilla's ordinary egg is not trampled. Eight low landings then a separate higher actual fall preserve the block while ordinary damage is not vetoed.
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_1
+expect \bEGG_TRAMPLE_TREMOR_LAND_1$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_2
+expect \bEGG_TRAMPLE_TREMOR_LAND_2$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_3
+expect \bEGG_TRAMPLE_TREMOR_LAND_3$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_4
+expect \bEGG_TRAMPLE_TREMOR_LAND_4$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_5
+expect \bEGG_TRAMPLE_TREMOR_LAND_5$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_6
+expect \bEGG_TRAMPLE_TREMOR_LAND_6$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_7
+expect \bEGG_TRAMPLE_TREMOR_LAND_7$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+tick 16
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_8
+expect \bEGG_TRAMPLE_TREMOR_LAND_8$
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 155.5 1032.5 0 0
+tick 24
+completed-clock
+cmd execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f} if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_NORMAL_FALL_DAMAGE
+expect \bEGG_TRAMPLE_TREMOR_NORMAL_FALL_DAMAGE$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+expect following entity data: (?:[1-9]\d?)(?:\.\d+)?f$
+tick 120
+completed-clock
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_FINAL_WARM
+expect \bEGG_TRAMPLE_FINAL_WARM$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+expect following entity data: (?:[1-9]\d?)(?:\.\d+)?f$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+expect following entity data: (?:[1-9]\d?)(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd forceload add 1024 1024 1055 1055
+tick 20
+completed-clock
+cmd execute if loaded 1024 149 1024 if loaded 1039 149 1055 if loaded 1055 149 1039 if loaded 1055 149 1055 run say EGG_TRAMPLE_COLD_ARENA
+expect \bEGG_TRAMPLE_COLD_ARENA$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_FINAL_COLD_CUSTODY
+expect \bEGG_TRAMPLE_FINAL_COLD_CUSTODY$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+expect following entity data: (?:[1-9]\d?)(?:\.\d+)?f$
+cmd data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+expect following entity data: (?:[1-9]\d?)(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client assert_no_render_errors
+client disconnect
+stop
