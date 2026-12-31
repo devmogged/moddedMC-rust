@@ -803,9 +803,7 @@ fn open_tab(
         .collect::<Vec<_>>();
     let api = API.get()?;
     let &menu = MENU.get()?;
-    OPEN.lock()
-        .ok()?
-        .insert(key(world, player), session);
+    OPEN.lock().ok()?.insert(key(world, player), session);
     api.menus
         .open_recovery(
             player,
@@ -1433,7 +1431,11 @@ mod tests {
         assert_eq!(linked.slot(linked.tag(54)), None);
         let mut malformed = linked.encode();
         assert!(Session::decode(&malformed[..malformed.len() - 1], false).is_none());
-        for offset in [View::CONTEXT_LEN, View::CONTEXT_LEN + 8, View::CONTEXT_LEN + 16] {
+        for offset in [
+            View::CONTEXT_LEN,
+            View::CONTEXT_LEN + 8,
+            View::CONTEXT_LEN + 16,
+        ] {
             malformed = linked.encode();
             malformed[offset..offset + 8].fill(0);
             assert!(Session::decode(&malformed, false).is_none());
@@ -1462,19 +1464,28 @@ mod tests {
         assert!(!linked_sweep_layout(
             wood,
             wood,
-            View { partner: 10, ..view },
+            View {
+                partner: 10,
+                ..view
+            },
             page,
         ));
         assert!(!linked_sweep_layout(
             wood,
             wood,
-            View { secondary_slots: 1, ..view },
+            View {
+                secondary_slots: 1,
+                ..view
+            },
             page,
         ));
         assert!(!linked_sweep_layout(
             wood,
             wood,
-            View { compression: true, ..view },
+            View {
+                compression: true,
+                ..view
+            },
             page,
         ));
         let copper_view = ordinary_barrel_view(45, copper);
@@ -1494,7 +1505,10 @@ mod tests {
         assert!(!linked_sweep_layout(
             iron,
             iron,
-            View { page: 1, ..iron_view },
+            View {
+                page: 1,
+                ..iron_view
+            },
             Page::new(54, 1, true, 1).unwrap(),
         ));
     }
