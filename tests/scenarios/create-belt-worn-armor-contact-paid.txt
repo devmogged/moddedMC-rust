@@ -1,0 +1,1003 @@
+mods target/mods/create.mmc
+# Ordinary paid belt: worn Diving Boots refuse contact; Cardboard boots alone admit contact but full crouching Cardboard Armor permits transport.
+# Test-only wardrobe changes; no gear acquisition/parity or exact client velocity equation claim.
+# -Seed 20270172
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add -3 -2 12 12
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 45 ^Completed overworld game time 8476001: 0 tick\(s\)$ && tick query completed 8476001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded -2 150 -1 if loaded -2 150 11 if loaded 11 150 -1 if loaded 11 150 11
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd fill -3 150 -2 12 157 12 minecraft:air
+cmd fill -3 149 -2 12 149 12 minecraft:smooth_stone
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3 150 8 create:shaft[axis=x,waterlogged=false]
+cmd kinetics 2 150 2 16
+cmd item replace entity tester hotbar.0 with create:belt_connector[minecraft:custom_data={BeltBuild:9561}] 2
+await-cmd 30 \bBeltWardrobeFunds$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:2,components:{"minecraft:custom_data":{BeltBuild:9561}}}] if block 3 150 2 create:shaft if block 3 150 8 create:shaft unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeFunds
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tp tester 4.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look-at 3.5 150.62 2.5
+await 8 \[bot\] did: look-at
+bot use 3 150 2 up main 0.5 0.62 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8476002: 1 tick\(s\)$ && tick query completed 8476002
+await-cmd 30 ^The game time is 1 tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8476003: 9 tick\(s\)$ && tick query completed 8476003
+await-cmd 30 ^The game time is 9 tick\(s\)$ && time query gametime
+cmd tp tester 4.5 151 7.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 151 7.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look-at 3.5 150.62 8.5
+await 8 \[bot\] did: look-at
+bot use 3 150 8 up main 0.5 0.62 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8476004: 14 tick\(s\)$ && tick query completed 8476004
+await-cmd 30 ^The game time is 14 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobePaidSeven$ && execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobePaidSeven
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+# BareWalk
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476005: 22 tick\(s\)$ && tick query completed 8476005
+await-cmd 30 ^The game time is 22 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeBareWalkStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] unless data entity tester Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareWalkStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476006: 34 tick\(s\)$ && tick query completed 8476006
+await-cmd 30 ^The game time is 34 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 4.7 within 0.85
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: (?:3\.[89]\d*|[4-6](?:\.\d+)?)d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeBareWalkMoved$ && execute unless entity @a[name=tester,x=3.5,y=150.9,z=3.5,distance=..0.25,limit=1] if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=4.7,distance=..2,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] unless data entity tester Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareWalkMoved
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+# BareSneak
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476007: 42 tick\(s\)$ && tick query completed 8476007
+await-cmd 30 ^The game time is 42 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeBareSneakStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] unless data entity tester Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareSneakStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476008: 54 tick\(s\)$ && tick query completed 8476008
+await-cmd 30 ^The game time is 54 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 3.5 within 0.22
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeBareSneakHeld$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] unless data entity tester Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareSneakHeld
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+# BootsOnlySneak
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd item replace entity tester armor.feet with create:cardboard_boots[minecraft:custom_data={BeltWardrobe:9661}] 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476009: 62 tick\(s\)$ && tick query completed 8476009
+await-cmd 30 ^The game time is 62 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeBootsOnlySneakStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBootsOnlySneakStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476010: 74 tick\(s\)$ && tick query completed 8476010
+await-cmd 30 ^The game time is 74 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 3.5 within 0.22
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeBootsOnlySneakHeld$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBootsOnlySneakHeld
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+# FullCardboardSneak
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd item replace entity tester armor.head with create:cardboard_helmet[minecraft:custom_data={BeltWardrobe:9664}] 1
+cmd item replace entity tester armor.chest with create:cardboard_chestplate[minecraft:custom_data={BeltWardrobe:9663}] 1
+cmd item replace entity tester armor.legs with create:cardboard_leggings[minecraft:custom_data={BeltWardrobe:9662}] 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476011: 82 tick\(s\)$ && tick query completed 8476011
+await-cmd 30 ^The game time is 82 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeFullCardboardSneakStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] if data entity tester Inventory[{Slot:103b,id:"create:cardboard_helmet",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9664}}}] if data entity tester Inventory[{Slot:102b,id:"create:cardboard_chestplate",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9663}}}] if data entity tester Inventory[{Slot:101b,id:"create:cardboard_leggings",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9662}}}] if data entity tester Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeFullCardboardSneakStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476012: 94 tick\(s\)$ && tick query completed 8476012
+await-cmd 30 ^The game time is 94 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 4.7 within 0.85
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: (?:3\.[89]\d*|[4-6](?:\.\d+)?)d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeFullCardboardSneakMoved$ && execute unless entity @a[name=tester,x=3.5,y=150.9,z=3.5,distance=..0.25,limit=1] if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=4.7,distance=..2,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] if data entity tester Inventory[{Slot:103b,id:"create:cardboard_helmet",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9664}}}] if data entity tester Inventory[{Slot:102b,id:"create:cardboard_chestplate",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9663}}}] if data entity tester Inventory[{Slot:101b,id:"create:cardboard_leggings",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9662}}}] if data entity tester Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeFullCardboardSneakMoved
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+# CopperDiving
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot input none
+await 8 ^\[bot\] did: input none$
+cmd item replace entity tester armor.head with minecraft:air
+cmd item replace entity tester armor.chest with minecraft:air
+cmd item replace entity tester armor.legs with minecraft:air
+cmd item replace entity tester armor.feet with create:copper_diving_boots[minecraft:custom_data={BeltWardrobe:9661}] 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476013: 102 tick\(s\)$ && tick query completed 8476013
+await-cmd 30 ^The game time is 102 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeCopperDivingStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeCopperDivingStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476014: 114 tick\(s\)$ && tick query completed 8476014
+await-cmd 30 ^The game time is 114 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 3.5 within 0.22
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeCopperDivingHeld$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeCopperDivingHeld
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+# NetheriteDiving
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd item replace entity tester armor.feet with create:netherite_diving_boots[minecraft:custom_data={BeltWardrobe:9661}] 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476015: 122 tick\(s\)$ && tick query completed 8476015
+await-cmd 30 ^The game time is 122 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeNetheriteDivingStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeNetheriteDivingStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476016: 134 tick\(s\)$ && tick query completed 8476016
+await-cmd 30 ^The game time is 134 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 3.5 within 0.22
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeNetheriteDivingHeld$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeNetheriteDivingHeld
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476017: 138 tick\(s\)$ && tick query completed 8476017
+await-cmd 30 ^The game time is 138 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeBeforeCold$ && execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBeforeCold
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd save-all flush
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 45 ^Completed overworld game time 8476018: 138 tick\(s\)$ && tick query completed 8476018
+await-cmd 30 ^The game time is 138 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeColdSameGear$ && execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeColdSameGear
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+# ColdNetherite
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476019: 146 tick\(s\)$ && tick query completed 8476019
+await-cmd 30 ^The game time is 146 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeColdNetheriteStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeColdNetheriteStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476020: 158 tick\(s\)$ && tick query completed 8476020
+await-cmd 30 ^The game time is 158 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 3.5 within 0.22
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeColdNetheriteHeld$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] if data entity tester Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeColdNetheriteHeld
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+# BareRestored
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd item replace entity tester armor.feet with minecraft:air
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tp tester 3.5 151 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476021: 166 tick\(s\)$ && tick query completed 8476021
+await-cmd 30 ^The game time is 166 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeBareRestoredStart$ && execute if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] unless data entity tester Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareRestoredStart
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: 3\.[45]\d*d$ && data get entity tester Pos[2]
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+bot physics-tick 1
+await 8 ^\[bot\] did: physics-tick 1$
+await-cmd 45 ^Completed overworld game time 8476022: 178 tick\(s\)$ && tick query completed 8476022
+await-cmd 30 ^The game time is 178 tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$) && kinetics 3 150 4
+bot expect pos 3.5 150.9 4.7 within 0.85
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: (?:3\.[89]\d*|[4-6](?:\.\d+)?)d$ && data get entity tester Pos[2]
+await-cmd 30 \bBeltWardrobeBareRestoredMoved$ && execute unless entity @a[name=tester,x=3.5,y=150.9,z=3.5,distance=..0.25,limit=1] if entity @a[name=tester,gamemode=survival,x=3.5,y=150.9,z=4.7,distance=..2,limit=1] if data entity tester {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity tester Inventory[{Slot:103b}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:101b}] unless data entity tester Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareRestoredMoved
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 2 150 2 0
+cmd tp tester 6.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd kinetics 2 150 2 0
+cmd summon minecraft:armor_stand 3.5 150.8125 3.5 {UUID:[I;0,0,0,9581],Tags:["belt_wardrobe_heavy"]}
+cmd summon minecraft:armor_stand 3.5 150.8125 5.5 {UUID:[I;0,0,0,9582],Tags:["belt_wardrobe_bare"]}
+cmd item replace entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] armor.feet with create:copper_diving_boots[minecraft:custom_data={BeltStand:9583}]
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8476023: 182 tick\(s\)$ && tick query completed 8476023
+await-cmd 30 ^The game time is 182 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeLivingStart$ && execute if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,x=3.5,y=150.8125,z=3.5,distance=..0.05,limit=1] if data entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] {equipment:{feet:{id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltStand:9583}}}}} if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,x=3.5,y=150.8125,z=5.5,distance=..0.05,limit=1] if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeLivingStart
+cmd kinetics 2 150 2 64
+cmd tick sprint 12t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8476024: 194 tick\(s\)$ && tick query completed 8476024
+await-cmd 30 ^The game time is 194 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltWardrobeLivingDifferent$ && execute if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,x=3.5,y=150.8125,z=3.5,distance=..0.05,limit=1] if data entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] {equipment:{feet:{id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltStand:9583}}}}} if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,x=3.5,y=150.8125,z=7.1,distance=..0.3,limit=1] if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeLivingDifferent
+await-cmd 30 ^Armor Stand has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] Pos
+await-cmd 30 ^Armor Stand has the following entity data: \[I;\s*0,\s*0,\s*0,\s*9581\]$ && data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] UUID
+await-cmd 30 ^Armor Stand has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,limit=1] Pos
+await-cmd 30 ^Armor Stand has the following entity data: \[I;\s*0,\s*0,\s*0,\s*9582\]$ && data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,limit=1] UUID
+cmd kinetics 2 150 2 0
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

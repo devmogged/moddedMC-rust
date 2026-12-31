@@ -1,0 +1,277 @@
+mods target/mods/create.mmc
+# Real single sealed package hand insertion: controller, separate segment, occupied handler fallback, cold and paid recovery.
+# -Seed 20270174
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 12 12
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 45 ^Completed overworld game time 8488001: 0 tick\(s\)$ && tick query completed 8488001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1 if loaded 12 150 12
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd fill 0 150 0 12 156 12 minecraft:air
+cmd fill 0 149 0 12 149 12 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.0 with create:belt_connector[minecraft:custom_data={BeltHandTool:9700}] 2
+cmd item replace entity TestClient hotbar.1 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}]
+cmd item replace entity TestClient hotbar.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}]
+cmd item replace entity TestClient hotbar.3 with minecraft:stick[minecraft:custom_data={BeltHandTool:9703}]
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3 150 8 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3 150 9 create:depot
+cmd kinetics 2 150 2 16
+await-cmd 30 \bBeltHandFunds$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:2,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",components:{"minecraft:custom_data":{BeltHandSeal:9742}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] unless data block 3 150 9 HeldItem run say BeltHandFunds
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd tp TestClient 4.5 150 3.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 3.5 150.62 2.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.62 2\.5$
+bot use 3 150 2 up main 0.5 0.62 0.5
+await 8 ^\[bot\] did: use 3 150 2 up main 0\.5 0\.62 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488002: 1 tick\(s\)$ && tick query completed 8488002
+await-cmd 30 ^The game time is 1 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488003: 9 tick\(s\)$ && tick query completed 8488003
+await-cmd 30 ^The game time is 9 tick\(s\)$ && time query gametime
+cmd tp TestClient 4.5 150 6.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 3.5 150.62 8.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.62 8\.5$
+bot use 3 150 8 up main 0.5 0.62 0.5
+await 8 ^\[bot\] did: use 3 150 8 up main 0\.5 0\.62 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488004: 10 tick\(s\)$ && tick query completed 8488004
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488005: 14 tick\(s\)$ && tick query completed 8488005
+await-cmd 30 ^The game time is 14 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandPaidLine$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {Controller:[I;3,150,2],IsController:1b,Length:7,Index:0} if data block 3 150 5 {Controller:[I;3,150,2],IsController:0b,Length:7,Index:3} unless data block 3 150 2 Inventory.Items[0] unless data block 3 150 9 HeldItem if data entity TestClient Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",components:{"minecraft:custom_data":{BeltHandSeal:9742}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandPaidLine
+cmd kinetics 2 150 2 0
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488006: 24 tick\(s\)$ && tick query completed 8488006
+await-cmd 30 ^The game time is 24 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if data block 3 150 2 {Speed:0.0f}
+cmd tp TestClient 4.5 150 3.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:1}
+bot look-at 3.5 150.811 2.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.811 2\.5$
+bot use 3 150 2 up main 0.5 0.811 0.5
+await 8 ^\[bot\] did: use 3 150 2 up main 0\.5 0\.811 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488007: 25 tick\(s\)$ && tick query completed 8488007
+await-cmd 30 ^The game time is 25 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488008: 29 tick\(s\)$ && tick query completed 8488008
+await-cmd 30 ^The game time is 29 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandControllerPaid$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",components:{"minecraft:custom_data":{BeltHandSeal:9742}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless data block 3 150 2 Inventory.Items[1] unless data block 3 150 9 HeldItem unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandControllerPaid
+await-cmd 30 ^3, 150, 2 has the following block data: "Controller Parcel"$ && data get block 3 150 2 Inventory.Items[0].Item.components."minecraft:custom_data"."create:package".package_address
+await-cmd 30 ^3, 150, 2 has the following block data: 5$ && data get block 3 150 2 Inventory.Items[0].Item.components."minecraft:custom_data"."create:package".package_contents[0].item.count
+cmd tp TestClient 4.5 150 5.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 5.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:3}
+cmd item replace entity TestClient weapon.offhand with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}]
+await-cmd 30 \bBeltHandOffhandBefore$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandOffhandBefore
+bot look-at 3.5 150.811 5.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.811 5\.5$
+bot use 3 150 5 up off 0.5 0.811 0.5
+await 8 ^\[bot\] did: use 3 150 5 up off 0\.5 0\.811 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488009: 30 tick\(s\)$ && tick query completed 8488009
+await-cmd 30 ^The game time is 30 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488010: 34 tick\(s\)$ && tick query completed 8488010
+await-cmd 30 ^The game time is 34 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandMiddlePaid$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] if data block 3 150 2 Inventory.Items[{InSegment:3,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless data block 3 150 2 Inventory.Items[2] unless data block 3 150 9 HeldItem unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandMiddlePaid
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+await-cmd 30 Saved the game && save-all flush
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 45 ^Completed overworld game time 8488011: 34 tick\(s\)$ && tick query completed 8488011
+await-cmd 30 ^The game time is 34 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandColdPaid$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] if data block 3 150 2 Inventory.Items[{InSegment:3,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless data block 3 150 2 Inventory.Items[2] unless data block 3 150 9 HeldItem unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandColdPaid
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd tp TestClient 4.5 150 5.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 5.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:2}
+bot look-at 3.5 150.811 5.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.811 5\.5$
+bot use 3 150 5 up main 0.5 0.811 0.5
+await 8 ^\[bot\] did: use 3 150 5 up main 0\.5 0\.811 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488012: 35 tick\(s\)$ && tick query completed 8488012
+await-cmd 30 ^The game time is 35 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandFullFallback$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] if data block 3 150 2 Inventory.Items[{InSegment:3,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless data block 3 150 2 Inventory.Items[2] unless data block 3 150 9 HeldItem if entity @e[type=minecraft:interaction,x=3.5,y=150.8125,z=5.5,distance=..1.5,sort=nearest,limit=1] run say BeltHandFullFallback
+cmd tag @e[type=minecraft:interaction,x=3.5,y=150.8125,z=5.5,distance=..1.5,sort=nearest,limit=1] add BeltHandFallback
+await-cmd 30 \bBeltHandOneFallbackActor$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if entity @e[type=minecraft:interaction,tag=BeltHandFallback,limit=1] unless entity @e[type=minecraft:interaction,tag=!BeltHandFallback,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] if data block 3 150 2 Inventory.Items[{InSegment:3,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] run say BeltHandOneFallbackActor
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:interaction,tag=BeltHandFallback,limit=1] UUID
+# Calibrate only the SAME paid ordinary fallback actor onto the nearby level floor for real pickup; no item or actor is created or rewritten.
+cmd tp @e[type=minecraft:interaction,tag=BeltHandFallback,limit=1] 6.5 150 5.5
+await-cmd 30 ^Test passed$ && execute if entity @e[type=minecraft:interaction,tag=BeltHandFallback,x=6.5,y=150,z=5.5,distance=..0.05,limit=1]
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:interaction,tag=BeltHandFallback,limit=1] UUID
+cmd tp TestClient 6.5 150 7.5 180 25
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 150 7.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 6.5 150.4 5.5
+await 8 ^\[bot\] did: look-at 6\.5 150\.4 5\.5$
+bot use-entity interaction 6.5 150 5.5 main
+await 8 ^\[bot\] did: use-entity interaction 6\.5 150 5\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488013: 36 tick\(s\)$ && tick query completed 8488013
+await-cmd 30 ^The game time is 36 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488014: 40 tick\(s\)$ && tick query completed 8488014
+await-cmd 30 ^The game time is 40 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandFallbackReturned$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] if data block 3 150 2 Inventory.Items[{InSegment:3,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] unless data block 3 150 9 HeldItem run say BeltHandFallbackReturned
+cmd tp TestClient 4.5 150 5.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 5.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:7}
+bot look-at 3.5 150.811 5.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.811 5\.5$
+bot use 3 150 5 up main 0.5 0.811 0.5
+await 8 ^\[bot\] did: use 3 150 5 up main 0\.5 0\.811 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488015: 41 tick\(s\)$ && tick query completed 8488015
+await-cmd 30 ^The game time is 41 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488016: 45 tick\(s\)$ && tick query completed 8488016
+await-cmd 30 ^The game time is 45 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandMiddleRecovered$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}}] unless data block 3 150 2 Inventory.Items[1] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] unless data block 3 150 9 HeldItem run say BeltHandMiddleRecovered
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 3.5 150.811 5.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.811 5\.5$
+bot use 3 150 5 up main 0.5 0.811 0.5
+await 8 ^\[bot\] did: use 3 150 5 up main 0\.5 0\.811 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488017: 46 tick\(s\)$ && tick query completed 8488017
+await-cmd 30 ^The game time is 46 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488018: 50 tick\(s\)$ && tick query completed 8488018
+await-cmd 30 ^The game time is 50 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandRetryPaid$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data block 3 150 2 Inventory.Items[{InSegment:0,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] if data block 3 150 2 Inventory.Items[{InSegment:3,InDirection:1,Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data block 3 150 2 Inventory.Items[2] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] unless data block 3 150 9 HeldItem run say BeltHandRetryPaid
+cmd kinetics 2 150 2 128
+cmd tick sprint 80t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488019: 130 tick\(s\)$ && tick query completed 8488019
+await-cmd 30 ^The game time is 130 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandFirstDelivery$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}}] unless data block 3 150 2 Inventory.Items[{Item:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}}] if data block 3 150 9 HeldItem.Item{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}} unless data block 3 150 2 Inventory.Items[1] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandFirstDelivery
+await-cmd 30 ^3, 150, 9 has the following block data: "Refusal Parcel"$ && data get block 3 150 9 HeldItem.Item.components."minecraft:custom_data"."create:package".package_address
+cmd tp TestClient 3.5 150 10.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 150 10.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:6}
+bot look-at 3.5 150.7 9.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.7 9\.5$
+bot use 3 150 9 up main 0.5 0.7 0.5
+await 8 ^\[bot\] did: use 3 150 9 up main 0\.5 0\.7 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488020: 131 tick\(s\)$ && tick query completed 8488020
+await-cmd 30 ^The game time is 131 tick\(s\)$ && time query gametime
+cmd tick sprint 70t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488021: 201 tick\(s\)$ && tick query completed 8488021
+await-cmd 30 ^The game time is 201 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandSecondDelivery$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] unless data block 3 150 2 Inventory.Items[0] if data block 3 150 9 HeldItem.Item{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}} if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandSecondDelivery
+cmd tp TestClient 3.5 150 10.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 150 10.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:5}
+bot look-at 3.5 150.7 9.5
+await 8 ^\[bot\] did: look-at 3\.5 150\.7 9\.5$
+bot use 3 150 9 up main 0.5 0.7 0.5
+await 8 ^\[bot\] did: use 3 150 9 up main 0\.5 0\.7 0\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488022: 202 tick\(s\)$ && tick query completed 8488022
+await-cmd 30 ^The game time is 202 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8488023: 207 tick\(s\)$ && tick query completed 8488023
+await-cmd 30 ^The game time is 207 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandAllRecovered$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] unless data block 3 150 2 Inventory.Items[0] unless data block 3 150 9 HeldItem if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandAllRecovered
+await-cmd 30 ^Found 3 matching item && clear TestClient create:cardboard_package_12x12 0
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+await-cmd 30 Saved the game && save-all flush
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 45 ^Completed overworld game time 8488024: 207 tick\(s\)$ && tick query completed 8488024
+await-cmd 30 ^The game time is 207 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltHandFinalCold$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltHandTool:9703}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=12,dy=7,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltHandTool:9700}}}] unless data block 3 150 2 Inventory.Items[0] unless data block 3 150 9 HeldItem if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Controller Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BeltHandCargo:9741}}}}]},BeltHandSeal:9741}}}] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Middle Parcel",package_contents:[{slot:0,item:{id:"minecraft:copper_ingot",count:7,components:{"minecraft:custom_data":{BeltHandCargo:9742}}}}]},BeltHandSeal:9742}}}] if data entity TestClient Inventory[{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Refusal Parcel",package_contents:[{slot:0,item:{id:"minecraft:amethyst_shard",count:9,components:{"minecraft:custom_data":{BeltHandCargo:9743}}}}]},BeltHandSeal:9743}}}] unless entity @e[type=minecraft:interaction,x=0,y=150,z=0,dx=12,dy=7,dz=12] run say BeltHandFinalCold
+await-cmd 30 ^Found 3 matching item && clear TestClient create:cardboard_package_12x12 0
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+reject-log (?i)\bpanicked\b|\btrapped\b|failed to register|\[bot\] error:
+bot quit
+stop

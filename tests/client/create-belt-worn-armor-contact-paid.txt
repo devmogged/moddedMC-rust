@@ -1,0 +1,747 @@
+# packages: create.mmc
+# Same paid ordinary belt and real held shift; no direct movement packet injection.
+seed 20270172
+area -3 149 -2 12 158 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add -3 -2 12 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd execute if loaded -2 150 -1 if loaded -2 150 11 if loaded 11 150 -1 if loaded 11 150 11
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd fill -3 150 -2 12 157 12 minecraft:air
+cmd fill -3 149 -2 12 149 12 minecraft:smooth_stone
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3 150 8 create:shaft[axis=x,waterlogged=false]
+cmd kinetics 2 150 2 16
+cmd item replace entity TestClient hotbar.0 with create:belt_connector[minecraft:custom_data={BeltBuild:9561}] 2
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:2,components:{"minecraft:custom_data":{BeltBuild:9561}}}] if block 3 150 2 create:shaft if block 3 150 8 create:shaft unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeFunds
+expect \bBeltWardrobeFunds$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 4.5 151 3.5 0 0
+client wait_position {"pos":[4.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[3.5,150.62,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,2]}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1 tick\(s\)$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 9 tick\(s\)$
+cmd tp TestClient 4.5 151 7.5 0 0
+client wait_position {"pos":[4.5,151,7.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[3.5,150.62,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,8]}
+client-step 1 use {"ticks":1}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 14 tick\(s\)$
+cmd execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobePaidSeven
+expect \bBeltWardrobePaidSeven$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+# BareWalk
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 22 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareWalkStart
+expect \bBeltWardrobeBareWalkStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 34 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,4.7],"tolerance":0.85,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: (?:3\.[89]\d*|[4-6](?:\.\d+)?)d$
+cmd execute unless entity @a[name=TestClient,x=3.5,y=150.9,z=3.5,distance=..0.25,limit=1] if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=4.7,distance=..2,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareWalkMoved
+expect \bBeltWardrobeBareWalkMoved$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+# BareSneak
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+client sneak {"phase":"hold","ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 42 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareSneakStart
+expect \bBeltWardrobeBareSneakStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 54 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,3.5],"tolerance":0.22,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareSneakHeld
+expect \bBeltWardrobeBareSneakHeld$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+# BootsOnlySneak
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+cmd item replace entity TestClient armor.feet with create:cardboard_boots[minecraft:custom_data={BeltWardrobe:9661}] 1
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 62 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBootsOnlySneakStart
+expect \bBeltWardrobeBootsOnlySneakStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 74 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,3.5],"tolerance":0.22,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBootsOnlySneakHeld
+expect \bBeltWardrobeBootsOnlySneakHeld$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+# FullCardboardSneak
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+cmd item replace entity TestClient armor.head with create:cardboard_helmet[minecraft:custom_data={BeltWardrobe:9664}] 1
+cmd item replace entity TestClient armor.chest with create:cardboard_chestplate[minecraft:custom_data={BeltWardrobe:9663}] 1
+cmd item replace entity TestClient armor.legs with create:cardboard_leggings[minecraft:custom_data={BeltWardrobe:9662}] 1
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 82 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] if data entity TestClient Inventory[{Slot:103b,id:"create:cardboard_helmet",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9664}}}] if data entity TestClient Inventory[{Slot:102b,id:"create:cardboard_chestplate",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9663}}}] if data entity TestClient Inventory[{Slot:101b,id:"create:cardboard_leggings",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9662}}}] if data entity TestClient Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeFullCardboardSneakStart
+expect \bBeltWardrobeFullCardboardSneakStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 94 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,4.7],"tolerance":0.85,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: (?:3\.[89]\d*|[4-6](?:\.\d+)?)d$
+cmd execute unless entity @a[name=TestClient,x=3.5,y=150.9,z=3.5,distance=..0.25,limit=1] if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=4.7,distance=..2,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] if data entity TestClient Inventory[{Slot:103b,id:"create:cardboard_helmet",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9664}}}] if data entity TestClient Inventory[{Slot:102b,id:"create:cardboard_chestplate",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9663}}}] if data entity TestClient Inventory[{Slot:101b,id:"create:cardboard_leggings",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9662}}}] if data entity TestClient Inventory[{Slot:100b,id:"create:cardboard_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeFullCardboardSneakMoved
+expect \bBeltWardrobeFullCardboardSneakMoved$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+# CopperDiving
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+client sneak {"phase":"release","ticks":1}
+cmd item replace entity TestClient armor.head with minecraft:air
+cmd item replace entity TestClient armor.chest with minecraft:air
+cmd item replace entity TestClient armor.legs with minecraft:air
+cmd item replace entity TestClient armor.feet with create:copper_diving_boots[minecraft:custom_data={BeltWardrobe:9661}] 1
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 102 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeCopperDivingStart
+expect \bBeltWardrobeCopperDivingStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 114 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,3.5],"tolerance":0.22,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeCopperDivingHeld
+expect \bBeltWardrobeCopperDivingHeld$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+# NetheriteDiving
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+cmd item replace entity TestClient armor.feet with create:netherite_diving_boots[minecraft:custom_data={BeltWardrobe:9661}] 1
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 122 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeNetheriteDivingStart
+expect \bBeltWardrobeNetheriteDivingStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 134 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,3.5],"tolerance":0.22,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeNetheriteDivingHeld
+expect \bBeltWardrobeNetheriteDivingHeld$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 138 tick\(s\)$
+cmd execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBeforeCold
+expect \bBeltWardrobeBeforeCold$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd save-all flush
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 138 tick\(s\)$
+cmd execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeColdSameGear
+expect \bBeltWardrobeColdSameGear$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# ColdNetherite
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 146 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeColdNetheriteStart
+expect \bBeltWardrobeColdNetheriteStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 158 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,3.5],"tolerance":0.22,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{BeltWardrobe:9661}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeColdNetheriteHeld
+expect \bBeltWardrobeColdNetheriteHeld$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+# BareRestored
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+cmd item replace entity TestClient armor.feet with minecraft:air
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+cmd tp TestClient 3.5 151 3.5 0 0
+client wait_position {"pos":[3.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 166 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=3.5,distance=..0.22,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareRestoredStart
+expect \bBeltWardrobeBareRestoredStart$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: 3\.[45]\d*d$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 64
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+tick 1
+client wait_ticks {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 178 tick\(s\)$
+cmd kinetics 3 150 4
+expect ^create:belt\[.*part=middle.*\] at 3 150 4 Speed=64(?:\.0+)?(?:\s|$)
+client wait_position {"pos":[3.5,150.9,4.7],"tolerance":0.85,"timeout_ms":3000}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient Pos[2]
+expect ^TestClient has the following entity data: (?:3\.[89]\d*|[4-6](?:\.\d+)?)d$
+cmd execute unless entity @a[name=TestClient,x=3.5,y=150.9,z=3.5,distance=..0.25,limit=1] if entity @a[name=TestClient,gamemode=survival,x=3.5,y=150.9,z=4.7,distance=..2,limit=1] if data entity TestClient {OnGround:1b} if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:100b}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeBareRestoredMoved
+expect \bBeltWardrobeBareRestoredMoved$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd kinetics 2 150 2 0
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.05}
+client wait_chunks
+cmd kinetics 2 150 2 0
+cmd summon minecraft:armor_stand 3.5 150.8125 3.5 {UUID:[I;0,0,0,9581],Tags:["belt_wardrobe_heavy"]}
+cmd summon minecraft:armor_stand 3.5 150.8125 5.5 {UUID:[I;0,0,0,9582],Tags:["belt_wardrobe_bare"]}
+cmd item replace entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] armor.feet with create:copper_diving_boots[minecraft:custom_data={BeltStand:9583}]
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 182 tick\(s\)$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,x=3.5,y=150.8125,z=3.5,distance=..0.05,limit=1] if data entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] {equipment:{feet:{id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltStand:9583}}}}} if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,x=3.5,y=150.8125,z=5.5,distance=..0.05,limit=1] if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeLivingStart
+expect \bBeltWardrobeLivingStart$
+cmd kinetics 2 150 2 64
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 194 tick\(s\)$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,x=3.5,y=150.8125,z=3.5,distance=..0.05,limit=1] if data entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] {equipment:{feet:{id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{BeltStand:9583}}}}} if entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,x=3.5,y=150.8125,z=7.1,distance=..0.3,limit=1] if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltBuild:9561}}}] unless entity @e[type=minecraft:item,x=-3,y=149,z=-2,dx=15,dy=9,dz=14] run say BeltWardrobeLivingDifferent
+expect \bBeltWardrobeLivingDifferent$
+cmd data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] Pos
+expect ^Armor Stand has the following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_heavy,limit=1] UUID
+expect ^Armor Stand has the following entity data: \[I;\s*0,\s*0,\s*0,\s*9581\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,limit=1] Pos
+expect ^Armor Stand has the following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=belt_wardrobe_bare,limit=1] UUID
+expect ^Armor Stand has the following entity data: \[I;\s*0,\s*0,\s*0,\s*9582\]$
+cmd kinetics 2 150 2 0
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+stop

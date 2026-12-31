@@ -7,6 +7,7 @@ use moddedmc_api::{
         self, ENTITY_ALIVE, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING,
         ENTITY_PLAYER, ENTITY_PUSH_IGNORED, ENTITY_SNEAKING, Entities, Entity, EntityChange,
     },
+    equipment,
 };
 
 use crate::{
@@ -39,10 +40,53 @@ fn is_belt(kinetics: &Kinetics, pos: Pos) -> bool {
     matches!(kinetics.kind(pos), Some(Kind::Belt(_)))
 }
 
-/// `BeltBlock.entityInside`. Cardboard boots and diving boots don't exist, so sneaking players
-/// always step off.
+const CARDBOARD_BOOTS: &str = "create:cardboard_boots";
+
+fn is_cardboard_armor(id: &str) -> bool {
+    matches!(
+        id,
+        "create:cardboard_helmet"
+            | "create:cardboard_chestplate"
+            | "create:cardboard_leggings"
+            | CARDBOARD_BOOTS
+    )
+}
+
+fn worn_armor(entity: Entity<'_>) -> Option<[String; 4]> {
+    equipment::require().ok()?.living_armor(entity)
+}
+
+/// Contact admission and passenger retention are deliberately different rules.
+/// The former examines the boots; the latter requires the full stealth state.
+fn admits_contact(player: bool, flags: u32, armor: Option<&[String; 4]>) -> bool {
+    if player
+        && (flags & ENTITY_FLYING != 0
+            || flags & ENTITY_SNEAKING != 0
+                && armor.is_none_or(|pieces| pieces[3] != CARDBOARD_BOOTS))
+    {
+        return false;
+    }
+    // The released DivingBootsItem check applies to every living entity,
+    // independently of sneaking, swimming or whether the belt is wet.
+    !armor.is_some_and(|pieces| {
+        matches!(
+            pieces[3].as_str(),
+            "create:copper_diving_boots" | "create:netherite_diving_boots"
+        )
+    })
+}
+
+fn stealth_retains(flags: u32, crouching: Option<bool>, armor: Option<&[String; 4]>) -> bool {
+    flags & ENTITY_FLYING == 0
+        && crouching == Some(true)
+        && armor.is_some_and(|pieces| pieces.iter().all(|id| is_cardboard_armor(id)))
+}
+
+/// `BeltBlock.entityInside`: admission follows the live worn boots, not a held item.
 pub fn entity_inside(
+    world: World<'_>,
     kinetics: &mut Kinetics,
+    states: &StateIds,
     pos: Pos,
     state: u32,
     belt: Belt,
@@ -52,7 +96,14 @@ pub fn entity_inside(
         return;
     }
     let Some(view) = entity.view() else { return };
-    if view.kind & ENTITY_PLAYER != 0 && entity.flags() & (ENTITY_SNEAKING | ENTITY_FLYING) != 0 {
+    let player = view.kind & ENTITY_PLAYER != 0;
+    let flags = if player { entity.flags() } else { 0 };
+    let armor = if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0 {
+        worn_armor(entity)
+    } else {
+        None
+    };
+    if !admits_contact(player, flags, armor.as_ref()) {
         return;
     }
     // BeltHelper.getSegmentBE.
@@ -60,6 +111,19 @@ pub fn entity_inside(
         return;
     };
     if view.kind & ENTITY_ITEM != 0 {
+        // BeltBlock.entityInside only admits loose stacks on an uncovered
+        // segment. Native tunnels are represented by their registered loaded
+        // states; they have no independent ordinary Andesite block entity.
+        let cover = crate::belt_tunnel::read(
+            world,
+            Pos {
+                y: pos.y + 1,
+                ..pos
+            },
+        );
+        if cover == content::UNLOADED_STATE || states.tunnels.contains_key(&cover) {
+            return;
+        }
         belt_inventory::entity_inside(kinetics, pos, entity, view.motion[1]);
         return;
     }
@@ -100,7 +164,11 @@ fn can_be_transported(entity: Entity<'_>) -> bool {
     let player = entity
         .view()
         .is_some_and(|view| view.kind & ENTITY_PLAYER != 0);
-    !(player && flags & ENTITY_SNEAKING != 0)
+    if !player || flags & ENTITY_SNEAKING == 0 {
+        return true;
+    }
+    let armor = worn_armor(entity);
+    stealth_retains(flags, entity.is_crouching(), armor.as_ref())
 }
 
 /// The passenger loop at the end of `BeltBlockEntity.tick`, for each controller in ticker
@@ -194,7 +262,7 @@ fn players_on_belts(
             for (pos, state) in [(standing, state[0]), (below, state[1])] {
                 if let Some(Kind::Belt(belt)) = states.kind(state) {
                     if moving_chain(kinetics, pos) {
-                        entity_inside(kinetics, pos, state, belt, entity);
+                        entity_inside(world, kinetics, states, pos, state, belt, entity);
                     }
                     return;
                 }
@@ -440,5 +508,73 @@ fn transport_entity(
             motion: movement,
             ..EntityChange::default()
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn armor(ids: [&str; 4]) -> [String; 4] {
+        ids.map(str::to_owned)
+    }
+
+    #[test]
+    fn belt_contact_distinguishes_worn_boots_for_players_and_other_living_entities() {
+        let bare = armor(["minecraft:air"; 4]);
+        let mut boots = bare.clone();
+        boots[3] = CARDBOARD_BOOTS.to_owned();
+        assert!(admits_contact(true, 0, Some(&bare)));
+        assert!(!admits_contact(true, ENTITY_SNEAKING, Some(&bare)));
+        assert!(admits_contact(true, ENTITY_SNEAKING, Some(&boots)));
+        assert!(!admits_contact(
+            true,
+            ENTITY_SNEAKING | ENTITY_FLYING,
+            Some(&boots)
+        ));
+        assert!(!admits_contact(true, ENTITY_SNEAKING, None));
+        assert!(admits_contact(false, 0, None));
+        for id in [
+            "create:copper_diving_boots",
+            "create:netherite_diving_boots",
+        ] {
+            boots[3] = id.to_owned();
+            assert!(!admits_contact(true, 0, Some(&boots)));
+            assert!(!admits_contact(false, 0, Some(&boots)));
+        }
+        boots[3] = "moddedmc:cardboard_boots".to_owned();
+        assert!(!admits_contact(true, ENTITY_SNEAKING, Some(&boots)));
+    }
+
+    #[test]
+    fn sneaking_retention_requires_actual_full_cardboard_stealth() {
+        let full = armor([
+            "create:cardboard_helmet",
+            "create:cardboard_chestplate",
+            "create:cardboard_leggings",
+            CARDBOARD_BOOTS,
+        ]);
+        assert!(stealth_retains(ENTITY_SNEAKING, Some(true), Some(&full)));
+        assert!(!stealth_retains(ENTITY_SNEAKING, Some(false), Some(&full)));
+        assert!(!stealth_retains(ENTITY_SNEAKING, None, Some(&full)));
+        assert!(!stealth_retains(
+            ENTITY_SNEAKING | ENTITY_FLYING,
+            Some(true),
+            Some(&full)
+        ));
+        let mut partial = full.clone();
+        partial[0] = "minecraft:air".to_owned();
+        assert!(admits_contact(true, ENTITY_SNEAKING, Some(&partial)));
+        assert!(!stealth_retains(
+            ENTITY_SNEAKING,
+            Some(true),
+            Some(&partial)
+        ));
+        // The release tests item class, not which particular cardboard piece
+        // occupies each slot. Only the admission gate requires the actual boots.
+        let mut swapped = full;
+        swapped.swap(0, 3);
+        assert!(!admits_contact(true, ENTITY_SNEAKING, Some(&swapped)));
+        assert!(stealth_retains(ENTITY_SNEAKING, Some(true), Some(&swapped)));
     }
 }
