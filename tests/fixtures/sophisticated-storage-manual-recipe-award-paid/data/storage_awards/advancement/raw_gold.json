@@ -1,0 +1,30 @@
+{
+  "criteria": {
+    "unlocked": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "minecraft:gold_ingot_from_smelting_raw_gold"
+      }
+    },
+    "crafted": {
+      "trigger": "minecraft:recipe_crafted",
+      "conditions": {
+        "recipes": "minecraft:gold_ingot_from_smelting_raw_gold"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "unlocked"
+    ],
+    [
+      "crafted"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "rewards": {
+    "loot": [
+      "storage_awards:raw_recipe_reward"
+    ]
+  }
+}

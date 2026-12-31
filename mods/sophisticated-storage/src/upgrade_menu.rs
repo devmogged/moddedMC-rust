@@ -355,6 +355,12 @@ pub(crate) fn route(context: &[u8], stack: &[u8]) -> Option<u64> {
     Some(if fuel { 1 << FUEL } else { 1 << INPUT })
 }
 
+#[derive(Default)]
+struct CookingTake {
+    points: u32,
+    recipes: Option<Vec<String>>,
+}
+
 pub(crate) fn change(mut event: ManagedChange<'_>) {
     let Some(editor) = Editor::decode(event.context) else {
         return;
@@ -383,7 +389,7 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     let xp_on_take = matches!(editor.kind, Kind::Cooking(_))
         .then(|| manual_experience(upgrade))
         .flatten();
-    let points = match editor.kind {
+    let take = match editor.kind {
         Kind::Cooking(kind) => replace_cooking(
             world,
             kind,
@@ -396,11 +402,12 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
         Kind::Jukebox(tier) => editor
             .anchor(tier)
             .replace(upgrade, &before, &after)
-            .map(|()| 0),
+            .map(|()| CookingTake::default()),
     };
-    let Some(points) = points else {
+    let Some(take) = take else {
         return;
     };
+    let points = take.points;
     stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
     let committed = if let Some(capability) = xp_on_take.filter(|_| points != 0) {
         if let Some(bank) = container.shared_bank() {
@@ -416,6 +423,17 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
         event.commit_external(|| container.commit(world, inventory))
     };
     if committed {
+        if let Some(recipes) = take.recipes {
+            let craft = crafting::require().ok();
+            let live: Vec<_> = recipes
+                .iter()
+                .filter(|id| {
+                    craft.is_some_and(|craft| craft.cooking_experience_by_id(world, id).is_some())
+                })
+                .map(String::as_str)
+                .collect();
+            event.record_cooking_result(&[OUTPUT as u8], &live);
+        }
         if matches!(editor.kind, Kind::Cooking(_)) {
             cooking::changed(world, container.position);
         }
@@ -434,7 +452,7 @@ fn replace_cooking(
     before: &[Option<&[u8]>],
     after: &[Option<&[u8]>],
     xp_on_take: bool,
-) -> Option<u32> {
+) -> Option<CookingTake> {
     if before.len() != SLOTS || after.len() != SLOTS {
         return None;
     }
@@ -443,7 +461,8 @@ fn replace_cooking(
         Some(raw) => decode_stack(raw).map(Some),
         None => Some(None),
     };
-    let mut points = 0;
+    let mut take = CookingTake::default();
+    let automatic = cooking::automatic(upgrade);
     for (index, slot) in REAL.into_iter().enumerate() {
         let (Some(old), Some(next)) = (decode(before[slot]), decode(after[slot])) else {
             return None;
@@ -453,7 +472,7 @@ fn replace_cooking(
             return None;
         }
         if index < 2
-            && cooking::automatic(upgrade)
+            && automatic
             && let Some(next) = &next
         {
             let adding = cooking::different_input(&old, &Some(next.clone()))
@@ -466,15 +485,19 @@ fn replace_cooking(
             state.reset_input();
         }
         if index == 2
-            && xp_on_take
             && old.as_ref().and_then(cooking::count) > next.as_ref().and_then(cooking::count)
         {
-            points = crafting::take_cooking_experience(&mut state.xp);
+            if xp_on_take {
+                take.points = crafting::take_cooking_experience(&mut state.xp);
+            }
+            if !automatic {
+                take.recipes = Some(state.take_recipe_ids());
+            }
         }
         state.slots[index] = next;
     }
     state.write(upgrade)?;
-    Some(points)
+    Some(take)
 }
 
 pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -> Option<()> {

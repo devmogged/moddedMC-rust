@@ -1,0 +1,322 @@
+# Same ordinary paid manual Storage Smelting exact vanilla recipe award proof.
+# packages: sophisticated-storage.mmc
+properties save-player-data=true
+seed 6681
+area 0 148 0 15 159 15
+gamerules deterministic
+world-file ../fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta datapacks/storage-cooking-awards/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json datapacks/storage-cooking-awards/data/storage_awards/advancement/raw_gold.json
+world-file ../fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json datapacks/storage-cooking-awards/data/storage_awards/advancement/gold_ore.json
+world-file ../fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json datapacks/storage-cooking-awards/data/storage_awards/advancement/unrelated.json
+world-file ../fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json datapacks/storage-cooking-awards/data/storage_awards/advancement/ingredient_blocked.json
+world-file ../fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json datapacks/storage-cooking-awards/data/storage_awards/loot_table/raw_recipe_reward.json
+world-file ../fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json datapacks/storage-cooking-awards/data/storage_awards/loot_table/ore_recipe_reward.json
+start
+completed-clock
+cmd forceload add 0 0 15 15
+tick 5
+completed-clock
+cmd execute if loaded 4 150 5 run say CA_LOADED
+expect \bCA_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 2
+client join
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:barrel 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:smelting_upgrade[minecraft:custom_data={AwardMark:668101}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:raw_gold[minecraft:custom_data={AwardMark:668102}] 2
+cmd item replace entity TestClient hotbar.3 with minecraft:coal 1
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ore[minecraft:custom_data={AwardMark:668103}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={AwardMark:668104}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:raw_gold",count:2,components:{"minecraft:custom_data":{AwardMark:668102}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:coal",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ore",count:1,components:{"minecraft:custom_data":{AwardMark:668103}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_INITIAL_FUNDS
+expect \bCA_INITIAL_FUNDS$
+cmd data get block 4 150 5
+expect ^The target block is not a block entity$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get entity TestClient XpTotal
+expect following entity data: 0$
+client hotbar_select {"slot":0}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 5 sophisticatedstorage:barrel unless data entity TestClient Inventory[{Slot:0b}] unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_PAID_BARREL
+expect \bCA_PAID_BARREL$
+client hotbar_select {"slot":1}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_PAID_WORKSHOP
+expect \bCA_PAID_WORKSHOP$
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client-step 18 slot_click {"slot":33,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Smelting Upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/56/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:gold_ore"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client-step 18 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+completed-clock
+client-step 18 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+completed-clock
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ore",count:1,components:{"minecraft:custom_data":{AwardMark:668103}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_RAW_FUEL_DEBIT
+expect \bCA_RAW_FUEL_DEBIT$
+tick 435
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":0}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:2}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{recipesUsed:{"minecraft:gold_ingot_from_smelting_raw_gold":2}} unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed."minecraft:gold_ingot_from_smelting_gold_ore" unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed."minecraft:gold_ingot_from_smelting_deepslate_gold_ore" if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_TWO_COMPLETIONS_NO_AWARD
+expect \bCA_TWO_COMPLETIONS_NO_AWARD$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get entity TestClient XpTotal
+expect following entity data: 0$
+client-step 18 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+completed-clock
+tick 235
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":0}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{recipesUsed:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"minecraft:gold_ingot_from_smelting_gold_ore":1}} unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed."minecraft:gold_ingot_from_smelting_deepslate_gold_ore" unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ore"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_DISTINCT_SAME_OUTPUT_NO_AWARD
+expect \bCA_DISTINCT_SAME_OUTPUT_NO_AWARD$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get entity TestClient XpTotal
+expect following entity data: 0$
+client close_screen
+tick 5
+completed-clock
+client disconnect
+restart
+completed-clock
+cmd execute if loaded 4 150 5 run say CA_LOADED_16
+expect \bCA_LOADED_16$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{recipesUsed:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"minecraft:gold_ingot_from_smelting_gold_ore":1}} unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed."minecraft:gold_ingot_from_smelting_deepslate_gold_ore" unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ore"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_COLD_EXACT_HISTORY
+expect \bCA_COLD_EXACT_HISTORY$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get entity TestClient XpTotal
+expect following entity data: 0$
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client-step 18 slot_click {"slot":33,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Smelting Upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":3}
+client-step 18 slot_click {"slot":59,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":3}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{recipesUsed:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"minecraft:gold_ingot_from_smelting_gold_ore":1}} unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed."minecraft:gold_ingot_from_smelting_deepslate_gold_ore" if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_WRONG_CURSOR_REFUSED
+expect \bCA_WRONG_CURSOR_REFUSED$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get entity TestClient XpTotal
+expect following entity data: 0$
+client-step 18 slot_click {"slot":59,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+tick 60
+completed-clock
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed if entity @a[name=TestClient,advancements={storage_awards:raw_gold=true,storage_awards:gold_ore=true,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ore"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_PARTIAL_PAID_AWARDS_ALL_USED_ONCE
+expect \bCA_PARTIAL_PAID_AWARDS_ALL_USED_ONCE$
+cmd clear TestClient minecraft:paper 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:feather 0
+expect Found 1 matching item
+cmd data get entity TestClient XpTotal
+expect following entity data: 3$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client-step 18 slot_click {"slot":62,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/62/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/62/count","equals":2}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:2}] if entity @a[name=TestClient,advancements={storage_awards:raw_gold=true,storage_awards:gold_ore=true,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_FIRST_TWO_REAL_PAYER
+expect \bCA_FIRST_TWO_REAL_PAYER$
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+tick 60
+completed-clock
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed if entity @a[name=TestClient,advancements={storage_awards:raw_gold=true,storage_awards:gold_ore=true,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ore"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_REMAINING_RESULT_NO_REPEAT
+expect \bCA_REMAINING_RESULT_NO_REPEAT$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:paper 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:feather 0
+expect Found 1 matching item
+cmd data get entity TestClient XpTotal
+expect following entity data: 3$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client close_screen
+tick 5
+completed-clock
+client disconnect
+restart
+completed-clock
+cmd execute if loaded 4 150 5 run say CA_LOADED_29
+expect \bCA_LOADED_29$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed if entity @a[name=TestClient,advancements={storage_awards:raw_gold=true,storage_awards:gold_ore=true,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ore"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_SECOND_COLD_NO_REPLAY
+expect \bCA_SECOND_COLD_NO_REPLAY$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:paper 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:feather 0
+expect Found 1 matching item
+cmd data get entity TestClient XpTotal
+expect following entity data: 3$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client-step 18 slot_click {"slot":33,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Smelting Upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+completed-clock
+tick 25
+completed-clock
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed if entity @a[name=TestClient,advancements={storage_awards:raw_gold=true,storage_awards:gold_ore=true,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ore"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_EMPTY_RESULT_NO_DUPLICATE
+expect \bCA_EMPTY_RESULT_NO_DUPLICATE$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:paper 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:feather 0
+expect Found 1 matching item
+cmd data get entity TestClient XpTotal
+expect following entity data: 3$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client close_screen
+tick 5
+completed-clock
+client assert_no_render_errors
+stop
