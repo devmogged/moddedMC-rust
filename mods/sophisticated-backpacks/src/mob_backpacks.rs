@@ -116,7 +116,10 @@ static LOOT_TABLES: OnceLock<HashMap<String, Option<String>>> = OnceLock::new();
 // the existing vanilla spawn callback domain is supported here.
 fn entity_loot_tables(data: Option<&[u8]>) -> HashMap<String, Option<String>> {
     let document = data.and_then(|raw| serde_json::from_slice::<serde_json::Value>(raw).ok());
-    let Some(configured) = document.as_ref().and_then(|doc| doc.get("entityLootTableList")) else {
+    let Some(configured) = document
+        .as_ref()
+        .and_then(|doc| doc.get("entityLootTableList"))
+    else {
         return MOBS
             .iter()
             .map(|(kind, table, ..)| (kind.to_string(), Some(format!("minecraft:chests/{table}"))))
