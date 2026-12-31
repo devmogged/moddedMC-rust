@@ -848,7 +848,7 @@ fn assert_return_inventory(
         );
         assert!(after.equipment().is_empty());
         assert_eq!(equipment.len(), 1);
-        assert_eq!(equipment[0].0, EquipmentSlot::MAIN_HAND);
+        assert!(equipment[0].0 == EquipmentSlot::MAIN_HAND);
         assert!(equipment[0].1.are_equal(before_cursor));
     } else {
         assert!(after.same_state(before_player));
