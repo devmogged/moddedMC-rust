@@ -418,6 +418,392 @@ jobs:
             run/ci-public-native-evidence/terminal.txt
           retention-days: 14
           if-no-files-found: error
+      # Temporary candidate-only Elder Native diagnostic, one same-repository draft branch only.
+      - name: Check ordinary paid Vallumraptor elder classes on unreleased combined owner candidate
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.base.ref == 'main' && github.head_ref == 'dot/encounters-vallumraptor-elder-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
+        id: elder_native
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ && "$PR_BASE" =~ ^[0-9a-f]{40}$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust
+          product=ff378c313cfa06c584d91e32df94b29cb2fb0b08
+          base=0f9bdcc26214e78dab1393f9b720c23526e024ed
+          old_protected=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          old_base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
+          candidate=8e2df4ae544d758e928461b87376e3b5b15613b5
+          old_candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
+          old_candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
+          test "$PR_BASE" = "$base"
+          origin=$(git config --get remote.origin.url)
+          [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
+          merged=$(git --no-replace-objects rev-parse HEAD)
+          raw_parents() { git --no-replace-objects cat-file commit "$1" | sed -n '/^$/q; s/^parent //p'; }
+          exact_diff() { git --no-replace-objects diff --name-status --no-renames --no-ext-diff --no-textconv "$1" "$2"; }
+          # The job already compiled this merge checkout. Verify exact source-tree
+          # equivalence instead of switching it, so no new historical exit trap.
+          test "$(raw_parents "$merged")" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/host-scheduler-owner-pin-dec31)" = "$(printf '%s\t%s' "$candidate" refs/heads/dot/host-scheduler-owner-pin-dec31)"
+          # Preserve every actual red trial and the exact corrected product.
+          # Keep both reviewed R5 observation fixtures and all paid actions unchanged.
+          # This two-parent continuation changes only the runtime candidate and protected controls.
+          original_product=6c93fc9115357543cfd249a697ce02008a593aa6
+          prior_trial=5a8cbe1b02ac8f1bb14799767a12fa1f00b9b3ba
+          prior_paid_trial=9d46d3644dd7ab075c550012fadc58f992921c5b
+          prior_diagnostic=7bb7c8f96ae2335c536ffa4a4520cb872d48a59f
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_diagnostic" "$prior_paid_trial" "$prior_trial" "$product" "$original_product" "$candidate" "$old_candidate" "$old_candidate_prior" "$base" "$old_protected" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s' "$prior_diagnostic" "$candidate")"
+          test "$(raw_parents "$prior_diagnostic")" = "$prior_paid_trial"
+          test "$(raw_parents "$prior_paid_trial")" = "$(printf '%s\n%s' "$prior_trial" "$old_candidate")"
+          test "$(raw_parents "$prior_trial")" = "$original_product"
+          test "$(raw_parents "$product")" = "$original_product"
+          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$old_candidate" "$base")"
+          test "$(raw_parents "$old_candidate")" = "$(printf '%s\n%s' "$old_candidate_prior" "$old_protected")"
+          test "$(git --no-replace-objects rev-parse "$old_base^{tree}")" = 9b1f7512a43147500f3ade92f0d7b2ee1e8c63af
+          test "$(git --no-replace-objects rev-parse "$old_protected^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 34e7165a93407fa79ba5d1ebb35fb13761e3177e
+          test "$(git --no-replace-objects rev-parse "$old_candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
+          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 526932c43205321521f3666df7dcfe5902885b85
+          test "$(git --no-replace-objects rev-parse "$original_product^{tree}")" = 305d8eb6e5ce527a92e89d6fc7f990ccd0954214
+          test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = c3fe968cf3b145aee56dea6355689ed1086e11d3
+          test "$(git --no-replace-objects rev-parse "$prior_paid_trial^{tree}")" = c7c01e895c4a478efc1721dc8e20084e31b20327
+          test "$(git --no-replace-objects rev-parse "$prior_diagnostic^{tree}")" = 6f0dba49ed2b4dd964e27c8ee4cbc2c723c6eff9
+          test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 2f1e115f18914f007ce47d89cfe091d06e1ddcff
+          test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
+          test "$(exact_diff "$original_product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(exact_diff "$original_product" "$product")" = $'M\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$old_base" "$old_protected")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$old_protected" "$base")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$old_protected" "$old_candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$old_candidate" "$candidate")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$old_base" "$product")" = $'M\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
+          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
+          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
+          test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$prior_paid_trial" "$prior_diagnostic")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$prior_paid_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$prior_diagnostic" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          # Six reviewed product leaves and the exact two R5 observation fixture overlays are unchanged from their independently reviewed custody.
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/alexscaves/src/lib.rs mods/alexscaves/src/mob_catalog.rs mods/alexscaves/src/release_entities.rs mods/alexscaves/src/vallumraptor_elder.rs tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
+          test "$(git rev-parse "$product:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 0dded0d4b615dce967a7c19916c42b0b524ab520
+          test "$(git rev-parse "$product:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 56821731ae2602b4db43e1cafc681ab2884f867d
+          test "$(git rev-parse "$prior_paid_trial:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 0dded0d4b615dce967a7c19916c42b0b524ab520
+          test "$(git rev-parse "$prior_paid_trial:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 56821731ae2602b4db43e1cafc681ab2884f867d
+          test "$(git rev-parse "$prior_diagnostic:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = e9ebe055c334224df69d29fc8261e55b32ed9ecd
+          test "$(git rev-parse "$prior_diagnostic:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 8a253730a1d23bb26dfb0846385b5ba34a626218
+          test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
+          test "$(git --no-replace-objects rev-parse HEAD:mods/alexscaves)" = 6d8a04b4f2bc1ca47ca23892284c751e066f17e2
+          test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          test "$(git --no-replace-objects rev-parse "$old_candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse "$prior_diagnostic:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = 0a3e1d25f3e4dbc7b858a05bab4aa1c48af27f33
+          test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
+          test "$(git rev-parse HEAD:engine/Cargo.lock)" = 789bbd9b3a56ae95ba2516dbf5eccc983bdaf903
+          test "$(git rev-parse HEAD:scripts/scenario.ps1)" = 0d5811f39a87a7830f9563abcf33e2b5e8a8ac5e
+          test "$(git rev-parse HEAD:scripts/pack-mod.ps1)" = bf725865e6867631b8ac414e23e4ef4ec2ed03fd
+          test "$(git rev-parse HEAD:scripts/pack_mod.py)" = 3deef6dcc10cbcb3d5372604e78561f3d6e47c13
+          test "$(git rev-parse HEAD:scripts/fast_scenario.py)" = 3ede7001af70e3b2976d0c1e46d50440bbffda4a
+          test "$(git rev-parse HEAD:mods/alexscaves/Cargo.toml)" = aa936e341af119e2496972340dfa4278380b411b
+          test "$(git rev-parse HEAD:mods/alexscaves/module-lock.json)" = de33baab077d1982121bf6cdb1637c2b71f34fa4
+          test "$(git rev-parse HEAD:mods/alexscaves/src/lib.rs)" = 84c75073ea7358a189e94ae395eca4f9605092a5
+          test "$(git rev-parse HEAD:mods/alexscaves/src/mob_catalog.rs)" = f98456b370a52aecff8feac4d4a2a0423cabe2ef
+          test "$(git rev-parse HEAD:mods/alexscaves/src/release_entities.rs)" = 3eaf2897255480c58c8943e8530cd5de55870dd9
+          test "$(git rev-parse HEAD:mods/alexscaves/src/vallumraptor_elder.rs)" = 4f2b59b10e45e2dddd23b569f28710c1c2f4126c
+          test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = e9ebe055c334224df69d29fc8261e55b32ed9ecd
+          test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 8a253730a1d23bb26dfb0846385b5ba34a626218
+          test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt)" = c2aba2540d0bb10e37ce097fd9b75eef4a561193
+          test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt)" = 2920a4c99234abd16718a7827d61406858c6ce97
+          root=$(pwd -P)
+          test "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root"
+          run_root="$root/run"
+          if [[ -e "$run_root" || -L "$run_root" ]]; then
+            [[ -d "$run_root" && ! -L "$run_root" && "$(realpath -e -- "$run_root")" = "$run_root" ]]
+          else
+            mkdir -- "$run_root"
+          fi
+          work="$run_root/ci-vallumraptor-elder"
+          evidence="$run_root/ci-vallumraptor-elder-evidence"
+          [[ ! -e "$work" && ! -L "$work" && ! -e "$evidence" && ! -L "$evidence" ]]
+          mkdir -- "$evidence"
+          [[ "$(realpath -e -- "$evidence")" = "$evidence" && ! -L "$evidence" ]]
+          temp_root=$(realpath -e -- "$RUNNER_TEMP")
+          source_inputs=(Cargo.lock engine/Cargo.lock scripts/scenario.ps1 scripts/pack-mod.ps1 scripts/pack_mod.py scripts/fast_scenario.py mods/alexscaves/Cargo.toml mods/alexscaves/module-lock.json mods/alexscaves/src/lib.rs mods/alexscaves/src/mob_catalog.rs mods/alexscaves/src/release_entities.rs mods/alexscaves/src/vallumraptor_elder.rs tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt)
+          sha256sum --check --status <<'ELDER_FROZEN_INPUTS'
+          dd6dbf80bcb8aa45097a581d059d91d1f105fdb3c615a598d648d990c51f5a5d  Cargo.lock
+          682f52b049c46d30f6c95689242856218b99744e2b6cf491abac126c98536ae3  engine/Cargo.lock
+          02d28f56644ce9f563adbcd7ad21635aca21b0d1fc2357e956eca927ffa2defc  scripts/scenario.ps1
+          2c417fe233b81926a642d348b7d9a7cd12a2d157ac7aeb1cbeac7bd117d837f3  scripts/pack-mod.ps1
+          9c075209e42e89f84bff8580e167e14c91eba20efbcdd97cc846a3b471528852  scripts/pack_mod.py
+          20608e96c98e55f187cee661595dad4101af35ce23aada5a875199d9b5909876  scripts/fast_scenario.py
+          3d2ff6167f75ce8e5b65d28c230e73ec883d124a394e8bf30a43926ffbc43149  mods/alexscaves/Cargo.toml
+          dea8cdeb29e4a3814641af6310a3514e30034cc0dadb9f68291fe5e1ce9de7df  mods/alexscaves/module-lock.json
+          f317d4ca5098ed28535ca9aafe17a663d909e34df5344b58d16d75519c142471  mods/alexscaves/src/lib.rs
+          2a0f22ff2c1eb7fd612a0487fd145d594840b377ccde7aae219ac8891125dcdb  mods/alexscaves/src/mob_catalog.rs
+          815fd21313458862e03343ed51f55de2e0dea40c8f7029e37d97ddfe61a2997d  mods/alexscaves/src/release_entities.rs
+          46526f697d6b54726e5d0ed4fedb292cbb804eab993be1be4d5e0c780db29c7b  mods/alexscaves/src/vallumraptor_elder.rs
+          35448d6ae0cfce8286635960d1ca031fb37ce9c9aefc23379b7f9edbfca04e3c  tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
+          b6440115856228ae79d640c2acc377fb01acafe80dc648ec30504732691f2396  tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
+          73e5f0cf981ae9853671ccc30338b94795703264718de8b34adb598a7b145de9  tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
+          7a0f795acf373a89146b31cbd13b0381dc2a5942740fdc6bbe2728a8d2728c34  tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
+          ELDER_FROZEN_INPUTS
+          python3 -B scripts/fast_scenario.py --validate-only tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
+          source_hashes=$(sha256sum -- "${source_inputs[@]}")
+          {
+            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\nprior_paid_trial=%s\nprior_diagnostic=%s\nfixture_diagnostic=r5\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$prior_paid_trial" "$prior_diagnostic" "$PR_HEAD" "$merged"
+            git rev-parse 'HEAD^{tree}'
+            git -C engine/pumpkin rev-parse HEAD
+            rustc --version
+            cargo --version
+            pwsh --version
+            printf '%s\n' "$source_hashes"
+          } | tee "$evidence/inputs.txt"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          printf 'free_disk_kib=%s available_memory_kib=%s\n' "$(df -Pk "$PWD" | awk 'NR==2 {print $4}')" "$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+          # The original CI step already admitted the public Mojang 26.4.1 jar.
+          # Revalidate its current cached bytes against the official metadata as that step does for downloads.
+          jar="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          test "$MC_VERSION" = 26.4.1
+          [[ "$jar" = "$root/cache/mc-26.4.1/server.jar" && -f "$jar" && ! -L "$jar" && "$(realpath -e -- "$jar")" = "$jar" ]]
+          test "$(stat -c '%s' -- "$jar")" = 64187408
+          printf '%s  %s\n' ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96 "$jar" | sha256sum --check --status
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check --status
+          export MODDEDMC_ASSET_JARS="$jar"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/vallumraptor-elder-target"
+          mods="$RUNNER_TEMP/vallumraptor-elder-mods"
+          [[ ! -e "$mods" && ! -L "$mods" && ! -e "$CARGO_TARGET_DIR" && ! -L "$CARGO_TARGET_DIR" ]]
+          # Single locked Alex's Caves build; the ordinary pack-mod call reuses this exact target.
+          cargo build --locked --profile pack -p alexscaves
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexscaves -OutDir "$mods"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          test "$(find "$mods" -maxdepth 1 -type f -name '*.mmc' | wc -l)" = 1
+          [[ -f "$mods/alexscaves.mmc" && ! -L "$mods/alexscaves.mmc" && "$(realpath -e -- "$mods/alexscaves.mmc")" = "$mods/alexscaves.mmc" ]]
+          test -x "$root/engine/target/debug/pack-dev" && test -x "$root/engine/target/debug/moddedmc-bot"
+          runtime_inputs=("$jar" "$root/engine/target/debug/pack-dev" "$root/engine/target/debug/moddedmc-bot" "$mods/alexscaves.mmc")
+          runtime_hashes=$(sha256sum -- "${runtime_inputs[@]}")
+          labels=(server.jar pack-dev moddedmc-bot alexscaves.mmc)
+          {
+            for i in "${!runtime_inputs[@]}"; do
+              digest=$(sha256sum -- "${runtime_inputs[i]}")
+              printf '%s bytes=%s sha256=%s\n' "${labels[i]}" "$(stat -c '%s' -- "${runtime_inputs[i]}")" "${digest%% *}"
+            done
+          } | tee -a "$evidence/inputs.txt"
+          # Immediately before dispatch, refuse an unexpected world/output created during build.
+          [[ -d "$run_root" && ! -L "$run_root" && "$(realpath -e -- "$run_root")" = "$run_root" ]]
+          [[ ! -e "$work" && ! -L "$work" && -d "$evidence" && ! -L "$evidence" && "$(realpath -e -- "$evidence")" = "$evidence" ]]
+          max_bytes=67108864
+          bounded_text() {
+            local path="$1" bytes
+            [[ -f "$path" && ! -L "$path" && "$(realpath -e -- "$path")" = "$path" ]] || return 1
+            bytes=$(stat -c '%s' -- "$path") || return 1
+            (( bytes > 0 && bytes <= max_bytes ))
+          }
+          bounded_total() {
+            local total=0 path bytes
+            for path in "$@"; do
+              bounded_text "$path" || return 1
+              bytes=$(stat -c '%s' -- "$path") || return 1
+              total=$((total + bytes))
+              (( total <= max_bytes )) || return 1
+            done
+          }
+          bounded_text "$evidence/inputs.txt"
+          [[ "$(find "$evidence" -mindepth 1 -maxdepth 1 -printf '%f\n')" = inputs.txt ]]
+          [[ "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]
+          inputs_hash=$(sha256sum -- "$evidence/inputs.txt")
+          stdout=$(mktemp --tmpdir="$temp_root" vallumraptor-elder-native-trial.XXXXXXXX.stdout)
+          # The fresh runner binds loopback and uses the sole synthetic fixture identity.
+          # Do not propagate CI tokens, credentials, private cache settings or user HOME
+          # to the gameplay child. The only asset jar is already verified and public.
+          isolated_home=$(mktemp -d --tmpdir="$temp_root" vallumraptor-elder-native-trial-home.XXXXXXXX)
+          pwsh_exe=$(realpath -e -- "$(command -v pwsh)")
+          test -x "$pwsh_exe"
+          scenario_rc=0
+          env -i PATH="$PATH" HOME="$isolated_home" TMPDIR="$isolated_home" LANG=C.UTF-8 RUST_LOG=info POWERSHELL_TELEMETRY_OPTOUT=1 MODDEDMC_ASSET_JARS="$jar" "$pwsh_exe" -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt -RunDir run/ci-vallumraptor-elder -Port 31134 -Seed 12345 -ViewDistance 4 -SimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$mods" > "$stdout" 2>&1 || scenario_rc=$?
+          # Preserve only the existing exact bounded combined raw scenario log and
+          # the direct runner's stdout; never publish the kept world or staged mods.
+          copy_exact_bounded() {
+            local src="$1" dst="$2" stage="$2.partial"
+            bounded_text "$src" || return 1
+            [[ ! -e "$dst" && ! -L "$dst" && ! -e "$stage" && ! -L "$stage" ]] || return 1
+            cp --no-clobber -- "$src" "$stage" || return 1
+            bounded_text "$stage" && cmp -s -- "$src" "$stage" || return 1
+            mv --no-clobber -- "$stage" "$dst" || return 1
+            [[ ! -e "$stage" && ! -L "$stage" ]] && bounded_text "$dst" && cmp -s -- "$src" "$dst"
+          }
+          evidence_intact=0
+          if [[ -d "$evidence" && ! -L "$evidence" && "$(realpath -e -- "$evidence")" = "$evidence" ]] &&
+             bounded_text "$evidence/inputs.txt" &&
+             [[ "$(sha256sum -- "$evidence/inputs.txt")" = "$inputs_hash" ]] &&
+             [[ "$(find "$evidence" -mindepth 1 -maxdepth 1 -printf '%f\n')" = inputs.txt ]]; then
+            evidence_intact=1
+          fi
+          retained=0
+          if (( evidence_intact )) &&
+             [[ -d "$work" && ! -L "$work" && "$(realpath -e -- "$work")" = "$work" ]] &&
+             copy_exact_bounded "$work/scenario.log" "$evidence/scenario.log" &&
+             copy_exact_bounded "$stdout" "$evidence/scenario.stdout"; then
+            retained=1
+          fi
+          source_inputs_unchanged=0
+          if [[ "$(git rev-parse HEAD)" = "$merged" && "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]; then
+            source_inputs_unchanged=1
+          fi
+          runtime_inputs_unchanged=0
+          if [[ "$(sha256sum -- "${runtime_inputs[@]}")" = "$runtime_hashes" ]]; then
+            runtime_inputs_unchanged=1
+          fi
+          public_text_ok=0
+          screen_hashes=''
+          screen_projection=$(mktemp --tmpdir="$temp_root" vallumraptor-elder-native-trial-screen.XXXXXXXX.txt)
+          if (( retained && source_inputs_unchanged && runtime_inputs_unchanged )) &&
+             bounded_total "$evidence/inputs.txt" "$evidence/scenario.log" "$evidence/scenario.stdout" &&
+             screen_hashes=$(cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout) &&
+             python3 -B -S - "$evidence" "$jar" > "$screen_projection" <<'ELDER_PUBLIC_EVIDENCE'
+          import os, re, stat, sys
+          from pathlib import Path
+          root, public_jar = Path(sys.argv[1]), sys.argv[2]
+          maximum = 67108864
+          def refuse(category):
+              print("Vallumraptor Elder public evidence refused: " + category)
+              raise SystemExit(1)
+          def read_exact(name):
+              path = root / name
+              try:
+                  if path.resolve(strict=True) != path:
+                      refuse("redirected evidence")
+                  with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+                      st = os.fstat(stream.fileno())
+                      if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= maximum:
+                          refuse("evidence size/type")
+                      data = stream.read(maximum + 1)
+                      if len(data) != st.st_size or stream.read(1):
+                          refuse("evidence changed")
+                  text = data.decode("utf-8-sig", errors="strict")
+              except (OSError, UnicodeError):
+                  refuse("evidence read/encoding")
+              # Normalize color escapes only for refusal/typed projection. Stored
+              # artifact bytes are unmodified; nothing is redacted.
+              clean = re.sub(r"\x1b\[[0-9;]*m", "", text)
+              if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", clean):
+                  refuse("unexpected control data")
+              if re.search(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|authorization\s*:\s*(?:bearer|basic)\s+\S+|\b(?:access_token|api[_-]?key|client_secret|private_key|password|cookie)\s*[:=]\s*\S+", clean):
+                  refuse("credential-like content")
+              if re.search(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b", clean):
+                  refuse("credential-like token")
+              if re.search(r"(?m)(?:^|\s)(?:[A-Z_][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|CREDENTIALS|COOKIE)|PATH|HOME|USER|GITHUB_[A-Z0-9_]+|ACTIONS_[A-Z0-9_]+)\s*=\s*\S+", clean):
+                  refuse("environment assignment")
+              if re.search(r"(?i)(?:^|[/\\])(?:\.ssh|\.aws|\.kube|\.codex|\.git-credentials|\.config[/\\](?:gh|gcloud)|cross-workspace-inputs)(?:[/\\]|\b)", clean):
+                  refuse("private path")
+              for line in clean.splitlines():
+                  if "moddedmc: cannot read local asset JAR" in line:
+                      refuse("unverified asset admission")
+                  if "moddedmc: using local " in line and not line.endswith("moddedmc: using local " + public_jar + " resource assets"):
+                      refuse("unexpected asset admission")
+                  for match in re.finditer(r"\b(?:joined as|UUID of player)\s+([A-Za-z0-9_]{1,16})\b|\b([A-Za-z0-9_]{1,16})\s+(?:joined the game|left the game|logged in)\b", line):
+                      if (match.group(1) or match.group(2)) != "elder_keeper":
+                          refuse("unexpected player identity")
+              return clean
+          raw = read_exact("scenario.log")
+          stdout = read_exact("scenario.stdout")
+          read_exact("inputs.txt")
+          # Emit only exact typed synthetic observations to the ordinary job log.
+          # Full unmodified raw and runner stdout are separately allowlisted files.
+          for line in stdout.splitlines():
+              if not line.lstrip().startswith("ok: "):
+                  continue
+              cue = re.search(r"\b(?:RE_ARENA_LOADED|RE_SAFE_SPAWN|RE_REAL_PAYER|RE_PAID_01|RE_PAID_02|RE_PAID_03|RE_PAID_04|RE_PAID_05|RE_PAID_06|RE_PAID_07|RE_PAID_08|RE_PAID_09|RE_PAID_10|RE_PAID_11|RE_PAID_12|RE_DERIVED_BOTH_CLASSES|RE_WITNESS_PREIMAGES|RE_ELDER_REAL_SWORD|RE_ELDER_ACTUAL_ARMOR|RE_PLAIN_REAL_SWORD|RE_WARM_WOUNDS|RE_COLD_CHUNKS|RE_COLD_WOUNDS|RE_ELDER_FIRST_COLD_TICK)\s*$", line)
+              age = re.search(r"The game time is [0-9]+ tick\(s\)$", line)
+              completed = re.search(r"Completed overworld game time [0-9]+: [0-9]+ tick\(s\)$", line)
+              seed = re.search(r"Seed: \[12345\]$", line)
+              uuid = re.search(r"following entity data:\s*(\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\])$", line)
+              for item in (cue, age, seed, uuid, completed):
+                  if item:
+                      print("synthetic fixture observation: " + (item.group(1) if item is uuid else item.group(0).strip()))
+          for value in re.findall(r"(?m)^\[scenario\] normal-stop exit-code=(-?\d+)$", raw):
+              print("synthetic normal-stop exit-code=" + value)
+          print("Vallumraptor Elder public synthetic evidence screen passed")
+          ELDER_PUBLIC_EVIDENCE
+          then
+            if [[ "$(cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout)" = "$screen_hashes" ]]; then
+              public_text_ok=1
+            fi
+          fi
+          # The only destructive target is the isolated, originally absent,
+          # hard-coded RunDir which this exact invocation just finished.
+          cleanup_status=refused
+          if [[ -d "$work" && ! -L "$work" && "$(realpath -e -- "$work")" = "$work" ]] &&
+             [[ "$(dirname -- "$work")" = "$run_root" && "$(basename -- "$work")" = ci-vallumraptor-elder ]]; then
+            if rm -rf --one-file-system -- "$work" && [[ ! -e "$work" && ! -L "$work" ]]; then
+              cleanup_status=disposed
+            fi
+          elif [[ ! -e "$work" && ! -L "$work" ]]; then
+            cleanup_status=not_created
+          fi
+          terminal_written=0
+          if (( evidence_intact )) &&
+             [[ -d "$evidence" && ! -L "$evidence" && "$(realpath -e -- "$evidence")" = "$evidence" &&
+                ! -e "$evidence/terminal.txt" && ! -L "$evidence/terminal.txt" ]]; then
+            if (
+              set -o noclobber
+              {
+                printf 'scenario_rc=%s\nretained_exact_raw=%s\npublic_text_ok=%s\nsource_inputs_unchanged=%s\nruntime_inputs_unchanged=%s\ncleanup_status=%s\n' "$scenario_rc" "$retained" "$public_text_ok" "$source_inputs_unchanged" "$runtime_inputs_unchanged" "$cleanup_status" || exit 1
+                if (( retained && public_text_ok && source_inputs_unchanged && runtime_inputs_unchanged )); then
+                  (cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout &&
+                   stat -c '%s %n' -- inputs.txt scenario.log scenario.stdout) || exit 1
+                fi
+              } > "$evidence/terminal.txt"
+            ); then
+              terminal_written=1
+              cat -- "$evidence/terminal.txt"
+            fi
+          fi
+          printf 'Vallumraptor Elder runner rc=%s; exact evidence retained=%s; synthetic public screen=%s; owned run cleanup=%s\n' "$scenario_rc" "$retained" "$public_text_ok" "$cleanup_status"
+          # Never expose unverified partials; permit only the exact four files.
+          evidence_ready=0
+          if (( evidence_intact && terminal_written && retained && public_text_ok && source_inputs_unchanged && runtime_inputs_unchanged )) &&
+             [[ "$cleanup_status" = disposed ]] &&
+             bounded_text "$evidence/inputs.txt" && [[ "$(sha256sum -- "$evidence/inputs.txt")" = "$inputs_hash" ]] && bounded_text "$evidence/terminal.txt" &&
+             bounded_text "$evidence/scenario.log" && bounded_text "$evidence/scenario.stdout" && bounded_text "$screen_projection" &&
+             bounded_total "$evidence/inputs.txt" "$evidence/scenario.log" "$evidence/scenario.stdout" "$evidence/terminal.txt" &&
+             [[ "$(cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout)" = "$screen_hashes" ]] &&
+             [[ "$(find "$evidence" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" = $'inputs.txt\nscenario.log\nscenario.stdout\nterminal.txt' ]]; then
+            cat -- "$screen_projection"
+            printf 'evidence_ready=true\n' >> "$GITHUB_OUTPUT"
+            evidence_ready=1
+          fi
+          # Exact retained failure evidence may upload, but never converts a failure to success.
+          if (( scenario_rc != 0 )); then exit "$scenario_rc"; fi
+          (( evidence_ready == 1 ))
+      - name: Retain exact candidate-only Vallumraptor Elder Native evidence
+        if: always() && steps.elder_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.base.ref == 'main' && github.head_ref == 'dot/encounters-vallumraptor-elder-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vallumraptor-elder-native-candidate-${{ github.event.pull_request.head.sha }}
+          path: |
+            run/ci-vallumraptor-elder-evidence/scenario.log
+            run/ci-vallumraptor-elder-evidence/inputs.txt
+            run/ci-vallumraptor-elder-evidence/scenario.stdout
+            run/ci-vallumraptor-elder-evidence/terminal.txt
+          retention-days: 14
+          if-no-files-found: error
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
