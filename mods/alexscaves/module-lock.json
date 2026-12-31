@@ -65,6 +65,13 @@
       },
       "sha256": "32aad756eda19c1a1a16b4469094568b2b3de8dde11681aa468388e84b4608a7"
     },
+    "effect_definitions": {
+      "path": "src/release_effect_definitions.rs",
+      "rules": {
+        "effect_definitions-rules.json": "809eae880c4f48846bafe1e7f70a23cadce15fca27b4fad9884810ba7d1a4cfb"
+      },
+      "sha256": "b28a6d20999974cffc0a372c04958a67b0b3b350933a4c4310d28d0760cc764f"
+    },
     "entity": {
       "path": "src/release_entities.rs",
       "rules": {

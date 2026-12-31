@@ -21,6 +21,7 @@ mod portable_energy;
 mod release_comparators;
 mod release_damage_keys;
 mod release_display_parts;
+mod release_effect_definitions;
 mod release_fluids;
 mod release_item_catalog;
 mod release_item_maps;

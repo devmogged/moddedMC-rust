@@ -622,14 +622,18 @@ def effect_definitions_module(rows):
         if not row["modifiers"]:
             lines.append("        &[],")
         else:
-            lines.append("        &[")
+            single = len(row["modifiers"]) == 1
+            indent = "        " if single else "            "
+            if not single:
+                lines.append("        &[")
             for modifier in row["modifiers"]:
-                lines.extend(["            EffectModifier {",
-                              f"                attribute: {json.dumps(modifier['attribute'])},",
-                              f"                id: {json.dumps(modifier['id'])},",
-                              f"                amount: {modifier['amount']!r},",
-                              f"                operation: EffectModifierOperation::{modifier['operation']},",
-                              "            },"])
-            lines.append("        ],")
+                lines.extend([indent + ("&[EffectModifier {" if single else "EffectModifier {"),
+                              f"{indent}    attribute: {json.dumps(modifier['attribute'])},",
+                              f"{indent}    id: {json.dumps(modifier['id'])},",
+                              f"{indent}    amount: {modifier['amount']!r},",
+                              f"{indent}    operation: EffectModifierOperation::{modifier['operation']},",
+                              indent + ("}]," if single else "},")])
+            if not single:
+                lines.append("        ],")
         lines.extend(["        tick,", "    )", "}", ""])
     return "\n".join(lines).encode()

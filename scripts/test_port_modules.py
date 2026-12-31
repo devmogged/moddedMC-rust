@@ -5857,6 +5857,19 @@ class RegisteredEffectDefinitions(JavaFixture):
         self.assertIn(b'pub(crate) const STUNNED_ID: &str = "trial:stunned";', generated)
         self.assertIn(b"pub(crate) const RADIATION_POISONING_COLOR: u32 = 0x48f542;", generated)
         self.assertIn(b"amount: -100.0,", generated)
+        self.assertIn(
+            b'        &[EffectModifier {\n'
+            b'            attribute: "minecraft:movement_speed",\n'
+            b'            id: "trial:shocking",\n'
+            b'            amount: -100.0,\n'
+            b'            operation: EffectModifierOperation::AddMultipliedTotal,\n'
+            b'        }],\n', generated)
+        multi = dict(selected["shocking"], modifiers=[
+            *selected["shocking"]["modifiers"], *selected["stunned"]["modifiers"]])
+        generated_multi = port_effects.effect_definitions_module({"shocking": multi})
+        self.assertIn(b"        &[\n            EffectModifier {\n", generated_multi)
+        self.assertEqual(generated_multi.count(b"            EffectModifier {\n"), 2)
+        self.assertIn(b"            },\n        ],\n", generated_multi)
         self.assertIn(b"amount: 0.699999988079071,", generated)
         self.assertIn(b"operation: EffectModifierOperation::AddMultipliedBase,", generated)
         # A caller still supplies the actual effect callback and native registry.

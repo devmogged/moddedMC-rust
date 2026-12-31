@@ -25,6 +25,13 @@
       },
       "sha256": "e2632ca0d0db3945acdf88b9301c6a44731f7b1024b0cd4146cdccfa24ad7745"
     },
+    "effect_definitions": {
+      "path": "src/release_effect_definitions.rs",
+      "rules": {
+        "effect_definitions-rules.json": "e240c5df741da73e82447723d40186ab09d29fcbf318fc9b258da190c492792a"
+      },
+      "sha256": "e52b9f219fc9d0553317433021bd6ad24f94620bdb53641fb3325c30ad4f3252"
+    },
     "fluids": {
       "path": "src/release_fluids.rs",
       "resources": {

@@ -1,15 +1,18 @@
 //! ACEffectRegistry and MagnetizedEffect from Alex's Caves 2.0.2.
 
+#[path = "../release_effect_definitions.rs"]
+mod release_effect_definitions;
+
 use fastnbt::{Value, nbt};
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, brewing,
     content::World,
-    effects::{self, EffectCategory, EffectInstance},
+    effects::{self, EffectInstance},
     entities::Entity,
 };
 
-pub(crate) const MAGNETIZING: &str = "alexscaves:magnetizing";
-const COLOR: i32 = 5_461_356;
+pub(crate) const MAGNETIZING: &str = release_effect_definitions::MAGNETIZING_ID;
+const COLOR: i32 = release_effect_definitions::MAGNETIZING_COLOR.cast_signed();
 const REGULAR: &str = "minecraft:potion";
 const SPLASH: &str = "minecraft:splash_potion";
 const LINGERING: &str = "minecraft:lingering_potion";
@@ -24,16 +27,11 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    effects::require()
-        .map_err(missing)?
-        .register_custom_effect(
-            reg,
-            MAGNETIZING,
-            EffectCategory::Neutral,
-            COLOR.cast_unsigned(),
-            &[],
-            magnetized,
-        )?;
+    release_effect_definitions::register_magnetizing(
+        effects::require().map_err(missing)?,
+        reg,
+        magnetized,
+    )?;
     let brewing = brewing::require().map_err(missing)?;
 
     let awkward = potion_stack(REGULAR, nbt!({ "potion": "minecraft:awkward" }))?;

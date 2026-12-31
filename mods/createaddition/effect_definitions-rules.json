@@ -1,0 +1,21 @@
+{
+  "namespace": "createaddition",
+  "effects": {
+    "shocking": {
+      "dialect": "neoforge",
+      "holder": [
+        "com/mrh0/createaddition/index/CAEffects",
+        "SHOCKING"
+      ],
+      "registry": [
+        "com/mrh0/createaddition/index/CAEffects",
+        "EFFECTS"
+      ],
+      "class": "com/mrh0/createaddition/effect/ShockingEffect",
+      "modifier_ids": {
+        "createaddition:shocking": "createaddition:shocking"
+      },
+      "resource_owner": "com/mrh0/createaddition/CreateAddition"
+    }
+  }
+}

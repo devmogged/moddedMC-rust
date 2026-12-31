@@ -14,6 +14,7 @@ mod machines;
 mod magnet_preview;
 mod motors;
 mod radiation;
+mod release_effect_definitions;
 mod release_layouts;
 mod release_machine_owners;
 mod release_machine_recipes;
