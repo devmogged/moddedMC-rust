@@ -57,7 +57,6 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Table Paid Nonempty"}
-client screen_key {"key":"key.keyboard.down"}
 client-step 10 screen_key {"key":"enter"}
 cmd time query gametime
 expect ^The game time is 34 tick\(s\)$

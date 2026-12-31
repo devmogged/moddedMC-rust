@@ -438,17 +438,17 @@ fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
                         "title": title,
                         "current": size,
                         "initial": DEFAULT_NAME,
-                        "hint": "Enter: Save and Upload Immediately",
+                        "hint": "Enter: Save Locally",
                         "keyboard_rows": true,
                         "local_bounds": local_bounds,
                         "rows": [
                             {
+                                "label": "Save Locally", "action": local, "local_file": true
+                            },{
                                 "label": "Save and Upload Immediately", "action": save,
                                 "typed": edit, "free_text": true, "close": true,
                                 "local_file": true, "local_upload": true, "local_done": local,
                                 "local_max": super::table::max_upload_bytes()
-                            },{
-                                "label": "Save Locally", "action": local, "local_file": true
                             }
                         ]
                     },

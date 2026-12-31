@@ -266,7 +266,7 @@
     ],
     "layers": [],
     "controls": [],
-    "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 64}
+    "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 35}
   },
   "schematic_table_files": {
     "version": 2,
