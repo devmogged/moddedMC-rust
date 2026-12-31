@@ -31,7 +31,8 @@ class PublicNativeCatalogueChecks(unittest.TestCase):
     def test_fixed_catalogue_has_no_job_parameters(self):
         import copy
         import native_batch as nb
-        self.assertEqual(set(nb.PUBLIC_CASES), {"backpack-tool-cycle", "chain-capacity", "storage-cooking", "vallumraptor-elder"})
+        self.assertEqual(set(nb.PUBLIC_CASES), {"backpack-tool-cycle", "backpack-mob-loot", "chain-capacity", "ssn-cradle-whole-input",
+                                                "storage-cooking", "vallumraptor-elder"})
         self.assertEqual(nb.PUBLIC_EMPTY, b'{"version":1,"cases":[]}\n')
         for name, spec in nb.PUBLIC_CASES.items():
             row = dict(case=name, base="a"*40, product="b"*40, product_tree="c"*40,
@@ -65,6 +66,8 @@ class PublicNativeCatalogueChecks(unittest.TestCase):
         expected = {
             "backpack-tool-cycle": ("pwsh", "sophisticated-backpacks-advanced-tool-swapper-key-cycle", 6207, 3, 31132, 11, False),
             "chain-capacity": ("strict-fast", "create-chain-conveyor-configured-capacity-paid", 20270113, 3, 31132, 27, True),
+            "backpack-mob-loot": ("strict-fast", "sophisticated-backpacks-configured-mob-loot-paid", 7635, 3, 31132, 11, True),
+            "ssn-cradle-whole-input": ("pwsh", "storagenetwork-processing-cradle-whole-input-shortage-paid", 47, 4, 31136, 15, True),
             "storage-cooking": ("pwsh", "sophisticated-storage-manual-recipe-award-paid", 6681, 3, 31134, 16, False),
             "vallumraptor-elder": ("pwsh", "alexscaves-vallumraptor-ordinary-paid-egg-elder", 12345, 4, 31134, 24, True),
         }
@@ -88,6 +91,88 @@ class PublicNativeCatalogueChecks(unittest.TestCase):
                         "-RequiredMmcCount", "1", "-NoCache", "-FailFast", "-Keep", "-Exe", str(root/"server"),
                         "-BotExe", str(root/"bot"), "-ModsDirectory", str(root/"mods")]
             self.assertEqual(argv, want)
+
+    def test_public_fixed_cradle_clock_and_mob_config_grade(self):
+        import hashlib
+        import native_batch as nb
+        import sys
+        cradle = nb.PUBLIC_CASES["ssn-cradle-whole-input"]
+        mob = nb.PUBLIC_CASES["backpack-mob-loot"]
+        # These are the authored completed IDs, 45 positive sprints and five
+        # frozen zero intervals. Only the two unfrozen cold transitions are excluded.
+        deltas = [12] * 24 + [0, 180, None, 180, 0, 12, 12, 12, 0, 240, 0, 12, 12, 12, 0, 180, None, 180] + [12] * 10
+        self.assertEqual(cradle["completed_clock"], dict(first_id=6801, deltas=deltas))
+        self.assertEqual((len(deltas), sum(d or 0 for d in deltas),
+                          sum(d is not None and d > 0 for d in deltas), deltas.count(0)),
+                         (52, 1440, 45, 5))
+        self.assertEqual(len(nb.public_paths(cradle)), 25)
+        self.assertEqual(len(nb.public_paths(mob)), 20)
+        self.assertEqual(mob["config_file"], {
+            "source": "tests/fixtures/sophisticated-backpacks-configured-mob-loot-paid.json",
+            "destination": "sophisticated-backpacks/entity-backpacks.json"})
+        self.assertIn(mob["config_file"]["source"], nb.public_paths(mob))
+        ages = [19]
+        for delta in deltas:
+            ages.append(ages[-1] + (30 if delta is None else delta))
+        def stdout(values):
+            return "".join(f"  ok: Completed overworld game time {6801 + i}: {age} tick(s)\n"
+                           for i, age in enumerate(values)).encode()
+        def grade(body):
+            raws = {"inputs.txt": b"synthetic", "scenario.log": b"synthetic", "scenario.stdout": body}
+            return nb.public_completed_clock(cradle, nb.public_screen(raws, cradle, Path("/public/server.jar")))
+        self.assertTrue(grade(stdout(ages)))
+        self.assertFalse(grade(stdout(ages[:-1])))
+        self.assertFalse(grade(stdout(ages) + stdout(ages[:1])))
+        for index in (1, 25, 52):
+            wrong = list(ages)
+            wrong[index] += 1
+            self.assertFalse(grade(stdout(wrong)))
+        self.assertTrue(nb.public_completed_clock(mob, []))
+        if not sys.platform.startswith("linux"):
+            return
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for label, case, body, staged_bytes, expect in (
+                ("clock-green", cradle, stdout(ages), None, 0),
+                ("clock-red", cradle, stdout(ages[:-1]), None, 1),
+                ("config-green", mob, b"ok: MOBMAP_ARENA_READY\n", b"exact config", 0),
+                ("config-red", mob, b"ok: MOBMAP_ARENA_READY\n", b"wrong config", 1),
+                ("config-missing", mob, b"ok: MOBMAP_ARENA_READY\n", None, 1)):
+            repo = root/label
+            tmp = repo/"tmp"
+            work, evidence = repo/"run/ci-public-native", repo/"run/ci-public-native-evidence"
+            for path in (tmp, work, evidence):
+                path.mkdir(parents=True)
+            initial = b"synthetic exact inputs\n"
+            (evidence/"inputs.txt").write_bytes(initial)
+            (tmp/"scenario.stdout").write_bytes(body)
+            raw_log = f"[bot] joined as {case['actor']}\n".encode()
+            (work/"scenario.log").write_bytes(raw_log)
+            output = tmp/"output"
+            output.write_bytes(b"")
+            files = {"server.jar": tmp/"server.jar"}
+            files["server.jar"].write_bytes(b"synthetic jar")
+            rows = []
+            if "config_file" in case:
+                spec = case["config_file"]
+                rows = [dict(path=spec["source"], bytes=len(b"exact config"),
+                             sha256=hashlib.sha256(b"exact config").hexdigest())]
+                if staged_bytes is not None:
+                    path = work/"config"/spec["destination"]
+                    path.parent.mkdir(parents=True)
+                    path.write_bytes(staged_bytes)
+            with patch.object(nb, "public_source_intact", return_value=None):
+                rc = nb.public_finish(repo, {"rows": rows}, case, "synthetic", {}, nb.public_runtime(files), files,
+                                      initial, tmp, tmp, 0, {"PR_HEAD": "a"*40, "GITHUB_OUTPUT": str(output),
+                                                            "CARGO_HOME": str(tmp)})
+            self.assertEqual(rc, expect)
+            self.assertFalse(work.exists())
+            self.assertEqual(output.read_text(), "evidence_ready=true\n")
+            self.assertEqual((evidence/"scenario.stdout").read_bytes(), body)
+            self.assertEqual((evidence/"scenario.log").read_bytes(), raw_log)
+            terminal = (evidence/"terminal.txt").read_text()
+            field = "staged_config_exact" if "config_file" in case else "completed_clock_exact"
+            self.assertIn(f"{field}={1 - expect}\n", terminal)
+            self.assertIn("scenario_rc=0\n", terminal)
 
     def test_public_evidence_refuses_unreviewed_text_and_preserves_failure(self):
         import native_batch as nb
@@ -167,7 +252,7 @@ class PublicNativeCatalogueChecks(unittest.TestCase):
                                'import importlib.util, sys; from pathlib import Path; script=Path.cwd()/"scripts/native_batch.py"; '
                                'sys.path.append(str(script.parent)); spec=importlib.util.spec_from_file_location("native_batch", script); '
                                'm=importlib.util.module_from_spec(spec); sys.modules[spec.name]=m; spec.loader.exec_module(m); '
-                               'assert len(m.PUBLIC_CASES)==4'],
+                               'assert len(m.PUBLIC_CASES)==6'],
                               cwd=nb.ROOT, capture_output=True)
         self.assertEqual(proc.returncode, 0, proc.stderr.decode(errors="replace")[-800:])
 

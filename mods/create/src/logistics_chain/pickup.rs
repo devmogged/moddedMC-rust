@@ -118,7 +118,7 @@ pub(crate) fn pre_use_ray(ctx: &PreUseRay<'_>) -> bool {
     if !ctx.may_build {
         return false;
     }
-    if targeting::pre_use_riding(ctx) {
+    if targeting::pre_use_riding(ctx) || targeting::pre_use_stopped_package(ctx) {
         return true;
     }
     crate::with_world(ctx.world, |kinetics| {

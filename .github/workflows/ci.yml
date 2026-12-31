@@ -318,7 +318,7 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" =~ ^[a-f0-9]{40}$ ]]
           [[ "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust && "$PR_HEAD_REPO" = "$GITHUB_REPOSITORY" && "$PR_BASE_REF" = main && "$PR_DRAFT" = true ]]
-          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|chain-capacity|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
+          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|backpack-mob-loot|chain-capacity|ssn-cradle-whole-input|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
           root=$(pwd -P)
           [[ "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root" ]]
           merged=$(git --no-replace-objects rev-parse HEAD)
@@ -433,8 +433,12 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           export GIT_TERMINAL_PROMPT=0
           test "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust
-          product=f20885440015443b0d4547cf4a9f31a7c9c4e4e8
-          base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          product=11f69a5ec0e7808b31367fda0c4444eeac94f45c
+          pre_use_product=1f8c898ff6a5527dbb3f23074331b3636afb90bc
+          old_product=f20885440015443b0d4547cf4a9f31a7c9c4e4e8
+          base=0f9bdcc26214e78dab1393f9b720c23526e024ed
+          docs_base=3f979e05ce8b64964e9fc5c445daa327350ea24e
+          candidate_base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
           old_base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
           candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
           candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
@@ -450,51 +454,72 @@ jobs:
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/create-chain-capacity-native-receipt-ci-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/create-chain-capacity-native-receipt-ci-dec30)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30)"
-          # Preserve all four prior failures and the independently reviewed f208
-          # product. The previous trial's second parent is the immutable tested
-          # candidate app, not a released pin. The product ref stays unchanged.
+          # Preserve every earlier trial and the exact green product update.
+          # The immutable tested scheduler candidate remains in prior ancestry;
+          # it is not a released owner pin. Adopt the new protected base only
+          # as a separate parent, without changing the product or main refs.
           original_product=772a7c6682799ef8bed07bf256b0ea23cf1ce823
           first_trial=c7040712e17f1346f050345123efa700ff1412bf
           second_trial=7d5abbe7e7938d8074753be7273873bc4eedce02
           prior_trial=d3c0e0d776f3c711a1d3a53732d53716d90af295
           prior_candidate_trial=3e39e92e5cef66cc371aaaeb93bf835b4401d25d
-          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_candidate_trial" "$prior_trial" "$second_trial" "$first_trial" "$product" "$original_product" "$candidate" "$candidate_prior" "$base" "$old_base"
-          test "$(raw_parents "$PR_HEAD")" = "$prior_candidate_trial"
+          prior_observer_trial=73a877890928e41c6b23da3896f590021e1d6ee2
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_observer_trial" "$prior_candidate_trial" "$prior_trial" "$second_trial" "$first_trial" "$product" "$pre_use_product" "$old_product" "$original_product" "$candidate" "$candidate_prior" "$base" "$docs_base" "$candidate_base" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s\n%s' "$prior_observer_trial" "$product" "$base")"
+          test "$(raw_parents "$prior_observer_trial")" = "$prior_candidate_trial"
           test "$(raw_parents "$prior_candidate_trial")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
-          test "$(raw_parents "$prior_trial")" = "$(printf '%s\n%s' "$second_trial" "$product")"
+          test "$(raw_parents "$prior_trial")" = "$(printf '%s\n%s' "$second_trial" "$old_product")"
           test "$(raw_parents "$second_trial")" = "$first_trial"
           test "$(raw_parents "$first_trial")" = "$original_product"
-          test "$(raw_parents "$product")" = "$original_product"
-          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$base")"
+          test "$(raw_parents "$old_product")" = "$original_product"
+          test "$(raw_parents "$pre_use_product")" = "$old_product"
+          test "$(raw_parents "$product")" = "$pre_use_product"
+          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$candidate_base")"
+          test "$(raw_parents "$base")" = "$docs_base"
+          test "$(raw_parents "$docs_base")" = "$candidate_base"
           test "$(git --no-replace-objects rev-parse "$old_base^{tree}")" = 9b1f7512a43147500f3ade92f0d7b2ee1e8c63af
-          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$candidate_base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$docs_base^{tree}")" = 8dd897dd55dc7999ae93dd96b5e1fdceaa5a9d28
+          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 34e7165a93407fa79ba5d1ebb35fb13761e3177e
           test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
           test "$(git --no-replace-objects rev-parse "$original_product^{tree}")" = 430009b3a32a767865d6e26bf861dcf586e98c19
           test "$(git --no-replace-objects rev-parse "$first_trial^{tree}")" = f57daf31b97ce3869d5bcdd217e234cc809ac42d
           test "$(git --no-replace-objects rev-parse "$second_trial^{tree}")" = f1723270bfb825b03c7e0c0165c09e5628c3f862
           test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = b62bc7d508f9cc5d1393d118775bd4dd1f30f216
           test "$(git --no-replace-objects rev-parse "$prior_candidate_trial^{tree}")" = 42366033a12f5cbafabae8115d25e6af0f81da72
-          test "$(git --no-replace-objects rev-parse "$product^{tree}")" = e34ece4c241802b2c1b6ef46ee22f099cb244504
+          test "$(git --no-replace-objects rev-parse "$prior_observer_trial^{tree}")" = 1196c9b3a62f00b314f636cec4471dbf63f97486
+          test "$(git --no-replace-objects rev-parse "$old_product^{tree}")" = e34ece4c241802b2c1b6ef46ee22f099cb244504
+          test "$(git --no-replace-objects rev-parse "$pre_use_product^{tree}")" = 1c398bac1c841ef105022665c530f2c2dab1bbf6
+          test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 904197815cca1174335baecd6c53326d05536b9f
           test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
           test "$(exact_diff "$original_product" "$first_trial")" = $'M\t.github/workflows/ci.yml'
           test "$(exact_diff "$first_trial" "$second_trial")" = $'M\t.github/workflows/ci.yml'
-          test "$(exact_diff "$original_product" "$product")" = $'M\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
-          test "$(exact_diff "$product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(exact_diff "$original_product" "$old_product")" = $'M\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$old_product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
           test "$(exact_diff "$second_trial" "$prior_trial")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
-          test "$(exact_diff "$old_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
-          test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
-          test "$(exact_diff "$old_base" "$product")" = $'M\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
-          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
-          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$old_base" "$candidate_base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$candidate_base" "$docs_base")" = $'M\tdocs/MECHANICS.md'
+          test "$(exact_diff "$docs_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$candidate_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$candidate_base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$old_base" "$old_product")" = $'M\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$old_product" "$pre_use_product")" = $'M\tmods/create/src/logistics_chain/pickup.rs\nM\tmods/create/src/logistics_chain/targeting.rs'
+          test "$(exact_diff "$pre_use_product" "$product")" = $'M\tmods/create/src/logistics_chain/targeting.rs'
+          test "$(exact_diff "$old_base" "$product")" = $'M\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/pickup.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
           test "$(exact_diff "$prior_trial" "$prior_candidate_trial")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
-          test "$(exact_diff "$prior_candidate_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
-          # The original product's ten leaves are still preserved in the previous
-          # candidate trial. Only the two reviewed observer-order fixture leaves
-          # may change here; no source, gesture, clock, or paid predicate change.
-          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$prior_candidate_trial" -- mods/create/module-lock.json mods/create/settings-rules.json mods/create/src/logistics_chain.rs mods/create/src/logistics_chain/targeting.rs mods/create/src/release_settings.rs mods/create/src/server_settings.rs tests/client/create-chain-conveyor-configured-capacity-paid.txt tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
-          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/create/module-lock.json mods/create/settings-rules.json mods/create/src/logistics_chain.rs mods/create/src/logistics_chain/targeting.rs mods/create/src/release_settings.rs mods/create/src/server_settings.rs tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml
+          test "$(exact_diff "$prior_candidate_trial" "$prior_observer_trial")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$prior_observer_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tmods/create/src/logistics_chain/pickup.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/pickup.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/pickup.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          # Exact old ten product leaves remain in the first candidate trial.
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$old_product" "$prior_candidate_trial" -- mods/create/module-lock.json mods/create/settings-rules.json mods/create/src/logistics_chain.rs mods/create/src/logistics_chain/targeting.rs mods/create/src/release_settings.rs mods/create/src/server_settings.rs tests/client/create-chain-conveyor-configured-capacity-paid.txt tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
+          # Adopt the current nine non-scenario product leaves exactly; retain
+          # both previously reviewed reordered scenario bodies without alteration.
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/create/module-lock.json mods/create/settings-rules.json mods/create/src/logistics_chain.rs mods/create/src/logistics_chain/pickup.rs mods/create/src/logistics_chain/targeting.rs mods/create/src/release_settings.rs mods/create/src/server_settings.rs tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$prior_observer_trial" "$PR_HEAD" -- tests/client/create-chain-conveyor-configured-capacity-paid.txt tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
           test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
-          test "$(git --no-replace-objects rev-parse HEAD:mods/create)" = 086942d6b719a26e6c89cc9b9b71f6c9c934168b
+          test "$(git --no-replace-objects rev-parse HEAD:mods/create)" = 53d9df8ffe5660947495de2ca3827b734a239be0
           test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
           test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
           test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
@@ -507,7 +532,8 @@ jobs:
           test "$(git rev-parse HEAD:mods/create/module-lock.json)" = ee98d88c68dcdde4f05cc0ef07ab05d102fef293
           test "$(git rev-parse HEAD:mods/create/src/server_settings.rs)" = 4284d159d8e20273caa010bb2e3c63a28fe9cf8c
           test "$(git rev-parse HEAD:mods/create/src/logistics_chain.rs)" = 9fc34984c0879a1874b7a17723e6f4a68c4476f5
-          test "$(git rev-parse HEAD:mods/create/src/logistics_chain/targeting.rs)" = 3b40d8df27f712d25d6d7528bc609ebd3070b4eb
+          test "$(git rev-parse HEAD:mods/create/src/logistics_chain/pickup.rs)" = cf2743b9172833d91722b6be22099ba974028e05
+          test "$(git rev-parse HEAD:mods/create/src/logistics_chain/targeting.rs)" = 676c9c663610c47ffe888b87db64372a638e88b5
           test "$(git rev-parse "$prior_candidate_trial:tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt")" = ac84e1e7e75e5752a3a682ce2774e4fa16e824fe
           test "$(git rev-parse HEAD:tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt)" = b54a229ec0767e62a71453b75733e8a749679dfd
           test "$(git rev-parse "$prior_candidate_trial:tests/client/create-chain-conveyor-configured-capacity-paid.txt")" = 683f7e5c357ddeabfd12b653d8d96c9315c8b2de
@@ -531,7 +557,7 @@ jobs:
           mkdir -- "$evidence"
           [[ "$(realpath -e -- "$evidence")" = "$evidence" && ! -L "$evidence" ]]
           temp_root=$(realpath -e -- "$RUNNER_TEMP")
-          source_inputs=(Cargo.lock engine/Cargo.lock mods/create/settings-rules.json mods/create/src/release_settings.rs mods/create/module-lock.json mods/create/src/server_settings.rs mods/create/src/logistics_chain.rs mods/create/src/logistics_chain/targeting.rs tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt tests/client/create-chain-conveyor-configured-capacity-paid.txt tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml scripts/fast_scenario.py scripts/pack-mod.ps1 scripts/pack_mod.py)
+          source_inputs=(Cargo.lock engine/Cargo.lock mods/create/settings-rules.json mods/create/src/release_settings.rs mods/create/module-lock.json mods/create/src/server_settings.rs mods/create/src/logistics_chain.rs mods/create/src/logistics_chain/pickup.rs mods/create/src/logistics_chain/targeting.rs tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt tests/client/create-chain-conveyor-configured-capacity-paid.txt tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml scripts/fast_scenario.py scripts/pack-mod.ps1 scripts/pack_mod.py)
           sha256sum --check --status <<'CHAIN_FROZEN_INPUTS'
           dd6dbf80bcb8aa45097a581d059d91d1f105fdb3c615a598d648d990c51f5a5d  Cargo.lock
           682f52b049c46d30f6c95689242856218b99744e2b6cf491abac126c98536ae3  engine/Cargo.lock
@@ -540,7 +566,8 @@ jobs:
           3f249032577eee1551be11241f9bbd7a590d4071bea3fb71103106c383e9daed  mods/create/module-lock.json
           45746f2d3867b67f61eaefbb120d7c0e4e5f4496efa6f38e3044fcfefa7888fc  mods/create/src/server_settings.rs
           ae240c07168452b68aca5a4e972245d1dfd20ca63551b0ef84791d7abb4623a1  mods/create/src/logistics_chain.rs
-          9ad53827163d0eec2b9062c5f1b0d1efd7f9ca994db76275cc93876951ee9da2  mods/create/src/logistics_chain/targeting.rs
+          4e79717f3e29b38a89ed50206fc1132148c585206fe8605873516f2b63490c11  mods/create/src/logistics_chain/pickup.rs
+          afc482c205e39d06cee281f454d32697a06e63f793663276490e38647b80170e  mods/create/src/logistics_chain/targeting.rs
           6c82ce7fa273502b7b7329dda1011be9dc38f7cc3178e4adb68dd69efe8ed826  tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
           415a633b2cd975117280c5b20fdccfc2f42054121c78f4655c8bfc364000e45f  tests/client/create-chain-conveyor-configured-capacity-paid.txt
           b7df7550d90871c93de157af1ef66578a07f62f1ee6366a1ee0b6906be15cfb5  tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml
@@ -552,7 +579,7 @@ jobs:
           python3 -B scripts/fast_scenario.py --validate-only tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
           source_hashes=$(sha256sum -- "${source_inputs[@]}")
           {
-            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\nprior_candidate_trial=%s\nobserver_relocation=true\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$prior_candidate_trial" "$PR_HEAD" "$merged"
+            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_base=%s\ncandidate_app=%s\nproduct=%s\nprior_candidate_trial=%s\nprior_observer_trial=%s\nobserver_relocation=true\npre_use_source_fix=true\ntrial=%s\nmerge=%s\n' "$base" "$candidate_base" "$candidate" "$product" "$prior_candidate_trial" "$prior_observer_trial" "$PR_HEAD" "$merged"
             git rev-parse 'HEAD^{tree}'
             git -C engine/pumpkin rev-parse HEAD
             rustc --version
