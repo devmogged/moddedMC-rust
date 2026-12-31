@@ -581,7 +581,10 @@ mod tests {
         assert_eq!(components["minecraft:damage"], Value::Int(8));
         let data = compound(&components["minecraft:custom_data"]).unwrap();
         assert_eq!(data["PaidTotem"], Value::Int(81));
-        assert_eq!(data["BoundEntityTag"], fastnbt::nbt!({"id": "minecraft:cow"}));
+        assert_eq!(
+            data["BoundEntityTag"],
+            fastnbt::nbt!({"id": "minecraft:cow"})
+        );
         assert!(!data.contains_key("ControllingEntityID"));
         assert_eq!(after["count"], Value::Int(1));
         assert_eq!(Levels::from_stack(&after).level(ASTRAL, 1), 1);
