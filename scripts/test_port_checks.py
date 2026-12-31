@@ -26,6 +26,440 @@ def load_tests(loader, tests, pattern):
     return tests
 
 
+
+class PublicNativeCatalogueChecks(unittest.TestCase):
+    def test_fixed_catalogue_has_no_job_parameters(self):
+        import copy
+        import native_batch as nb
+        self.assertEqual(set(nb.PUBLIC_CASES), {"backpack-tool-cycle", "backpack-mob-loot", "chain-capacity", "ssn-cradle-whole-input",
+                                                "storage-cooking", "vallumraptor-elder"})
+        self.assertEqual(nb.PUBLIC_EMPTY, b'{"version":1,"cases":[]}\n')
+        for name, spec in nb.PUBLIC_CASES.items():
+            row = dict(case=name, base="a"*40, product="b"*40, product_tree="c"*40,
+                       crate_tree="d"*40, owner="e"*40,
+                       rows=[dict(path=p, mode="100644", oid="a"*40, bytes=1, sha256="b"*64)
+                             for p in nb.public_paths(spec)])
+            data = {"version": 1, "cases": [row]}
+            env = dict(GITHUB_EVENT_NAME="pull_request", GITHUB_REPOSITORY=nb.PUBLIC_REPOSITORY,
+                       PR_HEAD_REPO=nb.PUBLIC_REPOSITORY, PR_DRAFT="true", PR_BASE_REF="main",
+                       PR_BASE=row["base"], PR_HEAD="f"*40, PR_TRIAL_BRANCH=f"dot/public-native-catalogue-{name}-"+row["product"])
+            raw = json.dumps(data).encode()
+            self.assertEqual(nb.public_catalogue(raw, env), (row, spec))
+            for key, value in (("PR_HEAD_REPO", "outside/repo"), ("PR_DRAFT", "false"), ("PR_BASE_REF", "other"),
+                               ("PR_BASE", "0"*40), ("PR_TRIAL_BRANCH", "dot/public-native-catalogue-extra")):
+                with self.assertRaises(ValueError):
+                    nb.public_catalogue(raw, dict(env, **{key: value}))
+            for change in (dict(command=["unreviewed"]), dict(case="unknown"),
+                           dict(rows=[dict(row["rows"][0], path="/tmp/outside"), *row["rows"][1:]]),
+                           dict(rows=[dict(row["rows"][0], bytes=-1), *row["rows"][1:]])):
+                with self.assertRaises(ValueError):
+                    nb.public_catalogue(json.dumps(dict(data, cases=[dict(row, **change)])).encode(), env)
+            with self.assertRaises(ValueError):
+                nb.public_catalogue(json.dumps(dict(data, cases=[row, row])).encode(), env)
+            with self.assertRaises(ValueError):
+                nb.public_catalogue(raw.replace(b'"version": 1', b'"version": 1, "version": 1'), env)
+
+    def test_public_runner_argv_exact_existing_profiles_and_source_paths(self):
+        import native_batch as nb
+        root = Path("/public/repo")
+        work = root / "run/ci-public-native"
+        expected = {
+            "backpack-tool-cycle": ("pwsh", "sophisticated-backpacks-advanced-tool-swapper-key-cycle", 6207, 3, 31132, 11, False),
+            "chain-capacity": ("strict-fast", "create-chain-conveyor-configured-capacity-paid", 20270113, 3, 31132, 27, True),
+            "backpack-mob-loot": ("strict-fast", "sophisticated-backpacks-configured-mob-loot-paid", 7635, 3, 31132, 11, True),
+            "ssn-cradle-whole-input": ("pwsh", "storagenetwork-processing-cradle-whole-input-shortage-paid", 47, 4, 31136, 15, True),
+            "storage-cooking": ("pwsh", "sophisticated-storage-manual-recipe-award-paid", 6681, 3, 31134, 16, False),
+            "vallumraptor-elder": ("pwsh", "alexscaves-vallumraptor-ordinary-paid-egg-elder", 12345, 4, 31134, 24, True),
+        }
+        for name, (profile, fixture, seed, view, port, cues, preflight) in expected.items():
+            case = nb.PUBLIC_CASES[name]
+            self.assertEqual((case["profile"], case["fixture"], case["seed"], case["view"], case["simulation"],
+                              case["port"], len(case["cues"]), case["preflight"]),
+                             (profile, fixture, seed, view, view, port, cues, preflight))
+            argv = nb.public_argv(case, root, work, root/"server", root/"bot", root/"mods", "/usr/bin/python3", "/usr/bin/pwsh")
+            path = "tests/scenarios/" + fixture + ".txt"
+            if profile == "strict-fast":
+                want = ["/usr/bin/python3", "-B", "scripts/fast_scenario.py", path, "--run-dir", str(work),
+                        "--port", str(port), "--seed", str(seed), "--view-distance", str(view),
+                        "--simulation-distance", str(view), "--compression", "--required-mmc-count", "1",
+                        "--strict-proof", "--no-cache", "--fail-fast", "--keep-run-dir", "--exe", str(root/"server"),
+                        "--bot-exe", str(root/"bot"), "--mods-dir", str(root/"mods")]
+            else:
+                want = ["/usr/bin/pwsh", "-NoProfile", "-File", "scripts/scenario.ps1", "-Scenario", path,
+                        "-RunDir", "run/ci-public-native", "-Port", str(port), "-Seed", str(seed),
+                        "-ViewDistance", str(view), "-SimulationDistance", str(view), "-Compression",
+                        "-RequiredMmcCount", "1", "-NoCache", "-FailFast", "-Keep", "-Exe", str(root/"server"),
+                        "-BotExe", str(root/"bot"), "-ModsDirectory", str(root/"mods")]
+            self.assertEqual(argv, want)
+
+    def test_public_fixed_cradle_clock_and_mob_config_grade(self):
+        import hashlib
+        import native_batch as nb
+        import sys
+        cradle = nb.PUBLIC_CASES["ssn-cradle-whole-input"]
+        mob = nb.PUBLIC_CASES["backpack-mob-loot"]
+        # These are the authored completed IDs, 45 positive sprints and five
+        # frozen zero intervals. Only the two unfrozen cold transitions are excluded.
+        deltas = [12] * 24 + [0, 180, None, 180, 0, 12, 12, 12, 0, 240, 0, 12, 12, 12, 0, 180, None, 180] + [12] * 10
+        self.assertEqual(cradle["completed_clock"], dict(first_id=6801, deltas=deltas))
+        self.assertEqual((len(deltas), sum(d or 0 for d in deltas),
+                          sum(d is not None and d > 0 for d in deltas), deltas.count(0)),
+                         (52, 1440, 45, 5))
+        self.assertEqual(len(nb.public_paths(cradle)), 25)
+        self.assertEqual(len(nb.public_paths(mob)), 20)
+        self.assertEqual(mob["config_file"], {
+            "source": "tests/fixtures/sophisticated-backpacks-configured-mob-loot-paid.json",
+            "destination": "sophisticated-backpacks/entity-backpacks.json"})
+        self.assertIn(mob["config_file"]["source"], nb.public_paths(mob))
+        ages = [19]
+        for delta in deltas:
+            ages.append(ages[-1] + (30 if delta is None else delta))
+        def stdout(values):
+            return "".join(f"  ok: Completed overworld game time {6801 + i}: {age} tick(s)\n"
+                           for i, age in enumerate(values)).encode()
+        def grade(body):
+            raws = {"inputs.txt": b"synthetic", "scenario.log": b"synthetic", "scenario.stdout": body}
+            return nb.public_completed_clock(cradle, nb.public_screen(raws, cradle, Path("/public/server.jar")))
+        self.assertTrue(grade(stdout(ages)))
+        self.assertFalse(grade(stdout(ages[:-1])))
+        self.assertFalse(grade(stdout(ages) + stdout(ages[:1])))
+        for index in (1, 25, 52):
+            wrong = list(ages)
+            wrong[index] += 1
+            self.assertFalse(grade(stdout(wrong)))
+        self.assertTrue(nb.public_completed_clock(mob, []))
+        if not sys.platform.startswith("linux"):
+            return
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for label, case, body, staged_bytes, expect in (
+                ("clock-green", cradle, stdout(ages), None, 0),
+                ("clock-red", cradle, stdout(ages[:-1]), None, 1),
+                ("config-green", mob, b"ok: MOBMAP_ARENA_READY\n", b"exact config", 0),
+                ("config-red", mob, b"ok: MOBMAP_ARENA_READY\n", b"wrong config", 1),
+                ("config-missing", mob, b"ok: MOBMAP_ARENA_READY\n", None, 1)):
+            repo = root/label
+            tmp = repo/"tmp"
+            work, evidence = repo/"run/ci-public-native", repo/"run/ci-public-native-evidence"
+            for path in (tmp, work, evidence):
+                path.mkdir(parents=True)
+            initial = b"synthetic exact inputs\n"
+            (evidence/"inputs.txt").write_bytes(initial)
+            (tmp/"scenario.stdout").write_bytes(body)
+            raw_log = f"[bot] joined as {case['actor']}\n".encode()
+            (work/"scenario.log").write_bytes(raw_log)
+            output = tmp/"output"
+            output.write_bytes(b"")
+            files = {"server.jar": tmp/"server.jar"}
+            files["server.jar"].write_bytes(b"synthetic jar")
+            rows = []
+            if "config_file" in case:
+                spec = case["config_file"]
+                rows = [dict(path=spec["source"], bytes=len(b"exact config"),
+                             sha256=hashlib.sha256(b"exact config").hexdigest())]
+                if staged_bytes is not None:
+                    path = work/"config"/spec["destination"]
+                    path.parent.mkdir(parents=True)
+                    path.write_bytes(staged_bytes)
+            with patch.object(nb, "public_source_intact", return_value=None):
+                rc = nb.public_finish(repo, {"rows": rows}, case, "synthetic", {}, nb.public_runtime(files), files,
+                                      initial, tmp, tmp, 0, {"PR_HEAD": "a"*40, "GITHUB_OUTPUT": str(output),
+                                                            "CARGO_HOME": str(tmp)})
+            self.assertEqual(rc, expect)
+            self.assertFalse(work.exists())
+            self.assertEqual(output.read_text(), "evidence_ready=true\n")
+            self.assertEqual((evidence/"scenario.stdout").read_bytes(), body)
+            self.assertEqual((evidence/"scenario.log").read_bytes(), raw_log)
+            terminal = (evidence/"terminal.txt").read_text()
+            field = "staged_config_exact" if "config_file" in case else "completed_clock_exact"
+            self.assertIn(f"{field}={1 - expect}\n", terminal)
+            self.assertIn("scenario_rc=0\n", terminal)
+
+    def test_public_evidence_refuses_unreviewed_text_and_preserves_failure(self):
+        import native_batch as nb
+        case = nb.PUBLIC_CASES["backpack-tool-cycle"]
+        raw = {"inputs.txt": b"public\n",
+               "scenario.log": b"[scenario] normal-stop exit-code=0\n[bot] joined as ToolCycle\n",
+               "scenario.stdout": b"\x1b[32mok: BP_TOOL_CYCLE_ARENA_LOADED\x1b[0m\n"}
+        self.assertEqual(nb.public_screen(raw, case, Path("/public/server.jar")),
+                         ["synthetic fixture observation: BP_TOOL_CYCLE_ARENA_LOADED", "synthetic normal-stop exit-code=0"])
+        self.assertIn(b"\x1b[32m", raw["scenario.stdout"])
+        for bad in (b"\x00", b"\xff", b"[bot] joined as WrongActor", b"password=fake-test",
+                    b"moddedmc: using local /unapproved.jar resource assets"):
+            with self.assertRaises((ValueError, UnicodeError)):
+                nb.public_screen(dict(raw, **{"scenario.stdout": bad}), case, Path("/public/server.jar"))
+        self.assertEqual(nb.public_outcome(17, True, True), 17)
+        self.assertEqual(nb.public_outcome(0, True, False), 1)
+        self.assertEqual(nb.public_outcome(0, False, True), 1)
+        self.assertEqual(nb.public_outcome(0, True, True), 0)
+
+    def test_public_trusted_physical_gate_and_isolated_import(self):
+        import native_batch as nb
+        import subprocess
+        import sys
+        import textwrap
+        if not sys.platform.startswith("linux"):
+            self.skipTest("public Native trusted tree guard is Linux-only")
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        repo, scratch = root/"repo", root/"scratch"
+        repo.mkdir()
+        scratch.mkdir()
+        for name in ("scripts", ".github"):
+            (repo/name).mkdir()
+        script = repo/"scripts/known.py"
+        script.write_text("pass\n", encoding="utf-8")
+        (repo/".github/known.txt").write_text("approved\n", encoding="utf-8")
+        (repo/".gitignore").write_text("scripts/__pycache__/\n", encoding="utf-8")
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args])
+        git("init", "-q")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "fixture")
+        base = git("rev-parse", "HEAD").decode().strip()
+        workflow = (nb.ROOT/".github/workflows/ci.yml").read_text(encoding="utf-8")
+        guard = textwrap.dedent(workflow.split("# public-native trusted tree begin\n", 1)[1].split(
+            "          # public-native trusted tree end", 1)[0])
+        def shell():
+            return subprocess.run(["bash", "-c", "set -euo pipefail\n"+guard+'\npublic_native_trusted_tree "$@"',
+                                   "guard", str(repo), base, str(scratch)], capture_output=True).returncode
+        self.assertEqual(shell(), 0)
+        nb.public_trusted_current(repo, base)
+        script.write_text("changed\n", encoding="utf-8")
+        self.assertNotEqual(shell(), 0)
+        with self.assertRaises(ValueError):
+            nb.public_trusted_current(repo, base)
+        script.write_text("pass\n", encoding="utf-8")
+        shadow = repo/"scripts/__pycache__"
+        shadow.mkdir()
+        (shadow/"known.pyc").write_bytes(b"synthetic ignored file")
+        self.assertNotEqual(shell(), 0)
+        with self.assertRaises(ValueError):
+            nb.public_trusted_current(repo, base)
+        (shadow/"known.pyc").unlink()
+        shadow.rmdir()
+        script.unlink()
+        other = root/"other.py"
+        other.write_text("pass\n", encoding="utf-8")
+        script.symlink_to(other)
+        self.assertNotEqual(shell(), 0)
+        with self.assertRaises(ValueError):
+            nb.public_trusted_current(repo, base)
+        script.unlink()
+        script.write_text("pass\n", encoding="utf-8")
+        self.assertEqual(shell(), 0)
+        nb.public_trusted_current(repo, base)
+        # The actual shared code must work with no user/system site packages.
+        proc = subprocess.run([sys.executable, "-I", "-S", "-B", "-c",
+                               'import importlib.util, sys; from pathlib import Path; script=Path.cwd()/"scripts/native_batch.py"; '
+                               'sys.path.append(str(script.parent)); spec=importlib.util.spec_from_file_location("native_batch", script); '
+                               'm=importlib.util.module_from_spec(spec); sys.modules[spec.name]=m; spec.loader.exec_module(m); '
+                               'assert len(m.PUBLIC_CASES)==6'],
+                              cwd=nb.ROOT, capture_output=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode(errors="replace")[-800:])
+
+    def test_public_admission_with_real_git_product_trial_and_merge(self):
+        import copy
+        import hashlib
+        import subprocess
+        import sys
+        import native_batch as nb
+        if not sys.platform.startswith("linux"):
+            self.skipTest("public Native Git custody is Linux-only")
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        repo = root / "repo"
+        repo.mkdir()
+        def git_at(cwd, *args):
+            return subprocess.check_output(["git", "-C", str(cwd), "-c", "commit.gpgsign=false",
+                                            "-c", "user.name=Test", "-c", "user.email=test@invalid.example", *args])
+        def git(*args):
+            return git_at(repo, *args).decode().strip()
+        def rev(*args):
+            return git("rev-parse", *args)
+        git("init", "-q")
+        git("config", "remote.origin.url", "https://github.com/devmogged/moddedMC-rust.git")
+        name = "backpack-tool-cycle"
+        case = nb.PUBLIC_CASES[name]
+        for rel in nb.public_paths(case):
+            path = repo / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture\n")
+        catalogue = repo / nb.PUBLIC_CATALOGUE
+        catalogue.parent.mkdir(parents=True, exist_ok=True)
+        catalogue.write_bytes(nb.PUBLIC_EMPTY)
+        git("add", "--", *nb.public_paths(case), nb.PUBLIC_CATALOGUE)
+        owner = repo / "engine/pumpkin"
+        owner.mkdir()
+        git_at(owner, "init", "-q")
+        (owner / "owner.txt").write_bytes(b"synthetic owner\n")
+        git_at(owner, "add", "owner.txt")
+        git_at(owner, "commit", "-qm", "owner")
+        owner_rev = git_at(owner, "rev-parse", "HEAD").decode().strip()
+        git("update-index", "--add", "--cacheinfo", f"160000,{owner_rev},engine/pumpkin")
+        git("commit", "-qm", "base")
+        base = rev("HEAD")
+        changed = case["source_paths"][2]
+        (repo / changed).write_bytes(b"product\n")
+        git("add", "--", changed)
+        git("commit", "-qm", "reviewed product")
+        product = rev("HEAD")
+        rows = []
+        for rel in nb.public_paths(case):
+            data = (repo / rel).read_bytes()
+            rows.append(dict(path=rel, mode="100644", oid=rev(product + ":" + rel), bytes=len(data),
+                             sha256=hashlib.sha256(data).hexdigest()))
+        row = dict(case=name, base=base, product=product, product_tree=rev(product+"^{tree}"),
+                   crate_tree=rev(product+":mods/"+case["crate"]), owner=owner_rev, rows=rows)
+        local_git = nb.public_git
+        def admit(data, *, extra=False, wrong_merge_order=False):
+            git("checkout", "-q", "--detach", data["product"])
+            catalogue.write_text(json.dumps({"version": 1, "cases": [data]}), encoding="utf-8")
+            git("add", "--", nb.PUBLIC_CATALOGUE)
+            if extra:
+                (repo/"extra.txt").write_bytes(b"not a catalogue-only child\n")
+                git("add", "--", "extra.txt")
+            git("commit", "-qm", "trial")
+            head = rev("HEAD")
+            first, second = (head, base) if wrong_merge_order else (base, head)
+            merged = git("commit-tree", rev("HEAD^{tree}"), "-p", first, "-p", second, "-m", "merge")
+            git("checkout", "-q", "--detach", merged)
+            branch = f"dot/public-native-catalogue-{name}-" + data["product"]
+            env = dict(GITHUB_EVENT_NAME="pull_request", GITHUB_REPOSITORY=nb.PUBLIC_REPOSITORY,
+                       PR_HEAD_REPO=nb.PUBLIC_REPOSITORY, PR_DRAFT="true", PR_BASE_REF="main",
+                       PR_BASE=base, PR_HEAD=head, PR_TRIAL_BRANCH=branch)
+            refs = {"refs/heads/main": base, "refs/heads/"+branch: head,
+                    "refs/heads/"+case["product_branch"]: data["product"]}
+            def public_git(cwd, *args):
+                # Only the public network reads are substituted. All object, mode, tree,
+                # nested owner, parent, diff and physical checks use real local Git.
+                if args[:1] == ("ls-remote",):
+                    return f"{refs[args[-1]]}\t{args[-1]}\n".encode()
+                if args[:1] == ("fetch",):
+                    self.assertEqual(args, ("fetch", "--no-tags", "--no-recurse-submodules", "--depth=16", "origin", data["product"]))
+                    return b""
+                return local_git(cwd, *args)
+            with patch.object(nb, "public_git", side_effect=public_git):
+                return nb.public_admission(repo, env)
+        actual = admit(row)
+        self.assertEqual(actual[:2], (row, case))
+        self.assertEqual(actual[3], {r["path"]: r["sha256"] for r in rows})
+        with self.assertRaisesRegex(ValueError, "merge parents"):
+            admit(row, wrong_merge_order=True)
+        with self.assertRaisesRegex(ValueError, "changes more"):
+            admit(row, extra=True)
+        for key, val in (("sha256", "0"*64), ("mode", "100755")):
+            bad = copy.deepcopy(row)
+            bad["rows"][0][key] = val
+            with self.assertRaisesRegex(ValueError, "source identity"):
+                admit(bad)
+        unrelated = git("commit-tree", row["product_tree"], "-m", "unrelated product")
+        with self.assertRaises(subprocess.CalledProcessError):
+            admit(dict(row, product=unrelated))
+        self.assertEqual(admit(row)[3], actual[3])
+        path = repo / changed
+        path.write_bytes(b"altered\n")
+        with self.assertRaisesRegex(ValueError, "source identity"):
+            nb.public_sources(repo, product, rows)
+        path.write_bytes(b"product\n")
+        path.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "source identity"):
+            nb.public_sources(repo, product, rows)
+
+    def test_public_fixed_effective_cargo_and_toolchain_controls(self):
+        import native_batch as nb
+        import sys
+        if not sys.platform.startswith("linux"):
+            self.skipTest("public Native config custody is Linux-only")
+        parent = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        root, cargo = parent/"repo", parent/"cargo-home"
+        cargo.mkdir()
+        for cwd in (root, root/"engine"):
+            (cwd/".cargo").mkdir(parents=True)
+            (cwd/".cargo/config.toml").write_bytes(b"# synthetic\n")
+        (root/"rust-toolchain.toml").write_bytes(b"[toolchain]\nchannel = \"1.100.0\"\n")
+        nb.public_effective_build_controls(root, cargo)
+        (parent/".cargo").mkdir()
+        for path in (root/".cargo/config", root/"engine/.cargo/config", parent/".cargo/config.toml",
+                     cargo/"credentials.toml", root/"rust-toolchain", root/"engine/rust-toolchain",
+                     root/"engine/rust-toolchain.toml"):
+            path.write_bytes(b"synthetic marker only\n")
+            with self.assertRaises(ValueError):
+                nb.public_effective_build_controls(root, cargo)
+            path.unlink()
+        nb.public_effective_build_controls(root, cargo)
+
+    def test_public_cooking_staged_seven_exact_regular_members(self):
+        import hashlib
+        import native_batch as nb
+        import sys
+        if not sys.platform.startswith("linux"):
+            self.skipTest("public Native regular-file guard is Linux-only")
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        case = nb.PUBLIC_CASES["storage-cooking"]
+        rows = []
+        for name in case["datapack_members"]:
+            path = root/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            body = b"synthetic public member\n"
+            path.write_bytes(body)
+            rows.append(dict(path="tests/fixtures/"+case["fixture"]+"/"+name, bytes=len(body),
+                             sha256=hashlib.sha256(body).hexdigest()))
+        self.assertEqual(len(rows), 7)
+        self.assertTrue(nb.public_datapack(case, rows, root))
+        extra = root/"unexpected.txt"
+        extra.write_bytes(b"x")
+        with self.assertRaises(ValueError):
+            nb.public_datapack(case, rows, root)
+        extra.unlink()
+        (root/"pack.mcmeta").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            nb.public_datapack(case, rows, root)
+
+    def test_public_actual_retention_path_mocked_runner_red_and_unsafe(self):
+        import native_batch as nb
+        import sys
+        if not sys.platform.startswith("linux"):
+            self.skipTest("public Native evidence cleanup is Linux-only")
+        parent = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        case = nb.PUBLIC_CASES["backpack-tool-cycle"]
+        for label, rc, raw_stdout, want in (
+                ("red", 7, b"ok: BP_TOOL_CYCLE_ARENA_LOADED\n", 7),
+                ("unsafe", 0, b"[bot] joined as WrongActor\n", 1)):
+            root = parent/label
+            root.mkdir()
+            runner, tmp = root/"runner", root/"runner/tmp"
+            tmp.mkdir(parents=True)
+            work, evidence = root/"run/ci-public-native", root/"run/ci-public-native-evidence"
+            work.mkdir(parents=True)
+            evidence.mkdir()
+            initial = b"public synthetic inputs\n"
+            (evidence/"inputs.txt").write_bytes(initial)
+            raw_log = b"[scenario] normal-stop exit-code=0\n[bot] joined as ToolCycle\n"
+            (work/"scenario.log").write_bytes(raw_log)
+            (tmp/"scenario.stdout").write_bytes(raw_stdout)
+            output = runner/"output"
+            output.write_bytes(b"")
+            files = {}
+            for name in ("server.jar", "pack-dev", "moddedmc-bot", "sophisticated-backpacks.mmc"):
+                path = tmp/name
+                path.write_bytes(b"synthetic ordinary artifact")
+                files[name] = path
+            runtime = nb.public_runtime(files)
+            with patch.object(nb, "public_source_intact", return_value=None):
+                actual = nb.public_finish(root, {"rows": []}, case, "synthetic", {}, runtime, files, initial,
+                                          tmp, runner, rc, {"PR_HEAD": "a"*40, "GITHUB_OUTPUT": str(output),
+                                                            "CARGO_HOME": str(tmp)})
+            self.assertEqual(actual, want)
+            self.assertFalse(work.exists())
+            if label == "red":
+                self.assertEqual(output.read_text(), "evidence_ready=true\n")
+                self.assertEqual((evidence/"scenario.log").read_bytes(), raw_log)
+                self.assertEqual((evidence/"scenario.stdout").read_bytes(), raw_stdout)
+                self.assertIn("scenario_rc=7\n", (evidence/"terminal.txt").read_text())
+                self.assertEqual({p.name for p in evidence.iterdir()},
+                                 {"inputs.txt", "scenario.log", "scenario.stdout", "terminal.txt"})
+            else:
+                self.assertEqual(output.read_bytes(), b"")
+                self.assertFalse((evidence/"scenario.log").exists())
+
 class CohortChecks(unittest.TestCase):
     def setUp(self):
         self.repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
