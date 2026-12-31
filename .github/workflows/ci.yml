@@ -318,7 +318,7 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" =~ ^[a-f0-9]{40}$ ]]
           [[ "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust && "$PR_HEAD_REPO" = "$GITHUB_REPOSITORY" && "$PR_BASE_REF" = main && "$PR_DRAFT" = true ]]
-          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|chain-capacity|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
+          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|backpack-mob-loot|chain-capacity|ssn-cradle-whole-input|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
           root=$(pwd -P)
           [[ "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root" ]]
           merged=$(git --no-replace-objects rev-parse HEAD)
@@ -418,8 +418,8 @@ jobs:
             run/ci-public-native-evidence/terminal.txt
           retention-days: 14
           if-no-files-found: error
-      # Temporary candidate-only Storage Cooking managed player-return outcome observation.
-      - name: Check paid Storage manual Cooking recipe awards with candidate return observer
+      # Temporary candidate-only Storage Cooking with exact reviewed managed player-return fix.
+      - name: Check paid Storage manual Cooking recipe awards with candidate managed return fix
         if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.head_ref == 'dot/stateful-storage-manual-cooking-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
         id: storage_cooking_native
         timeout-minutes: 20
@@ -434,10 +434,13 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           test "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust
           product=8534b60a95b9466967846da9fd688e9ae385ff39
-          base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          base=0f9bdcc26214e78dab1393f9b720c23526e024ed
           old_base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
-          candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
-          candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
+          candidate=8e2df4ae544d758e928461b87376e3b5b15613b5
+          history_candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
+          history_candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
+          history_base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          failed_trial=bf240edc9565c31225ce942d4c908d3f88a18ab1
           test "$PR_BASE" = "$base"
           origin=$(git config --get remote.origin.url)
           [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
@@ -450,10 +453,9 @@ jobs:
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/stateful-storage-manual-cooking-native-public-trial-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/stateful-storage-manual-cooking-native-public-trial-dec30)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/stateful-storage-manual-cooking-awards-current-main-source-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/stateful-storage-manual-cooking-awards-current-main-source-dec30)"
-          # Preserve all three prior failed trials and the independently reviewed
-          # 8534 product. The observed candidate continuation keeps its original
-          # tested scheduler parent; only two debug-only Host bodies and this
-          # exact trial scope change. Do not change a product or protected ref.
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/host-scheduler-owner-pin-dec31)" = "$(printf '%s\t%s' "$candidate" refs/heads/dot/host-scheduler-owner-pin-dec31)"
+          # Preserve every actual failed history. The next two-parent trial adds the
+          # actual combined candidate and only the already-reviewed real Host fix.
           first_product=e9a13f879b7946d622568f6aa4c93c0359f00f52
           initial_product=2f74dacecf4f37d0205d128b521dc2b6cac13f3a
           first_trial=2b46479df3d0a871b4f042278c88e4629210886d
@@ -461,21 +463,21 @@ jobs:
           observer_prior=f8f4d19536d63355684e826d40e2ce21cbc7280c
           format_prior=1d6f5dd597b3611c5758b02cbdbc1277e6140390
           lint_prior=94c54a73352ff56b9f4cacc630dbd996d01998ec
-          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$lint_prior" "$format_prior" "$observer_prior" "$prior_trial" "$first_trial" "$product" "$first_product" "$initial_product" "$candidate" "$candidate_prior" "$base" "$old_base"
-          test "$(raw_parents "$PR_HEAD")" = "$lint_prior"
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$failed_trial" "$lint_prior" "$format_prior" "$observer_prior" "$prior_trial" "$first_trial" "$product" "$first_product" "$initial_product" "$candidate" "$history_candidate" "$history_candidate_prior" "$base" "$history_base" "$old_base"
+          test "$(raw_parents "$failed_trial")" = "$lint_prior"
           test "$(raw_parents "$lint_prior")" = "$format_prior"
           test "$(raw_parents "$format_prior")" = "$observer_prior"
-          test "$(raw_parents "$observer_prior")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
+          test "$(raw_parents "$observer_prior")" = "$(printf '%s\n%s' "$prior_trial" "$history_candidate")"
           test "$(raw_parents "$prior_trial")" = "$(printf '%s\n%s' "$first_trial" "$product")"
           test "$(raw_parents "$first_trial")" = "$first_product"
           test "$(raw_parents "$product")" = "$first_product"
           test "$(raw_parents "$first_product")" = "$initial_product"
           test "$(raw_parents "$initial_product")" = "$old_base"
-          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$base")"
+          test "$(raw_parents "$history_candidate")" = "$(printf '%s\n%s' "$history_candidate_prior" "$history_base")"
           test "$(git --no-replace-objects rev-parse "$old_base^{tree}")" = 9b1f7512a43147500f3ade92f0d7b2ee1e8c63af
-          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
-          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
-          test "$(git --no-replace-objects rev-parse "$candidate_prior^{tree}")" = 187d36c796d025c723889137afc13dcff528ab02
+          test "$(git --no-replace-objects rev-parse "$history_base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$history_candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
+          test "$(git --no-replace-objects rev-parse "$history_candidate_prior^{tree}")" = 187d36c796d025c723889137afc13dcff528ab02
           test "$(git --no-replace-objects rev-parse "$initial_product^{tree}")" = f30a61f74e58beda5feff8814b2132dfba3a5fab
           test "$(git --no-replace-objects rev-parse "$first_product^{tree}")" = 25191b228b2885d371f592afff88544241066983
           test "$(git --no-replace-objects rev-parse "$first_trial^{tree}")" = 0427ede9e673fda221f4b99611279bb949801cc5
@@ -484,35 +486,49 @@ jobs:
           test "$(git --no-replace-objects rev-parse "$format_prior^{tree}")" = c2f1d81f58e6b2d560456791cf939cb30228fa0c
           test "$(git --no-replace-objects rev-parse "$lint_prior^{tree}")" = b2dc4d057f380375be36da22e7c68cb856a1c803
           test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 825c4fe510e69540406be3ea51131ed89ecc3aea
-          test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
           test "$(exact_diff "$first_product" "$first_trial")" = $'M\t.github/workflows/ci.yml'
           test "$(exact_diff "$initial_product" "$first_product")" = $'M\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs'
           test "$(exact_diff "$first_product" "$product")" = $'M\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nM\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
           test "$(exact_diff "$product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
           test "$(exact_diff "$first_trial" "$prior_trial")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nM\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
-          test "$(exact_diff "$old_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
-          test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$old_base" "$history_base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$history_base" "$history_candidate")" = $'M\tengine/pumpkin'
           test "$(exact_diff "$old_base" "$product")" = $'M\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
-          test "$(exact_diff "$candidate" "$observer_prior")" = $'M\t.github/workflows/ci.yml\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
-          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
-          test "$(exact_diff "$base" "$observer_prior")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
-          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/pumpkin\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
+          test "$(exact_diff "$history_candidate" "$observer_prior")" = $'M\t.github/workflows/ci.yml\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
+          test "$(exact_diff "$history_candidate" "$failed_trial")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
+          test "$(exact_diff "$history_base" "$observer_prior")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
+          test "$(exact_diff "$history_base" "$failed_trial")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/pumpkin\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
           test "$(exact_diff "$prior_trial" "$observer_prior")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
-          test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$prior_trial" "$failed_trial")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
           test "$(exact_diff "$observer_prior" "$format_prior")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
-          test "$(exact_diff "$observer_prior" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
+          test "$(exact_diff "$observer_prior" "$failed_trial")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
           test "$(exact_diff "$format_prior" "$lint_prior")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
-          test "$(exact_diff "$format_prior" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
-          test "$(exact_diff "$lint_prior" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
+          test "$(exact_diff "$format_prior" "$failed_trial")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
+          test "$(exact_diff "$lint_prior" "$failed_trial")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs'
+          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s' "$failed_trial" "$candidate")"
+          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$history_candidate" "$base")"
+          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 34e7165a93407fa79ba5d1ebb35fb13761e3177e
+          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 526932c43205321521f3666df7dcfe5902885b85
+          test "$(git --no-replace-objects rev-parse "$failed_trial^{tree}")" = 726d52214de8821bd1413fcc2c333e3803b83bbf
+          test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
+          test "$(exact_diff "$history_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$history_candidate" "$candidate")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen_marker_tests.rs\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
+          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen_marker_tests.rs\nM\tengine/pumpkin\nM\tmods/sophisticated-storage/src/cooking.rs\nM\tmods/sophisticated-storage/src/upgrade_menu.rs\nA\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json\nA\ttests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta\nA\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
+          test "$(exact_diff "$failed_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/moddedmc-host/src/inventory_menu/managed.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen.rs\nM\tengine/moddedmc-host/src/inventory_menu/managed/screen_marker_tests.rs\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
           # The product's exact eleven leaves (including all seven public datapack members) must be unchanged.
           git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/sophisticated-storage/src/cooking.rs mods/sophisticated-storage/src/upgrade_menu.rs tests/client/sophisticated-storage-manual-recipe-award-paid.txt tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt
           test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
           test "$(git --no-replace-objects rev-parse HEAD:mods/sophisticated-storage)" = 59d2d9068b510967234c9ec64ae45cf485e4e030
           test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
-          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
-          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
-          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
-          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = b30fbe1138ee59a1df93a94542ad75cd7715fedb
+          test "$(git --no-replace-objects rev-parse "$history_candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = 0a3e1d25f3e4dbc7b858a05bab4aa1c48af27f33
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD:crates/pumpkin-core/src/entity/player.rs)" = ade428b780610eb49516ca1ff7ecb9088aa198d0
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD:crates/pumpkin-inventory/src/screen_handler.rs)" = 70af944c36aae172b17cbaf5a2c6159404dda3a1
           test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
           test "$(git rev-parse HEAD:engine/Cargo.lock)" = 789bbd9b3a56ae95ba2516dbf5eccc983bdaf903
           test "$(git rev-parse HEAD:engine/moddedmc-bot/src/actions.rs)" = df2c1ac96fc002db3c637635d15e398cca941d81
@@ -520,11 +536,17 @@ jobs:
           test "$(git rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/cooking_awards.rs)" = d31db52a00374f0325ee734fd6b1fbadcdc026a3
           test "$(git --no-replace-objects rev-parse "$observer_prior:engine/moddedmc-host/src/inventory_menu/managed.rs")" = 11490952294a73eb4ab4867d13d18f679b36952a
           test "$(git --no-replace-objects rev-parse "$lint_prior:engine/moddedmc-host/src/inventory_menu/managed.rs")" = 84be4a06611e56f19cd90942843abcb3d5728e3f
-          test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed.rs)" = 209170f122a59ca3a513b06eddade9c97b84afae
           test "$(git --no-replace-objects rev-parse "$observer_prior:engine/moddedmc-host/src/inventory_menu/managed/screen.rs")" = 1df5bfd791e82e901fe4eef5ba2b30714fe8d660
           test "$(git --no-replace-objects rev-parse "$format_prior:engine/moddedmc-host/src/inventory_menu/managed/screen.rs")" = 6189912049c36d9e1aef09494d462e8427565dea
           test "$(git --no-replace-objects rev-parse "$lint_prior:engine/moddedmc-host/src/inventory_menu/managed/screen.rs")" = dbcb367812c668412150768d52fe7914f9441c29
-          test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed/screen.rs)" = 318ea0f7d201838f904efeb16e8269a39a04d379
+          test "$(git --no-replace-objects rev-parse "$failed_trial:engine/moddedmc-host/src/inventory_menu/managed.rs")" = 209170f122a59ca3a513b06eddade9c97b84afae
+          test "$(git --no-replace-objects rev-parse "$failed_trial:engine/moddedmc-host/src/inventory_menu/managed/screen.rs")" = 318ea0f7d201838f904efeb16e8269a39a04d379
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/moddedmc-host/src/inventory_menu/managed.rs")" = 11490952294a73eb4ab4867d13d18f679b36952a
+          test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed.rs)" = 11490952294a73eb4ab4867d13d18f679b36952a
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/moddedmc-host/src/inventory_menu/managed/screen.rs")" = 1df5bfd791e82e901fe4eef5ba2b30714fe8d660
+          test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed/screen.rs)" = f6ef9e12fda914928167c8e3faa7d7279e8a9bef
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/moddedmc-host/src/inventory_menu/managed/screen_marker_tests.rs")" = bd373c9ff79b7227fe28a3f0d42b106b73a22a13
+          test "$(git --no-replace-objects rev-parse HEAD:engine/moddedmc-host/src/inventory_menu/managed/screen_marker_tests.rs)" = ebe0fd31ea17ac746ce43622d25666e229aabeb5
           test "$(git rev-parse HEAD:mods/sophisticated-storage/Cargo.toml)" = c94fd281ab1e58bc6414dc050e5710012798b1f0
           test "$(git rev-parse HEAD:mods/sophisticated-storage/module-lock.json)" = b3b93296dcd1e8b9fc6890c5b292155f14bf6f3e
           test "$(git rev-parse HEAD:mods/sophisticated-storage/src/cooking.rs)" = 47d881ec88f786552c9f167af487e0d3bcd307cb
@@ -555,15 +577,18 @@ jobs:
           mkdir -- "$evidence"
           [[ "$(realpath -e -- "$evidence")" = "$evidence" && ! -L "$evidence" ]]
           temp_root=$(realpath -e -- "$RUNNER_TEMP")
-          source_inputs=(Cargo.lock engine/Cargo.lock engine/moddedmc-bot/src/actions.rs engine/moddedmc-bot/src/main.rs engine/moddedmc-host/src/inventory_menu/cooking_awards.rs engine/moddedmc-host/src/inventory_menu/managed.rs engine/moddedmc-host/src/inventory_menu/managed/screen.rs mods/sophisticated-storage/Cargo.toml mods/sophisticated-storage/module-lock.json mods/sophisticated-storage/src/cooking.rs mods/sophisticated-storage/src/upgrade_menu.rs scripts/mod-dependencies.json scripts/pack-mod.ps1 scripts/scenario.ps1 tests/client/sophisticated-storage-manual-recipe-award-paid.txt tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt)
+          source_inputs=(Cargo.lock engine/Cargo.lock engine/moddedmc-bot/src/actions.rs engine/moddedmc-bot/src/main.rs engine/moddedmc-host/src/inventory_menu/cooking_awards.rs engine/moddedmc-host/src/inventory_menu/managed.rs engine/moddedmc-host/src/inventory_menu/managed/screen.rs engine/moddedmc-host/src/inventory_menu/managed/screen_marker_tests.rs engine/pumpkin/crates/pumpkin-core/src/entity/player.rs engine/pumpkin/crates/pumpkin-inventory/src/screen_handler.rs mods/sophisticated-storage/Cargo.toml mods/sophisticated-storage/module-lock.json mods/sophisticated-storage/src/cooking.rs mods/sophisticated-storage/src/upgrade_menu.rs scripts/mod-dependencies.json scripts/pack-mod.ps1 scripts/scenario.ps1 tests/client/sophisticated-storage-manual-recipe-award-paid.txt tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt)
           sha256sum --check --status <<'COOKING_FROZEN_INPUTS'
           dd6dbf80bcb8aa45097a581d059d91d1f105fdb3c615a598d648d990c51f5a5d  Cargo.lock
           682f52b049c46d30f6c95689242856218b99744e2b6cf491abac126c98536ae3  engine/Cargo.lock
           eac19e0fa0e61e8de62f8e6293e771c7360599599a3f61111e15df6727f310ce  engine/moddedmc-bot/src/actions.rs
           b0665a7b82d450316427721206bfeaf5946c3cd5007c53691271bd7462b0154a  engine/moddedmc-bot/src/main.rs
           ca74b33f41dd1e23c7b2cca770f32ea10bc00a53a4de8f9cc78943d421c07259  engine/moddedmc-host/src/inventory_menu/cooking_awards.rs
-          1ce3f64fba74c5cc1e1c1b701826119d482e3192e1cc29e9f1079f06f6731f09  engine/moddedmc-host/src/inventory_menu/managed.rs
-          b1ab8358327760a771e5f068f417595f266abf340e5f941a6d6395200d0fe250  engine/moddedmc-host/src/inventory_menu/managed/screen.rs
+          c752da7c282ba21e708c757a06639bc1c55db343249f2eb116ac28f954af397c  engine/moddedmc-host/src/inventory_menu/managed.rs
+          1f8cf5ab71082ef082dd28d6c28dca84ce8b7b2e0660d8d8cb40deb1bfcd21b3  engine/moddedmc-host/src/inventory_menu/managed/screen.rs
+          86173b4bfe718a5683094f722c534bcc25b8921c9101ae34e1f1d49c3afca6d7  engine/moddedmc-host/src/inventory_menu/managed/screen_marker_tests.rs
+          dd8d2e640b79995cd3846f80164cadd5c1acab1891b143b212c8557699bccbe2  engine/pumpkin/crates/pumpkin-core/src/entity/player.rs
+          5c3f6c8b90a04c787e5e3b8f84c103798726168738c9ff9c7e4dd56c83a59394  engine/pumpkin/crates/pumpkin-inventory/src/screen_handler.rs
           5267b9171b6f4a19a87c1ebed541a57c1def25851d10a23e00ac41a2248767d1  mods/sophisticated-storage/Cargo.toml
           caeedefb751bc15babf5c413a30093cce9d4e54dc73a6256d2b7dc4ba61d2191  mods/sophisticated-storage/module-lock.json
           ff65f44295092d754fbca865bfe89157d44c9666424a689c2f7c883576a3fb02  mods/sophisticated-storage/src/cooking.rs
@@ -608,7 +633,7 @@ jobs:
           verify_datapack "$datapack_source"
           source_hashes=$(sha256sum -- "${source_inputs[@]}")
           {
-            printf 'diagnostic_only=true\nreleased_pin=false\nobserver=managed-player-return-r1\nprior_candidate_trial=%s\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\ntrial=%s\nmerge=%s\n' "$observer_prior" "$base" "$candidate" "$product" "$PR_HEAD" "$merged"
+            printf 'diagnostic_only=true\nreleased_pin=false\ncandidate_fix=managed-player-return-r3\nprior_candidate_trial=%s\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\ntrial=%s\nmerge=%s\n' "$failed_trial" "$base" "$candidate" "$product" "$PR_HEAD" "$merged"
             git rev-parse 'HEAD^{tree}'
             git -C engine/pumpkin rev-parse HEAD
             rustc --version
@@ -682,7 +707,7 @@ jobs:
           pwsh_exe=$(realpath -e -- "$(command -v pwsh)")
           test -x "$pwsh_exe"
           scenario_rc=0
-          env -i PATH="$PATH" HOME="$isolated_home" TMPDIR="$isolated_home" LANG=C.UTF-8 RUST_LOG=info,moddedmc::managed_menu_outcome=debug POWERSHELL_TELEMETRY_OPTOUT=1 MODDEDMC_ASSET_JARS="$jar" "$pwsh_exe" -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt -RunDir run/ci-storage-cooking-awards -Port 31134 -Seed 6681 -ViewDistance 3 -SimulationDistance 3 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$root/engine/target/debug/pack-dev" -BotExe "$root/engine/target/debug/moddedmc-bot" -ModsDirectory "$mods" > "$stdout" 2>&1 || scenario_rc=$?
+          env -i PATH="$PATH" HOME="$isolated_home" TMPDIR="$isolated_home" LANG=C.UTF-8 POWERSHELL_TELEMETRY_OPTOUT=1 MODDEDMC_ASSET_JARS="$jar" "$pwsh_exe" -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt -RunDir run/ci-storage-cooking-awards -Port 31134 -Seed 6681 -ViewDistance 3 -SimulationDistance 3 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$root/engine/target/debug/pack-dev" -BotExe "$root/engine/target/debug/moddedmc-bot" -ModsDirectory "$mods" > "$stdout" 2>&1 || scenario_rc=$?
           # Preserve only the existing exact bounded combined raw scenario log and
           # the direct runner's stdout; never publish the kept world or staged mods.
           copy_exact_bounded() {
@@ -844,7 +869,7 @@ jobs:
           # Exact retained failure evidence may upload, but never converts a failure to success.
           if (( scenario_rc != 0 )); then exit "$scenario_rc"; fi
           (( evidence_ready == 1 && staged_datapack_exact == 1 ))
-      - name: Retain exact candidate-only Storage Cooking outcome observer evidence
+      - name: Retain exact candidate-only Storage Cooking managed return-fix evidence
         if: always() && steps.storage_cooking_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.head_ref == 'dot/stateful-storage-manual-cooking-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

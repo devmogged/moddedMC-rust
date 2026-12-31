@@ -1034,37 +1034,6 @@ fn apply_mutation_with_before(
     true
 }
 
-// Narrow read-only diagnostic of an ordinary cursor-to-player return.
-// No container, overflow, drop, conversion or return-slot operation is observed.
-fn observes_player_return(
-    transfer: &super::MenuTransfer<'_>,
-    wide: Option<(&[WideStack], &[WideStack])>,
-    converted: Option<usize>,
-    return_slot: Option<usize>,
-    ground: bool,
-) -> bool {
-    tracing::enabled!(
-        target: "moddedmc::managed_menu_outcome",
-        tracing::Level::DEBUG
-    ) && wide.is_none()
-        && converted.is_none()
-        && return_slot.is_none()
-        && !ground
-        && !transfer.before_cursor.is_empty()
-        && transfer.after_cursor.is_empty()
-        && transfer.drops.is_empty()
-        && transfer.overflow.is_empty()
-        && !transfer.container_changed()
-}
-
-fn log_player_return_outcome(outcome: &'static str) {
-    tracing::debug!(
-        target: "moddedmc::managed_menu_outcome",
-        outcome = outcome,
-        "managed player-only persistence"
-    );
-}
-
 #[allow(clippy::too_many_arguments)] // Mirrors the managed-inventory callback ABI one-to-one.
 fn persist_managed(
     kind: Kind,
@@ -1092,20 +1061,13 @@ fn persist_managed(
     if !transfer.drops.is_empty() && transfer.player_save.is_none() {
         return false;
     }
-    let observe_player_return =
-        observes_player_return(transfer, wide, converted, return_slot, ground);
     let checkpoint = match transfer.player_save {
-        Some(_) => {
-            let Some(checkpoint) = crate::menu_checkpoint::Pending::prepare_with_conversion(
-                player, transfer, wide, converted, ground,
-            ) else {
-                if observe_player_return {
-                    log_player_return_outcome("player_checkpoint_prepare_refused");
-                }
-                return false;
-            };
-            Some(checkpoint)
-        }
+        Some(_) => match crate::menu_checkpoint::Pending::prepare_with_conversion(
+            player, transfer, wide, converted, ground,
+        ) {
+            Some(checkpoint) => Some(checkpoint),
+            None => return false,
+        },
         None if converted.is_some() => return false,
         None => None,
     };
@@ -1114,17 +1076,7 @@ fn persist_managed(
         |(before, after)| !before.iter().zip(after).all(|(a, b)| a.same(b)),
     );
     if !changed {
-        let committed = super::persist_player_only(player, raw_world, checkpoint.as_ref());
-        if observe_player_return {
-            let outcome = match (checkpoint.is_some(), committed) {
-                (true, true) => "player_checkpoint_committed",
-                (true, false) => "player_checkpoint_commit_refused",
-                (false, true) => "player_no_checkpoint_accepted",
-                (false, false) => "player_required_checkpoint_missing",
-            };
-            log_player_return_outcome(outcome);
-        }
-        return committed;
+        return super::persist_player_only(player, raw_world, checkpoint.as_ref());
     }
     let encoded = wide.map_or_else(
         || {
