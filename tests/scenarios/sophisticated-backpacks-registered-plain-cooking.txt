@@ -1,0 +1,634 @@
+# Paid ordinary Survival Backpack native manual Smelter and Auto Blast Furnace transform exact plain registered Zinc, preserving real funds, marked decoys and cold custody.
+# -Seed 9241
+mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 9241001: 0 tick\(s\)$ && tick query completed 9241001
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1030 100 1033
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 9241002: 5 tick\(s\)$ && tick query completed 9241002
+await-cmd 45 \bBP_REGISTERED_COOK_ARENA_LOADED$ && execute if loaded 1030 100 1030 run say BP_REGISTERED_COOK_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart ZincKeeper
+await 45 \[bot\] joined as ZincKeeper
+bot physics manual
+await 25 ^\[bot\] did: physics\ manual$
+cmd gamemode survival ZincKeeper
+cmd tp ZincKeeper 1030.5 100 1031.5 0 0
+await 25 \[bot\] teleported to .*
+cmd item replace entity ZincKeeper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CookShell:9201}]
+cmd item replace entity ZincKeeper hotbar.1 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={CookUpgrade:9202}]
+cmd item replace entity ZincKeeper hotbar.2 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CookShell:9203}]
+cmd item replace entity ZincKeeper hotbar.3 with sophisticatedbackpacks:auto_blasting_upgrade[minecraft:custom_data={CookUpgrade:9204}]
+cmd item replace entity ZincKeeper hotbar.4 with create:raw_zinc 3
+cmd item replace entity ZincKeeper hotbar.5 with minecraft:coal[minecraft:custom_data={CookFuel:9205}]
+cmd item replace entity ZincKeeper hotbar.6 with create:raw_zinc
+cmd item replace entity ZincKeeper hotbar.7 with minecraft:coal[minecraft:custom_data={CookSample:9206}]
+cmd item replace entity ZincKeeper hotbar.8 with create:raw_zinc[minecraft:custom_data={CookDecoy:9207}]
+cmd item replace entity ZincKeeper inventory.0 with create:raw_zinc 3
+cmd item replace entity ZincKeeper inventory.1 with minecraft:coal[minecraft:custom_data={CookFuel:9208}]
+cmd item replace entity ZincKeeper inventory.2 with create:raw_zinc[minecraft:custom_data={CookDecoy:9209}] 2
+cmd item replace entity ZincKeeper inventory.3 with minecraft:emerald[minecraft:custom_data={CookDecoy:9210}] 4
+await-cmd 45 \bBP_REGISTERED_COOK_REAL_FUNDS$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity ZincKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] if data entity ZincKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:5b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9205}}}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity ZincKeeper Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_REAL_FUNDS
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has 0 experience points$ && experience query ZincKeeper points
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241003: 29 tick\(s\)$ && tick query completed 9241003
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 49\ minecraft:smithing_table\ 1$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241004: 47 tick\(s\)$ && tick query completed 9241004
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:smelting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 82\ sophisticatedbackpacks:smelting_upgrade\ 1$
+bot inventory-click 82 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 82\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241005: 65 tick\(s\)$ && tick query completed 9241005
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:smelting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:smelting_upgrade\ 1$
+bot expect inventory-within 12 slot 10 minecraft:furnace 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:furnace\ 1$
+bot inventory-click 10 left
+await 25 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241006: 83 tick\(s\)$ && tick query completed 9241006
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot inventory-click 89 left
+await 25 ^\[bot\] did: inventory\-click\ 89\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241007: 101 tick\(s\)$ && tick query completed 9241007
+bot expect inventory-within 12 cursor create:raw_zinc 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:raw_zinc\ 1$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241008: 119 tick\(s\)$ && tick query completed 9241008
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor create:raw_zinc 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:raw_zinc\ 1$
+bot inventory-click 89 left
+await 25 ^\[bot\] did: inventory\-click\ 89\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241009: 137 tick\(s\)$ && tick query completed 9241009
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_COOK_MANUAL_MARKED_REFUSAL$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity ZincKeeper Inventory[{Slot:1b}] if data entity ZincKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:5b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9205}}}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity ZincKeeper Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_MARKED_REFUSAL
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has 0 experience points$ && experience query ZincKeeper points
+bot inventory-click 85 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 85\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241010: 155 tick\(s\)$ && tick query completed 9241010
+bot expect inventory-within 12 slot 0 create:raw_zinc 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:raw_zinc\ 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-click 86 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 86\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241011: 173 tick\(s\)$ && tick query completed 9241011
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241012: 181 tick\(s\)$ && tick query completed 9241012
+await-cmd 45 \bBP_REGISTERED_COOK_MANUAL_REAL_INPUT_FUEL_PAID$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity ZincKeeper Inventory[{Slot:1b}] if data entity ZincKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] unless data entity ZincKeeper Inventory[{Slot:4b}] unless data entity ZincKeeper Inventory[{Slot:5b}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity ZincKeeper Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_REAL_INPUT_FUEL_PAID
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has 0 experience points$ && experience query ZincKeeper points
+cmd tick sprint 720t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241013: 901 tick\(s\)$ && tick query completed 9241013
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241014: 925 tick\(s\)$ && tick query completed 9241014
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241015: 943 tick\(s\)$ && tick query completed 9241015
+bot expect inventory-within 12 slot 10 minecraft:furnace 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:furnace\ 1$
+bot inventory-click 10 left
+await 25 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241016: 961 tick\(s\)$ && tick query completed 9241016
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 3$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241017: 969 tick\(s\)$ && tick query completed 9241017
+await-cmd 45 \bBP_REGISTERED_COOK_MANUAL_WARM_RESULT_NOT_YET_TAKEN$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity ZincKeeper Inventory[{Slot:1b}] if data entity ZincKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] unless data entity ZincKeeper Inventory[{Slot:4b}] unless data entity ZincKeeper Inventory[{Slot:5b}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity ZincKeeper Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_WARM_RESULT_NOT_YET_TAKEN
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has 0 experience points$ && experience query ZincKeeper points
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 9241018: 969 tick\(s\)$ && tick query completed 9241018
+botstart ZincKeeper
+await 45 \[bot\] joined as ZincKeeper
+bot physics manual
+await 25 ^\[bot\] did: physics\ manual$
+await-cmd 45 \bBP_REGISTERED_COOK_MANUAL_COLD_RESULT_NOT_YET_TAKEN$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity ZincKeeper Inventory[{Slot:1b}] if data entity ZincKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] unless data entity ZincKeeper Inventory[{Slot:4b}] unless data entity ZincKeeper Inventory[{Slot:5b}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity ZincKeeper Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_COLD_RESULT_NOT_YET_TAKEN
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has 0 experience points$ && experience query ZincKeeper points
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241019: 993 tick\(s\)$ && tick query completed 9241019
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241020: 1011 tick\(s\)$ && tick query completed 9241020
+bot expect inventory-within 12 slot 10 minecraft:furnace 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:furnace\ 1$
+bot inventory-click 10 left
+await 25 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241021: 1029 tick\(s\)$ && tick query completed 9241021
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 3$
+bot inventory-click 2 left
+await 25 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241022: 1047 tick\(s\)$ && tick query completed 9241022
+bot expect inventory-within 12 cursor create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot inventory-click 85 left
+await 25 ^\[bot\] did: inventory\-click\ 85\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241023: 1065 tick\(s\)$ && tick query completed 9241023
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241024: 1083 tick\(s\)$ && tick query completed 9241024
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:smelting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:smelting_upgrade\ 1$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241025: 1101 tick\(s\)$ && tick query completed 9241025
+bot expect inventory-within 12 cursor sophisticatedbackpacks:smelting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:smelting_upgrade\ 1$
+bot inventory-click 82 left
+await 25 ^\[bot\] did: inventory\-click\ 82\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241026: 1119 tick\(s\)$ && tick query completed 9241026
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241027: 1127 tick\(s\)$ && tick query completed 9241027
+await-cmd 45 \bBP_REGISTERED_COOK_MANUAL_PAID_RESULT_AND_UPGRADE_RETURNED$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity ZincKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] if data entity ZincKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:5b}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_PAID_RESULT_AND_UPGRADE_RETURNED
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has [23] experience points$ && experience query ZincKeeper points
+bot hotbar 2
+await 25 ^\[bot\] did: hotbar\ 2$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241028: 1151 tick\(s\)$ && tick query completed 9241028
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 49\ minecraft:smithing_table\ 1$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241029: 1169 tick\(s\)$ && tick query completed 9241029
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 84 sophisticatedbackpacks:auto_blasting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 84\ sophisticatedbackpacks:auto_blasting_upgrade\ 1$
+bot inventory-click 84 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 84\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241030: 1187 tick\(s\)$ && tick query completed 9241030
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:auto_blasting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:auto_blasting_upgrade\ 1$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:blast_furnace\ 1$
+bot inventory-click 10 left
+await 25 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241031: 1205 tick\(s\)$ && tick query completed 9241031
+bot expect inventory-within 12 slot 46 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 46\ minecraft:comparator\ 1$
+bot expect inventory-within 12 slot 9 minecraft:gray_stained_glass_pane 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:gray_stained_glass_pane\ 1$
+bot expect inventory-within 12 slot 27 minecraft:gray_stained_glass_pane 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 27\ minecraft:gray_stained_glass_pane\ 1$
+bot inventory-click 87 left
+await 25 ^\[bot\] did: inventory\-click\ 87\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241032: 1223 tick\(s\)$ && tick query completed 9241032
+bot expect inventory-within 12 cursor create:raw_zinc 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:raw_zinc\ 1$
+bot inventory-click 9 left
+await 25 ^\[bot\] did: inventory\-click\ 9\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241033: 1241 tick\(s\)$ && tick query completed 9241033
+bot expect inventory-within 12 slot 9 create:raw_zinc 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ create:raw_zinc\ 1$
+bot expect inventory-within 12 cursor create:raw_zinc 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:raw_zinc\ 1$
+bot inventory-click 87 left
+await 25 ^\[bot\] did: inventory\-click\ 87\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241034: 1259 tick\(s\)$ && tick query completed 9241034
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-click 88 left
+await 25 ^\[bot\] did: inventory\-click\ 88\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241035: 1277 tick\(s\)$ && tick query completed 9241035
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:coal\ 1$
+bot inventory-click 27 left
+await 25 ^\[bot\] did: inventory\-click\ 27\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241036: 1295 tick\(s\)$ && tick query completed 9241036
+bot expect inventory-within 12 slot 27 minecraft:coal 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 27\ minecraft:coal\ 1$
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:coal\ 1$
+bot inventory-click 88 left
+await 25 ^\[bot\] did: inventory\-click\ 88\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241037: 1313 tick\(s\)$ && tick query completed 9241037
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_COOK_AUTO_FILTERS_NOT_PAYMENT$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity ZincKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity ZincKeeper Inventory[{Slot:3b}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:5b}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity ZincKeeper Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_FILTERS_NOT_PAYMENT
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has [23] experience points$ && experience query ZincKeeper points
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241038: 1331 tick\(s\)$ && tick query completed 9241038
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:blast_furnace\ 1$
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241039: 1349 tick\(s\)$ && tick query completed 9241039
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 49\ minecraft:smithing_table\ 1$
+bot inventory-click 54 left
+await 25 ^\[bot\] did: inventory\-click\ 54\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241040: 1367 tick\(s\)$ && tick query completed 9241040
+bot expect inventory-within 12 cursor create:raw_zinc 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:raw_zinc\ 3$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241041: 1385 tick\(s\)$ && tick query completed 9241041
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-click 56 left
+await 25 ^\[bot\] did: inventory\-click\ 56\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241042: 1403 tick\(s\)$ && tick query completed 9241042
+bot expect inventory-within 12 cursor create:raw_zinc 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:raw_zinc\ 2$
+bot inventory-click 1 left
+await 25 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241043: 1421 tick\(s\)$ && tick query completed 9241043
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-click 57 left
+await 25 ^\[bot\] did: inventory\-click\ 57\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241044: 1439 tick\(s\)$ && tick query completed 9241044
+bot expect inventory-within 12 cursor minecraft:emerald 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 4$
+bot inventory-click 2 left
+await 25 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241045: 1457 tick\(s\)$ && tick query completed 9241045
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-click 55 left
+await 25 ^\[bot\] did: inventory\-click\ 55\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241046: 1475 tick\(s\)$ && tick query completed 9241046
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:coal\ 1$
+bot inventory-click 3 left
+await 25 ^\[bot\] did: inventory\-click\ 3\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241047: 1493 tick\(s\)$ && tick query completed 9241047
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241048: 1501 tick\(s\)$ && tick query completed 9241048
+await-cmd 45 \bBP_REGISTERED_COOK_AUTO_DISTINCT_CARGO_PAID$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity ZincKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity ZincKeeper Inventory[{Slot:3b}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:5b}] unless data entity ZincKeeper Inventory[{Slot:9b}] unless data entity ZincKeeper Inventory[{Slot:10b}] unless data entity ZincKeeper Inventory[{Slot:11b}] unless data entity ZincKeeper Inventory[{Slot:12b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_DISTINCT_CARGO_PAID
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has [23] experience points$ && experience query ZincKeeper points
+cmd tick sprint 480t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241049: 1981 tick\(s\)$ && tick query completed 9241049
+bot hotbar 2
+await 25 ^\[bot\] did: hotbar\ 2$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241050: 2005 tick\(s\)$ && tick query completed 9241050
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:raw_zinc 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:raw_zinc\ 2$
+bot expect inventory-within 12 slot 2 minecraft:emerald 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:emerald\ 4$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241051: 2023 tick\(s\)$ && tick query completed 9241051
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:blast_furnace\ 1$
+bot inventory-click 10 left
+await 25 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241052: 2041 tick\(s\)$ && tick query completed 9241052
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 create:raw_zinc 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ create:raw_zinc\ 1$
+bot expect inventory-within 12 slot 27 minecraft:coal 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 27\ minecraft:coal\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241053: 2049 tick\(s\)$ && tick query completed 9241053
+await-cmd 45 \bBP_REGISTERED_COOK_AUTO_WARM_PAID_RESULTS_NOT_TAKEN$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity ZincKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity ZincKeeper Inventory[{Slot:3b}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:5b}] unless data entity ZincKeeper Inventory[{Slot:9b}] unless data entity ZincKeeper Inventory[{Slot:10b}] unless data entity ZincKeeper Inventory[{Slot:11b}] unless data entity ZincKeeper Inventory[{Slot:12b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_WARM_PAID_RESULTS_NOT_TAKEN
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has [23] experience points$ && experience query ZincKeeper points
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 9241054: 2049 tick\(s\)$ && tick query completed 9241054
+botstart ZincKeeper
+await 45 \[bot\] joined as ZincKeeper
+bot physics manual
+await 25 ^\[bot\] did: physics\ manual$
+await-cmd 45 \bBP_REGISTERED_COOK_AUTO_COLD_PAID_RESULTS_NOT_TAKEN$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity ZincKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity ZincKeeper Inventory[{Slot:3b}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:5b}] unless data entity ZincKeeper Inventory[{Slot:9b}] unless data entity ZincKeeper Inventory[{Slot:10b}] unless data entity ZincKeeper Inventory[{Slot:11b}] unless data entity ZincKeeper Inventory[{Slot:12b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_COLD_PAID_RESULTS_NOT_TAKEN
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has [23] experience points$ && experience query ZincKeeper points
+bot hotbar 2
+await 25 ^\[bot\] did: hotbar\ 2$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241055: 2073 tick\(s\)$ && tick query completed 9241055
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:raw_zinc 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:raw_zinc\ 2$
+bot expect inventory-within 12 slot 2 minecraft:emerald 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:emerald\ 4$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241056: 2091 tick\(s\)$ && tick query completed 9241056
+bot expect inventory-within 12 cursor create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 3$
+bot inventory-click 54 left
+await 25 ^\[bot\] did: inventory\-click\ 54\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241057: 2109 tick\(s\)$ && tick query completed 9241057
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-click 1 left
+await 25 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241058: 2127 tick\(s\)$ && tick query completed 9241058
+bot expect inventory-within 12 cursor create:raw_zinc 2
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:raw_zinc\ 2$
+bot inventory-click 56 left
+await 25 ^\[bot\] did: inventory\-click\ 56\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241059: 2145 tick\(s\)$ && tick query completed 9241059
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot inventory-click 2 left
+await 25 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241060: 2163 tick\(s\)$ && tick query completed 9241060
+bot expect inventory-within 12 cursor minecraft:emerald 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 4$
+bot inventory-click 57 left
+await 25 ^\[bot\] did: inventory\-click\ 57\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241061: 2181 tick\(s\)$ && tick query completed 9241061
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241062: 2199 tick\(s\)$ && tick query completed 9241062
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:blast_furnace\ 1$
+bot inventory-click 10 left
+await 25 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241063: 2217 tick\(s\)$ && tick query completed 9241063
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 create:raw_zinc 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ create:raw_zinc\ 1$
+bot expect inventory-within 12 slot 27 minecraft:coal 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 27\ minecraft:coal\ 1$
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241064: 2235 tick\(s\)$ && tick query completed 9241064
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:auto_blasting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:auto_blasting_upgrade\ 1$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241065: 2253 tick\(s\)$ && tick query completed 9241065
+bot expect inventory-within 12 cursor sophisticatedbackpacks:auto_blasting_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:auto_blasting_upgrade\ 1$
+bot inventory-click 84 left
+await 25 ^\[bot\] did: inventory\-click\ 84\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241066: 2271 tick\(s\)$ && tick query completed 9241066
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241067: 2279 tick\(s\)$ && tick query completed 9241067
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9241068: 2299 tick\(s\)$ && tick query completed 9241068
+await-cmd 45 \bBP_REGISTERED_COOK_FINAL_BOTH_CARRIERS_AND_EXACT_PAYERS$ && execute if entity @a[name=ZincKeeper,gamemode=survival,limit=1] if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity ZincKeeper Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity ZincKeeper Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity ZincKeeper Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity ZincKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] if data entity ZincKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity ZincKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:5b}] if data entity ZincKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:10b}] if data entity ZincKeeper Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity ZincKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_FINAL_BOTH_CARRIERS_AND_EXACT_PAYERS
+await-cmd 45 ZincKeeper has the following entity data: \[.*\]$ && data get entity ZincKeeper Inventory
+await-cmd 45 ZincKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ZincKeeper UUID
+await-cmd 45 ^ZincKeeper has [23] experience points$ && experience query ZincKeeper points
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

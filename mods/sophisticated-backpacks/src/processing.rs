@@ -1250,11 +1250,10 @@ impl Smelting {
         }
         (state.experience.is_finite()
             && state.experience >= 0.0
-            && state
-                .slots
-                .iter()
-                .flatten()
-                .all(|raw| cooking_cargo_stack(raw) && amount(raw).is_some()))
+            && state.slots.iter().enumerate().all(|(slot, raw)| {
+                raw.as_deref()
+                    .is_none_or(|raw| native_cooking_slot_stack(slot, raw) && amount(raw).is_some())
+            }))
         .then_some(state)
     }
 
@@ -1296,7 +1295,10 @@ impl Smelting {
             before,
             slots,
             |raw| {
-                craft.cooking_recipe(world, kind, raw).is_some()
+                craft
+                    .cooking_recipe(world, kind, raw)
+                    .and_then(|recipe| admitted_native_cooking_recipe(raw, recipe))
+                    .is_some()
                     && auto
                         .as_ref()
                         .is_none_or(|a| cooking_filter(&a.input, raw, false, &native))
@@ -1331,7 +1333,7 @@ impl Smelting {
                 continue;
             }
             if let Some(raw) = new {
-                if !cooking_cargo_stack(raw) || amount(raw).is_none() {
+                if !native_cooking_slot_stack(i, raw) || amount(raw).is_none() {
                     return None;
                 }
                 // CookingComponentItemHandler accepts an existing resource
@@ -1368,8 +1370,10 @@ impl Smelting {
         matches: impl Fn(&[u8], &[u8]) -> bool,
     ) {
         for _ in 0..ticks {
-            let matching = self.slots[0].as_deref().and_then(&recipe);
-            let Some(recipe) = matching else {
+            let matching = self.slots[0]
+                .as_deref()
+                .and_then(|raw| admitted_native_cooking_recipe(raw, recipe(raw)?));
+            let Some((registered, recipe)) = matching else {
                 self.burn = self.burn.saturating_sub(1);
                 self.progress = 0;
                 self.recipe.clear();
@@ -1380,12 +1384,23 @@ impl Smelting {
                 self.progress = 0;
             }
             let mut output = self.slots[2].clone();
-            let fits = insert_matching(
-                std::slice::from_mut(&mut output),
-                &recipe.result,
-                &matches,
-                &max,
-            )
+            let fits = if registered {
+                // Native result is the exact admitted plain registered item;
+                // keep the original slot merge/capacity rule.
+                insert_result(
+                    std::slice::from_mut(&mut output),
+                    &recipe.result,
+                    &matches,
+                    &max,
+                )
+            } else {
+                insert_matching(
+                    std::slice::from_mut(&mut output),
+                    &recipe.result,
+                    &matches,
+                    &max,
+                )
+            }
             .is_some();
             if self.burn == 0
                 && fits
@@ -1464,6 +1479,109 @@ impl Smelting {
             max,
             matches,
         );
+    }
+}
+
+#[cfg(test)]
+mod native_registered_cooking_tests {
+    use super::*;
+
+    fn raw(id: &str, count: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})).unwrap()
+    }
+
+    fn marked(id: &str) -> Vec<u8> {
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": id,
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {"PaidMark": 9107i32}}
+        }))
+        .unwrap()
+    }
+
+    fn zinc_recipe() -> crafting::CookingRecipe {
+        crafting::CookingRecipe {
+            id: "create:smelting/zinc_ingot_from_raw_ore".into(),
+            result: raw("create:zinc_ingot", 1),
+            ticks: 2,
+            experience: 0.7,
+        }
+    }
+
+    #[test]
+    fn registered_input_output_do_not_expand_fuel_or_legacy_cargo() {
+        let zinc = raw("create:raw_zinc", 1);
+        assert!(native_cooking_slot_stack(0, &zinc));
+        assert!(native_cooking_slot_stack(2, &zinc));
+        assert!(!native_cooking_slot_stack(1, &zinc));
+        assert!(!cooking_cargo_stack(&zinc));
+        assert!(!native_cooking_slot_stack(0, &marked("create:raw_zinc")));
+        assert!(!native_cooking_slot_stack(
+            0,
+            &raw("sophisticatedbackpacks:smelting_upgrade", 1),
+        ));
+        assert!(native_cooking_slot_stack(1, &marked("minecraft:coal")));
+        assert!(admitted_native_cooking_recipe(&zinc, zinc_recipe()).is_some());
+        let mut invalid = zinc_recipe();
+        invalid.result = marked("create:zinc_ingot");
+        assert!(admitted_native_cooking_recipe(&zinc, invalid).is_none());
+        let mut invalid = zinc_recipe();
+        invalid.result = raw("create:zinc_ingot", 2);
+        assert!(admitted_native_cooking_recipe(&zinc, invalid).is_none());
+    }
+
+    #[test]
+    fn native_registered_cooking_pays_one_and_round_trips_private_wrapper() {
+        let mut state = Smelting::default();
+        let offered = [
+            Some(raw("create:raw_zinc", 2)),
+            Some(raw("minecraft:coal", 2)),
+            None,
+        ];
+        let before = state.slots.clone();
+        assert_eq!(
+            state.replace_with(&before, &offered, |_| true, |_| true),
+            Some(0),
+        );
+        state.advance(
+            2,
+            |_| Some(zinc_recipe()),
+            |_| Some((5, Vec::new())),
+            |_| Some(64),
+            same_item,
+        );
+        assert_eq!(amount(state.slots[0].as_deref().unwrap()), Some(1));
+        assert_eq!(amount(state.slots[1].as_deref().unwrap()), Some(1));
+        let result = state.slots[2].as_deref().unwrap();
+        assert_eq!(item_id(result).as_deref(), Some("create:zinc_ingot"));
+        assert_eq!(amount(result), Some(1));
+        assert_eq!(state.experience, 0.7);
+        let wrapper = raw("sophisticatedbackpacks:smelting_upgrade", 1);
+        let saved = state.encode(&wrapper).unwrap();
+        assert_eq!(Smelting::decode(&saved), Some(state));
+    }
+
+    #[test]
+    fn registered_output_refusal_never_pays_input_or_fuel() {
+        let mut state = Smelting {
+            slots: [
+                Some(raw("create:raw_zinc", 2)),
+                Some(raw("minecraft:coal", 2)),
+                Some(raw("create:brass_ingot", 64)),
+            ],
+            ..Default::default()
+        };
+        let before = state.slots.clone();
+        state.advance(
+            2,
+            |_| Some(zinc_recipe()),
+            |_| Some((5, Vec::new())),
+            |_| Some(64),
+            same_item,
+        );
+        assert_eq!(state.slots, before);
+        assert_eq!(state.burn, 0);
+        assert_eq!(state.experience, 0.0);
     }
 }
 
@@ -1636,12 +1754,14 @@ impl Smelting {
                     owner,
                     &mut self.slots[i],
                     |raw| {
-                        cooking_cargo_stack(raw)
+                        native_cooking_slot_stack(i, raw)
                             && cooking_filter(filter, raw, i == 1, native)
                             && if i == 1 {
                                 fuel(kind, raw).is_some()
                             } else {
-                                recipe(kind, raw).is_some()
+                                recipe(kind, raw)
+                                    .and_then(|recipe| admitted_native_cooking_recipe(raw, recipe))
+                                    .is_some()
                             }
                     },
                     &max,
@@ -1969,6 +2089,45 @@ pub(super) fn station_recipe_stack(raw: &[u8]) -> bool {
 /// annotation. Keep the complete stack for filters, matching and paid leftovers.
 pub(super) fn cooking_cargo_stack(raw: &[u8]) -> bool {
     workstation_vanilla_stack(raw)
+}
+
+// The native three-slot wrapper can preserve an ordinary registered item.
+// Keep the legacy wide processor and the native fuel slot on their original
+// vanilla policies; no private, component-bearing or cross-domain recipe.
+fn registered_plain_cooking_stack(raw: &[u8]) -> bool {
+    let Some(fields) = stack_fields(raw) else {
+        return false;
+    };
+    matches!(fields.get("id"), Some(Value::String(id)) if !id.starts_with("minecraft:"))
+        && matches!(fields.get("count"), Some(Value::Int(count)) if *count > 0)
+        && fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+        && fields
+            .get("components")
+            .is_none_or(|patch| matches!(patch, Value::Compound(parts) if parts.is_empty()))
+        && station_recipe_stack(raw)
+        && grid_stack(raw)
+}
+
+pub(super) fn native_cooking_slot_stack(slot: usize, raw: &[u8]) -> bool {
+    slot < 3
+        && (cooking_cargo_stack(raw)
+            || (matches!(slot, 0 | 2) && registered_plain_cooking_stack(raw)))
+}
+
+fn admitted_native_cooking_recipe(
+    input: &[u8],
+    recipe: crafting::CookingRecipe,
+) -> Option<(bool, crafting::CookingRecipe)> {
+    if item_id(input)?.starts_with("minecraft:") {
+        // The old vanilla result admission is still checked by insert_matching.
+        return Some((false, recipe));
+    }
+    (registered_plain_cooking_stack(input)
+        && registered_plain_cooking_stack(&recipe.result)
+        && amount(&recipe.result) == Some(1))
+    .then_some((true, recipe))
 }
 
 /// A vanilla potion or meal can carry inert owner labels without becoming a container.

@@ -1,0 +1,717 @@
+# Paid ordinary Survival Backpack native manual Smelter and Auto Blast Furnace transform exact plain registered Zinc, preserving real funds, marked decoys and cold custody.
+# packages: sophisticated-backpacks.mmc create.mmc
+seed 9241
+area 1024 98 1024 1039 107 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1030 100 1033
+cmd forceload add 1024 1024 1039 1039
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 1030 100 1030 run say BP_REGISTERED_COOK_ARENA_LOADED
+expect \bBP_REGISTERED_COOK_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1030.5 100 1031.5 0 0
+client wait_position {"pos":[1030.5,100,1031.5],"tolerance":0.1}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CookShell:9201}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={CookUpgrade:9202}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CookShell:9203}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:auto_blasting_upgrade[minecraft:custom_data={CookUpgrade:9204}]
+cmd item replace entity TestClient hotbar.4 with create:raw_zinc 3
+cmd item replace entity TestClient hotbar.5 with minecraft:coal[minecraft:custom_data={CookFuel:9205}]
+cmd item replace entity TestClient hotbar.6 with create:raw_zinc
+cmd item replace entity TestClient hotbar.7 with minecraft:coal[minecraft:custom_data={CookSample:9206}]
+cmd item replace entity TestClient hotbar.8 with create:raw_zinc[minecraft:custom_data={CookDecoy:9207}]
+cmd item replace entity TestClient inventory.0 with create:raw_zinc 3
+cmd item replace entity TestClient inventory.1 with minecraft:coal[minecraft:custom_data={CookFuel:9208}]
+cmd item replace entity TestClient inventory.2 with create:raw_zinc[minecraft:custom_data={CookDecoy:9209}] 2
+cmd item replace entity TestClient inventory.3 with minecraft:emerald[minecraft:custom_data={CookDecoy:9210}] 4
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9205}}}] if data entity TestClient Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_REAL_FUNDS
+expect \bBP_REGISTERED_COOK_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has 0 experience points$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 29 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 47 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:smelting_upgrade"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 18 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 65 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:smelting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 83 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 18 slot_click {"slot":89,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 101 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 119 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":89,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 137 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9205}}}] if data entity TestClient Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_MARKED_REFUSAL
+expect \bBP_REGISTERED_COOK_MANUAL_MARKED_REFUSAL$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has 0 experience points$
+client-step 18 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 155 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 173 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 181 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_REAL_INPUT_FUEL_PAID
+expect \bBP_REGISTERED_COOK_MANUAL_REAL_INPUT_FUEL_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has 0 experience points$
+tick 720
+completed-clock
+cmd time query gametime
+expect ^The game time is 901 tick\(s\)$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 925 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 943 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 961 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 969 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_WARM_RESULT_NOT_YET_TAKEN
+expect \bBP_REGISTERED_COOK_MANUAL_WARM_RESULT_NOT_YET_TAKEN$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has 0 experience points$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 969 tick\(s\)$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_COLD_RESULT_NOT_YET_TAKEN
+expect \bBP_REGISTERED_COOK_MANUAL_COLD_RESULT_NOT_YET_TAKEN$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has 0 experience points$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 993 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1011 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1029 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client-step 18 slot_click {"slot":2,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1047 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 18 slot_click {"slot":85,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1065 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":45,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1083 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:smelting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1101 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:smelting_upgrade"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":82,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1119 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1127 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_MANUAL_PAID_RESULT_AND_UPGRADE_RETURNED
+expect \bBP_REGISTERED_COOK_MANUAL_PAID_RESULT_AND_UPGRADE_RETURNED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has [23] experience points$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1151 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1169 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"sophisticatedbackpacks:auto_blasting_upgrade"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 18 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1187 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_blasting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1205 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 18 slot_click {"slot":87,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1223 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":9,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1241 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":87,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1259 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1277 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":27,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1295 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":88,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1313 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:9b,id:"create:raw_zinc",count:3}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookFuel:9208}}}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_FILTERS_NOT_PAYMENT
+expect \bBP_REGISTERED_COOK_AUTO_FILTERS_NOT_PAYMENT$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has [23] experience points$
+client-step 18 slot_click {"slot":45,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1331 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":45,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1349 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 18 slot_click {"slot":54,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1367 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1385 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":56,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1403 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 18 slot_click {"slot":1,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1421 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":57,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1439 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 18 slot_click {"slot":2,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1457 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":55,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1475 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":3,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1493 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1501 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_DISTINCT_CARGO_PAID
+expect \bBP_REGISTERED_COOK_AUTO_DISTINCT_CARGO_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has [23] experience points$
+tick 480
+completed-clock
+cmd time query gametime
+expect ^The game time is 1981 tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2005 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2023 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2041 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 2049 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_WARM_PAID_RESULTS_NOT_TAKEN
+expect \bBP_REGISTERED_COOK_AUTO_WARM_PAID_RESULTS_NOT_TAKEN$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has [23] experience points$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 2049 tick\(s\)$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_AUTO_COLD_PAID_RESULTS_NOT_TAKEN
+expect \bBP_REGISTERED_COOK_AUTO_COLD_PAID_RESULTS_NOT_TAKEN$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has [23] experience points$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2073 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2091 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":54,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2109 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2127 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 18 slot_click {"slot":56,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2145 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":2,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2163 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 18 slot_click {"slot":57,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2181 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2199 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2217 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"create:raw_zinc"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 18 slot_click {"slot":45,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2235 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_blasting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2253 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:auto_blasting_upgrade"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":84,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2271 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 2279 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 2299 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9201}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CookShell:9203}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:raw_zinc",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CookSample:9206}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{CookDecoy:9207}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9202}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookUpgrade:9204}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:10b}] if data entity TestClient Inventory[{Slot:11b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{CookDecoy:9209}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CookDecoy:9210}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COOK_FINAL_BOTH_CARRIERS_AND_EXACT_PAYERS
+expect \bBP_REGISTERED_COOK_FINAL_BOTH_CARRIERS_AND_EXACT_PAYERS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd experience query TestClient points
+expect ^TestClient has [23] experience points$
+client assert_no_render_errors
+client disconnect
+stop
