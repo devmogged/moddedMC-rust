@@ -235,6 +235,17 @@ fn authorized_menu_transfer_view(
             },
         );
     }
+    if let MenuTarget::LocalRegisteredCatalogueWater { owned, payer } = target {
+        if !matches!(player_end, PlayerEnd::Cursor) {
+            return None;
+        }
+        return crate::inventory_menu::local_registered_water_result_view(player, menu, |owner| {
+            payer.owner != owner
+                && owned.iter().all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+        });
+    }
     if let MenuTarget::Bucket(_, cells) = target {
         return crate::inventory_menu::bucket_result_view(
             player,
@@ -371,6 +382,34 @@ pub(super) fn inventory_gates<'a>(
     Some((source_gate, destination_gate))
 }
 
+const fn inventory_transfer_mode(
+    target: &crate::containers::MenuTarget<'_>,
+    remote: bool,
+    device: bool,
+    player_end: &crate::containers::PlayerEnd,
+) -> Option<(bool, bool, bool)> {
+    let requires_active_survival = target.charged_cells().is_some()
+        || matches!(
+            target,
+            crate::containers::MenuTarget::RelayedCatalogue { .. }
+        );
+    let ordinary_pair = matches!(target, crate::containers::MenuTarget::LinkedItemPair { .. });
+    let local_registered_water = matches!(
+        target,
+        crate::containers::MenuTarget::LocalRegisteredCatalogueWater { .. }
+    );
+    if local_registered_water
+        && (remote || device || !matches!(player_end, crate::containers::PlayerEnd::Cursor))
+    {
+        return None;
+    }
+    Some((
+        requires_active_survival,
+        ordinary_pair,
+        local_registered_water,
+    ))
+}
+
 fn settle_inventory<const REMOTE: bool>(
     world: &World,
     player: &Player,
@@ -384,12 +423,11 @@ fn settle_inventory<const REMOTE: bool>(
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    let requires_active_survival = target.charged_cells().is_some()
-        || matches!(
-            target,
-            crate::containers::MenuTarget::RelayedCatalogue { .. }
-        );
-    let ordinary_pair = matches!(target, crate::containers::MenuTarget::LinkedItemPair { .. });
+    let Some((requires_active_survival, ordinary_pair, local_registered_water)) =
+        inventory_transfer_mode(&target, remote, device.is_some(), player_end)
+    else {
+        return false;
+    };
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
@@ -416,6 +454,9 @@ fn settle_inventory<const REMOTE: bool>(
                     requires_active_survival,
                 )
                 || ordinary_pair && (player.is_spectator() || !player.living_entity.is_alive())
+                || local_registered_water
+                    && (player.gamemode.load() != pumpkin_util::GameMode::Survival
+                        || !player.living_entity.is_alive())
             {
                 return None;
             }
@@ -436,8 +477,14 @@ fn settle_inventory<const REMOTE: bool>(
             if catalogue_uses_carried_bucket(menu.is_some(), &target, &image) {
                 return None;
             }
-            let (mut slots, publications, cursor) =
-                plan_menu_transfer(&destination, player, &image, moved, player_end)?;
+            let (mut slots, publications, cursor) = if local_registered_water {
+                // Existing exact empty-cursor result planner checks both main
+                // inventory and offhand for an actual plain carried bucket.
+                let (slots, cursor) = plan_linked_bucket_result(&image, moved, false, false)?;
+                (slots, Vec::new(), cursor)
+            } else {
+                plan_menu_transfer(&destination, player, &image, moved, player_end)?
+            };
             let prepared = prepare_transfer_slots(player, &image, &mut slots, device, &staged)?;
 
             let before = image.encode()?;

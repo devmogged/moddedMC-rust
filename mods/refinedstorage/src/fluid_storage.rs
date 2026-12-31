@@ -196,6 +196,7 @@ impl PhysicalMeasure {
 enum PhysicalBucketProvider {
     Monitor,
     MonitorRegistered,
+    LocalCatalogueRegistered,
     LegacyCatalogue,
     LinkedRegistered,
     None,
