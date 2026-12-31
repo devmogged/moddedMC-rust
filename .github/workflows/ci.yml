@@ -299,9 +299,128 @@ jobs:
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      # Temporary exact current Chain Native receipt, one same-repository branch only.
-      - name: Check paid Chain Conveyor capacity across cold restart
-        if: github.event_name == 'pull_request' && github.head_ref == 'dot/create-chain-capacity-native-receipt-ci-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
+      # Only the fixed public Native catalogue can elect this ordinary CI step.
+      - name: Run the exact reviewed public Native catalogue case
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'dot/public-native-catalogue-')
+        id: public_native_catalogue
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_TRIAL_BRANCH: ${{ github.head_ref }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust && "$PR_HEAD_REPO" = "$GITHUB_REPOSITORY" && "$PR_BASE_REF" = main && "$PR_DRAFT" = true ]]
+          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|chain-capacity|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
+          root=$(pwd -P)
+          [[ "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root" ]]
+          merged=$(git --no-replace-objects rev-parse HEAD)
+          [[ "$(git --no-replace-objects cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$PR_BASE" "$PR_HEAD")" ]]
+          origin=$(git config --get remote.origin.url)
+          [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
+          [[ "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\trefs/heads/main' "$PR_BASE")" ]]
+          [[ "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin "refs/heads/$PR_TRIAL_BRANCH")" = "$(printf '%s\trefs/heads/%s' "$PR_HEAD" "$PR_TRIAL_BRANCH")" ]]
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_BASE" "$PR_HEAD"
+          [[ "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")" ]]
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$PR_BASE" HEAD -- scripts .github
+          runner=$(realpath -e -- "$RUNNER_TEMP")
+          public_tmp=$(mktemp -d --tmpdir="$runner" mmc-public-native.XXXXXXXX)
+          # public-native trusted tree begin
+          public_native_trusted_tree() {
+            local root="$1" base="$2" dir="$3" row meta rel path mode kind oid bytes
+            git --no-replace-objects -C "$root" ls-tree -rtlz "$base" -- scripts .github > "$dir/expected-tree" || return 1
+            [[ -s "$dir/expected-tree" ]] || return 1
+            : > "$dir/expected-files" || return 1
+            : > "$dir/expected-oids" || return 1
+            : > "$dir/physical-paths" || return 1
+            while IFS= read -r -d '' row; do
+              meta=${row%%$'\t'*}; rel=${row#*$'\t'}
+              read -r mode kind oid bytes <<< "$meta"
+              case "$rel" in scripts|scripts/*|.github|.github/*) ;; *) return 1 ;; esac
+              [[ "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 1
+              path="$root/$rel"
+              [[ ! -L "$path" && "$(realpath -e -- "$path")" = "$path" ]] || return 1
+              if [[ "$mode:$kind" = 040000:tree ]]; then
+                [[ -d "$path" ]] || return 1
+                printf 'd %s\0' "$rel" >> "$dir/expected-files" || return 1
+              else
+                [[ "$kind" = blob && ( "$mode" = 100644 || "$mode" = 100755 ) && -f "$path" ]] || return 1
+                [[ "$(stat -c '%s' -- "$path")" = "$bytes" ]] || return 1
+                printf '%s\n' "$oid" >> "$dir/expected-oids" || return 1
+                printf '%s\n' "$path" >> "$dir/physical-paths" || return 1
+                if [[ "$mode" = 100755 ]]; then [[ -x "$path" ]] || return 1; else [[ ! -x "$path" ]] || return 1; fi
+                printf 'f %s\0' "$rel" >> "$dir/expected-files" || return 1
+              fi
+            done < "$dir/expected-tree"
+            git --no-replace-objects -C "$root" hash-object --no-filters --stdin-paths < "$dir/physical-paths" > "$dir/actual-oids" || return 1
+            cmp --silent "$dir/expected-oids" "$dir/actual-oids" || return 1
+            LC_ALL=C sort -z "$dir/expected-files" > "$dir/want" || return 1
+            (cd "$root" && find -P scripts .github -printf '%y %p\0') | LC_ALL=C sort -z > "$dir/actual" || return 1
+            cmp --silent "$dir/want" "$dir/actual"
+          }
+          # public-native trusted tree end
+          public_native_trusted_tree "$root" "$PR_BASE" "$public_tmp"
+          # The hosted job already has the ordinary, public Cargo/Rustup caches.
+          # Use only those known paths and fixed tools, not the ambient login environment.
+          runner_home=$(realpath -e -- "$HOME")
+          [[ "$runner_home" = /home/runner ]]
+          cargo_home="$runner_home/.cargo"; rustup_home="$runner_home/.rustup"
+          [[ "$(realpath -e -- "$cargo_home")" = "$cargo_home" && "$(realpath -e -- "$rustup_home")" = "$rustup_home" ]]
+          [[ -z "${CARGO_HOME:-}" || "${CARGO_HOME:-}" = "$cargo_home" ]]
+          [[ -z "${RUSTUP_HOME:-}" || "${RUSTUP_HOME:-}" = "$rustup_home" ]]
+          for forbidden in credentials credentials.toml config config.toml; do
+            [[ ! -e "$cargo_home/$forbidden" && ! -L "$cargo_home/$forbidden" ]]
+          done
+          [[ "$CARGO_INCREMENTAL" = 0 && "$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS" = '-C link-arg=-fuse-ld=lld' ]]
+          # The first Rustup call must also use the protected root pin, with no alternate toolchain path.
+          for forbidden in rust-toolchain engine/rust-toolchain engine/rust-toolchain.toml; do
+            [[ ! -e "$root/$forbidden" && ! -L "$root/$forbidden" ]]
+          done
+          [[ -f "$root/rust-toolchain.toml" && ! -L "$root/rust-toolchain.toml" && "$(realpath -e -- "$root/rust-toolchain.toml")" = "$root/rust-toolchain.toml" ]]
+          [[ "$(git --no-replace-objects hash-object --no-filters "$root/rust-toolchain.toml")" = "$(git --no-replace-objects rev-parse "$PR_BASE:rust-toolchain.toml")" ]]
+          sysroot=$(env -i PATH="$cargo_home/bin:/usr/bin:/bin" HOME="$runner_home" CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" "$cargo_home/bin/rustc" --print sysroot)
+          [[ "$(realpath -e -- "$sysroot")" = "$sysroot" && "$sysroot" = "$rustup_home"/toolchains/* ]]
+          lld="$sysroot/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
+          [[ -d "$lld" && "$(realpath -e -- "$lld")" = "$lld" ]]
+          python=$(realpath -e -- "$(command -v python3)")
+          pwsh=$(realpath -e -- "$(command -v pwsh)")
+          [[ -x "$python" && -x "$pwsh" && -f "$python" && -f "$pwsh" ]]
+          case "$python" in /usr/bin/python3*|/opt/hostedtoolcache/Python/*/bin/python3*) ;; *) exit 1 ;; esac
+          case "$pwsh" in /usr/bin/pwsh|/opt/microsoft/powershell/*/pwsh) ;; *) exit 1 ;; esac
+          path="$cargo_home/bin:$lld:$(dirname -- "$python"):$(dirname -- "$pwsh"):/usr/local/bin:/usr/bin:/bin"
+          [[ "$(realpath -e -- "$GITHUB_OUTPUT")" = "$GITHUB_OUTPUT" && "$GITHUB_OUTPUT" = "$runner"/* && -f "$GITHUB_OUTPUT" && ! -L "$GITHUB_OUTPUT" ]]
+          mkdir -- "$public_tmp/home" "$public_tmp/tmp"
+          env -i PATH="$path" HOME="$public_tmp/home" TMPDIR="$public_tmp/tmp" LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+            GIT_TERMINAL_PROMPT=0 CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" CARGO_BUILD_JOBS=2 \
+            CARGO_INCREMENTAL=0 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS='-C link-arg=-fuse-ld=lld' \
+            GITHUB_WORKSPACE="$root" GITHUB_OUTPUT="$GITHUB_OUTPUT" RUNNER_TEMP="$runner" \
+            GITHUB_EVENT_NAME=pull_request GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_HEAD="$PR_HEAD" PR_BASE="$PR_BASE" \
+            PR_HEAD_REPO="$PR_HEAD_REPO" PR_BASE_REF="$PR_BASE_REF" PR_TRIAL_BRANCH="$PR_TRIAL_BRANCH" PR_DRAFT="$PR_DRAFT" \
+            MC_VERSION="$MC_VERSION" PUMPKIN_MINECRAFT_SERVER_JAR="$PUMPKIN_MINECRAFT_SERVER_JAR" \
+            PUBLIC_NATIVE_TMP="$public_tmp" PUBLIC_NATIVE_PYTHON="$python" PUBLIC_NATIVE_PWSH="$pwsh" \
+            "$python" -I -S -B -c 'import importlib.util, sys; from pathlib import Path; script=Path.cwd()/"scripts/native_batch.py"; sys.path.append(str(script.parent)); spec=importlib.util.spec_from_file_location("native_batch", script); m=importlib.util.module_from_spec(spec); sys.modules[spec.name]=m; spec.loader.exec_module(m); sys.exit(m.public_native_ci())'
+      - name: Retain exact public Native catalogue evidence
+        if: always() && steps.public_native_catalogue.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'dot/public-native-catalogue-')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: public-native-catalogue-${{ github.event.pull_request.head.sha }}
+          path: |
+            run/ci-public-native-evidence/scenario.log
+            run/ci-public-native-evidence/inputs.txt
+            run/ci-public-native-evidence/scenario.stdout
+            run/ci-public-native-evidence/terminal.txt
+          retention-days: 14
+          if-no-files-found: error
+      # Temporary candidate-only Chain Native diagnostic, one same-repository draft branch only.
+      - name: Check paid Chain Conveyor capacity on unreleased scheduler candidate
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/create-chain-capacity-native-receipt-ci-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == true
         id: chain_capacity_native
         timeout-minutes: 20
         shell: bash
@@ -312,38 +431,68 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust
           product=f20885440015443b0d4547cf4a9f31a7c9c4e4e8
-          base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
+          base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          old_base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
+          candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
+          candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
           test "$PR_BASE" = "$base"
-          merged=$(git rev-parse HEAD)
+          origin=$(git config --get remote.origin.url)
+          [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
+          merged=$(git --no-replace-objects rev-parse HEAD)
+          raw_parents() { git --no-replace-objects cat-file commit "$1" | sed -n '/^$/q; s/^parent //p'; }
+          exact_diff() { git --no-replace-objects diff --name-status --no-renames --no-ext-diff --no-textconv "$1" "$2"; }
           # The job already compiled this merge checkout. Verify exact source-tree
           # equivalence instead of switching it, so no new historical exit trap.
-          test "$(git cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
-          test "$(git ls-remote --exit-code --refs origin refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30)" = "$(printf '%s\t%s' "$product" 'refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30')"
-          # Preserve both exact failed trial heads and the canonical fixture correction,
-          # merging their histories only for this temporary workflow-only qualification.
+          test "$(raw_parents "$merged")" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/create-chain-capacity-native-receipt-ci-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/create-chain-capacity-native-receipt-ci-dec30)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30)"
+          # Preserve all three prior failures and the independently reviewed f208
+          # product. The second parent is an immutable tested candidate app, not
+          # a released pin or a moving candidate branch. Do not change the product ref.
           original_product=772a7c6682799ef8bed07bf256b0ea23cf1ce823
           first_trial=c7040712e17f1346f050345123efa700ff1412bf
-          prior_trial=7d5abbe7e7938d8074753be7273873bc4eedce02
-          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$first_trial" "$product" "$original_product"
-          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$prior_trial" "$product")"
-          test "$(git cat-file commit "$prior_trial" | sed -n '/^$/q; s/^parent //p')" = "$first_trial"
-          test "$(git cat-file commit "$first_trial" | sed -n '/^$/q; s/^parent //p')" = "$original_product"
-          test "$(git cat-file commit "$product" | sed -n '/^$/q; s/^parent //p')" = "$original_product"
-          test "$(git rev-parse "$original_product^{tree}")" = 430009b3a32a767865d6e26bf861dcf586e98c19
-          test "$(git rev-parse "$first_trial^{tree}")" = f57daf31b97ce3869d5bcdd217e234cc809ac42d
-          test "$(git rev-parse "$prior_trial^{tree}")" = f1723270bfb825b03c7e0c0165c09e5628c3f862
-          test "$(git rev-parse "$product^{tree}")" = e34ece4c241802b2c1b6ef46ee22f099cb244504
-          test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$PR_HEAD^{tree}")"
-          test "$(git diff --name-status --no-renames "$original_product" "$first_trial")" = $'M\t.github/workflows/ci.yml'
-          test "$(git diff --name-status --no-renames "$first_trial" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
-          test "$(git diff --name-status --no-renames "$original_product" "$product")" = $'M\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
-          test "$(git diff --name-status --no-renames "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml'
-          test "$(git diff --name-status --no-renames "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
-          test "$(git rev-parse HEAD)" = "$merged"
-          test "$(git rev-parse HEAD:mods/create)" = 086942d6b719a26e6c89cc9b9b71f6c9c934168b
-          test "$(git rev-parse 'HEAD:engine/pumpkin')" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          second_trial=7d5abbe7e7938d8074753be7273873bc4eedce02
+          prior_trial=d3c0e0d776f3c711a1d3a53732d53716d90af295
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$second_trial" "$first_trial" "$product" "$original_product" "$candidate" "$candidate_prior" "$base" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
+          test "$(raw_parents "$prior_trial")" = "$(printf '%s\n%s' "$second_trial" "$product")"
+          test "$(raw_parents "$second_trial")" = "$first_trial"
+          test "$(raw_parents "$first_trial")" = "$original_product"
+          test "$(raw_parents "$product")" = "$original_product"
+          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$base")"
+          test "$(git --no-replace-objects rev-parse "$old_base^{tree}")" = 9b1f7512a43147500f3ade92f0d7b2ee1e8c63af
+          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
+          test "$(git --no-replace-objects rev-parse "$original_product^{tree}")" = 430009b3a32a767865d6e26bf861dcf586e98c19
+          test "$(git --no-replace-objects rev-parse "$first_trial^{tree}")" = f57daf31b97ce3869d5bcdd217e234cc809ac42d
+          test "$(git --no-replace-objects rev-parse "$second_trial^{tree}")" = f1723270bfb825b03c7e0c0165c09e5628c3f862
+          test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = b62bc7d508f9cc5d1393d118775bd4dd1f30f216
+          test "$(git --no-replace-objects rev-parse "$product^{tree}")" = e34ece4c241802b2c1b6ef46ee22f099cb244504
+          test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
+          test "$(exact_diff "$original_product" "$first_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(exact_diff "$first_trial" "$second_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(exact_diff "$original_product" "$product")" = $'M\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(exact_diff "$second_trial" "$prior_trial")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$old_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$old_base" "$product")" = $'M\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/create/module-lock.json\nM\tmods/create/settings-rules.json\nM\tmods/create/src/logistics_chain.rs\nM\tmods/create/src/logistics_chain/targeting.rs\nM\tmods/create/src/release_settings.rs\nM\tmods/create/src/server_settings.rs\nA\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml\nA\ttests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml\nA\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
+          test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          # The product's exact ten leaves must be unchanged in this trial.
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/create/module-lock.json mods/create/settings-rules.json mods/create/src/logistics_chain.rs mods/create/src/logistics_chain/targeting.rs mods/create/src/release_settings.rs mods/create/src/server_settings.rs tests/client/create-chain-conveyor-configured-capacity-paid.txt tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
+          test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
+          test "$(git --no-replace-objects rev-parse HEAD:mods/create)" = 086942d6b719a26e6c89cc9b9b71f6c9c934168b
+          test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = b30fbe1138ee59a1df93a94542ad75cd7715fedb
           test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
           test "$(git rev-parse HEAD:engine/Cargo.lock)" = 789bbd9b3a56ae95ba2516dbf5eccc983bdaf903
           test "$(git rev-parse HEAD:mods/create/settings-rules.json)" = 50705e1c19be8b8882066978ddf2940a8edcaa96
@@ -394,7 +543,7 @@ jobs:
           python3 -B scripts/fast_scenario.py --validate-only tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
           source_hashes=$(sha256sum -- "${source_inputs[@]}")
           {
-            printf 'product=%s\ntrial=%s\nmerge=%s\n' "$product" "$PR_HEAD" "$merged"
+            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$PR_HEAD" "$merged"
             git rev-parse 'HEAD^{tree}'
             git -C engine/pumpkin rev-parse HEAD
             rustc --version
@@ -615,11 +764,11 @@ jobs:
           # Exact retained failure evidence may upload, but never converts a failure to success.
           if (( scenario_rc != 0 )); then exit "$scenario_rc"; fi
           (( evidence_ready == 1 ))
-      - name: Retain exact Chain Conveyor Native evidence
-        if: always() && steps.chain_capacity_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.head_ref == 'dot/create-chain-capacity-native-receipt-ci-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
+      - name: Retain exact candidate-only Chain Conveyor Native evidence
+        if: always() && steps.chain_capacity_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.head_ref == 'dot/create-chain-capacity-native-receipt-ci-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: create-chain-native-current-${{ github.event.pull_request.head.sha }}
+          name: create-chain-native-candidate-${{ github.event.pull_request.head.sha }}
           path: |
             run/ci-chain-configured-capacity-evidence/scenario.log
             run/ci-chain-configured-capacity-evidence/inputs.txt
