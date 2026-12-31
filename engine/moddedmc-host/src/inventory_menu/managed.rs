@@ -1061,12 +1061,35 @@ fn persist_managed(
     if !transfer.drops.is_empty() && transfer.player_save.is_none() {
         return false;
     }
+    // Narrow read-only diagnostic of an ordinary cursor-to-player return.
+    // No container, overflow, drop, conversion or return-slot operation is observed.
+    let observe_player_return = tracing::enabled!(
+        target: "moddedmc::managed_menu_outcome",
+        tracing::Level::DEBUG
+    ) && wide.is_none()
+        && converted.is_none()
+        && return_slot.is_none()
+        && !ground
+        && !transfer.before_cursor.is_empty()
+        && transfer.after_cursor.is_empty()
+        && transfer.drops.is_empty()
+        && transfer.overflow.is_empty()
+        && !transfer.container_changed();
     let checkpoint = match transfer.player_save {
         Some(_) => match crate::menu_checkpoint::Pending::prepare_with_conversion(
             player, transfer, wide, converted, ground,
         ) {
             Some(checkpoint) => Some(checkpoint),
-            None => return false,
+            None => {
+                if observe_player_return {
+                    tracing::debug!(
+                        target: "moddedmc::managed_menu_outcome",
+                        outcome = "player_checkpoint_prepare_refused",
+                        "managed player-only persistence"
+                    );
+                }
+                return false;
+            }
         },
         None if converted.is_some() => return false,
         None => None,
@@ -1076,7 +1099,21 @@ fn persist_managed(
         |(before, after)| !before.iter().zip(after).all(|(a, b)| a.same(b)),
     );
     if !changed {
-        return super::persist_player_only(player, raw_world, checkpoint.as_ref());
+        let committed = super::persist_player_only(player, raw_world, checkpoint.as_ref());
+        if observe_player_return {
+            let outcome = match (checkpoint.is_some(), committed) {
+                (true, true) => "player_checkpoint_committed",
+                (true, false) => "player_checkpoint_commit_refused",
+                (false, true) => "player_no_checkpoint_accepted",
+                (false, false) => "player_required_checkpoint_missing",
+            };
+            tracing::debug!(
+                target: "moddedmc::managed_menu_outcome",
+                outcome = outcome,
+                "managed player-only persistence"
+            );
+        }
+        return committed;
     }
     let encoded = wide.map_or_else(
         || {

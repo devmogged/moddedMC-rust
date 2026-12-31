@@ -11,6 +11,7 @@ use std::{
 
 use moddedmc_api::abi::{self, MENU_INFINITE_ADMIN, MENU_ROUTE_PLAYER_FALLBACK};
 use pumpkin_data::{
+    data_component::DataComponent,
     data_component_impl::{BundleContentsImpl, CustomDataImpl},
     item_stack::ItemStack,
     screen::WindowType,
@@ -355,6 +356,54 @@ fn only_screen_state_changed(state: &State, stacks: &[ItemStack]) -> bool {
                         && state.controls & (1 << i) == 0
                         && same_screen_marker(seed, actual))
             })
+}
+
+/// Diagnostic only: recognize a stale locked label without granting admission.
+/// Both labels must be explicit item-name components; all other stack data is exact.
+fn only_locked_item_names_changed(state: &State, stacks: &[ItemStack]) -> bool {
+    if state.wide.is_some()
+        || state.stacks.len() != stacks.len()
+        || state.access.len() != stacks.len()
+        || state.policies.len() != stacks.len()
+    {
+        return false;
+    }
+    let mut changed = false;
+    let exact = state
+        .stacks
+        .iter()
+        .zip(stacks)
+        .enumerate()
+        .all(|(i, (seed, actual))| {
+            if projected_slot_matches(seed, state.policies[i], actual) {
+                return true;
+            }
+            changed = true;
+            let access = state.access[i];
+            if state.policies[i] != 0
+                || access.take
+                || access.insert
+                || state.controls & (1 << i) != 0
+                || seed.is_empty()
+                || actual.is_empty()
+            {
+                return false;
+            }
+            let mut seed = seed.clone();
+            let mut actual = actual.clone();
+            for stack in [&mut seed, &mut actual] {
+                if !stack
+                    .patch
+                    .iter()
+                    .any(|(id, value)| *id == DataComponent::ItemName && value.is_some())
+                {
+                    return false;
+                }
+                stack.patch.retain(|(id, _)| *id != DataComponent::ItemName);
+            }
+            same_stack(&seed, &actual)
+        });
+    changed && exact
 }
 
 /// Only extraction may change an occupied infinite slot. Restore its exact
@@ -1261,6 +1310,16 @@ impl ScreenHandler for ManagedScreen {
         {
             return;
         }
+        // Observe only ordinary left pickups in the player region, never controls,
+        // quick moves, drops, or drags. This flag does not participate in admission.
+        let observe_player_pickup = tracing::enabled!(
+            target: "moddedmc::managed_menu_outcome",
+            tracing::Level::DEBUG
+        ) && button == 0
+            && action == SlotActionType::Pickup
+            && usize::try_from(slot).is_ok_and(|index| {
+                index >= self.inner.count && index < self.inner.behaviour.slots.len()
+            });
         let mut view = lock(&self.view);
         let Some(state) = view.as_mut() else {
             return;
@@ -1287,6 +1346,31 @@ impl ScreenHandler for ManagedScreen {
             || *lock(&self.policies) != state.policies
             || (!projection_matches && !presentation_changed)
         {
+            if observe_player_pickup {
+                let locked_label_only = !stale_wide
+                    && *lock(&self.access) == state.access
+                    && *lock(&self.policies) == state.policies
+                    && !projection_matches
+                    && !presentation_changed
+                    && only_locked_item_names_changed(
+                        state,
+                        &self
+                            .trial_inventory
+                            .stacks
+                            .read()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner),
+                    );
+                let outcome = if locked_label_only {
+                    "stale_locked_item_name"
+                } else {
+                    "other_stale_projection"
+                };
+                tracing::debug!(
+                    target: "moddedmc::managed_menu_outcome",
+                    outcome = outcome,
+                    "managed player left pickup"
+                );
+            }
             self.inner.wide_drag = None;
             self.inner.behaviour.drag_slots.clear();
             self.project(state);
@@ -1414,10 +1498,11 @@ impl ScreenHandler for ManagedScreen {
             .then(|| player.prepare_menu_save(&old_cursor))
             .flatten();
         let mut cooking_award = None;
+        let mut observed_persistence = None;
         let committed =
             after.commit_with_inventory_event(&self.player_inventory, &before, player, |after| {
-                (!changed && !player_changed)
-                    || (self.persist)(
+                (!changed && !player_changed) || {
+                    let accepted = (self.persist)(
                         player,
                         &MenuTransfer {
                             before_container: &state.stacks,
@@ -1439,7 +1524,12 @@ impl ScreenHandler for ManagedScreen {
                             }),
                         Operation::Edit { converted },
                         &mut cooking_award,
-                    )
+                    );
+                    if observe_player_pickup {
+                        observed_persistence = Some(accepted);
+                    }
+                    accepted
+                }
             });
         if committed {
             if changed {
@@ -1453,6 +1543,21 @@ impl ScreenHandler for ManagedScreen {
         drop(proposed);
         drop(projected);
         drop(view);
+        if observe_player_pickup {
+            let outcome = match (changed, player_changed, committed, observed_persistence) {
+                (true, _, _, _) => "container_trial",
+                (false, false, true, _) => "no_transition",
+                (false, true, true, Some(true)) => "player_only_committed",
+                (false, true, false, Some(false)) => "player_only_persistence_refused",
+                (false, _, false, None) => "player_snapshot_refused",
+                _ => "other_outcome",
+            };
+            tracing::debug!(
+                target: "moddedmc::managed_menu_outcome",
+                outcome = outcome,
+                "managed player left pickup"
+            );
+        }
         if committed {
             if let Some(award) = cooking_award {
                 let previous = self.pending_action.take();
@@ -1490,6 +1595,70 @@ impl ScreenHandler for ManagedScreen {
 mod tests {
     use super::*;
     use pumpkin_data::item::Item;
+
+    #[test]
+    fn locked_item_name_observer_excludes_real_or_control_changes() {
+        use pumpkin_data::data_component_impl::ItemNameImpl;
+        let label = |item: &'static Item, name: &'static str| {
+            let mut stack = ItemStack::new(1, item);
+            stack.set_data_component(ItemNameImpl { name: name.into() });
+            stack
+        };
+        let old = label(&Item::BLAZE_POWDER, "Fuel: 798 ticks left");
+        let new = label(&Item::BLAZE_POWDER, "Fuel: 788 ticks left");
+        let closed = SlotAccess {
+            take: false,
+            insert: false,
+        };
+        let mut state = State {
+            stacks: vec![old.clone(), ItemStack::EMPTY.clone()],
+            access: vec![closed, closed],
+            policies: vec![0, 0],
+            controls: 0,
+            return_slots: 0,
+            drop_inputs: false,
+            wide: None,
+        };
+        let projected = vec![new.clone(), ItemStack::EMPTY.clone()];
+        assert!(only_locked_item_names_changed(&state, &projected));
+        assert!(!only_locked_item_names_changed(&state, &state.stacks));
+        assert!(!only_locked_item_names_changed(&state, &projected[..1]));
+        assert!(!only_locked_item_names_changed(
+            &state,
+            &[new.clone(), ItemStack::new(1, &Item::DIAMOND)]
+        ));
+        assert!(!only_locked_item_names_changed(
+            &state,
+            &[new.copy_with_count(2), ItemStack::EMPTY.clone()]
+        ));
+        assert!(!only_locked_item_names_changed(
+            &state,
+            &[
+                label(&Item::CHARCOAL, "Fuel: 788 ticks left"),
+                ItemStack::EMPTY.clone()
+            ]
+        ));
+        assert!(!only_locked_item_names_changed(
+            &state,
+            &[ItemStack::new(1, &Item::BLAZE_POWDER), ItemStack::EMPTY.clone()]
+        ));
+        let mut changed_component = new.clone();
+        let mut data = pumpkin_nbt::compound::NbtCompound::new();
+        data.put_int("unrelated", 1);
+        changed_component.set_data_component(CustomDataImpl::new(data));
+        assert!(!only_locked_item_names_changed(
+            &state,
+            &[changed_component, ItemStack::EMPTY.clone()]
+        ));
+        state.access[0].take = true;
+        assert!(!only_locked_item_names_changed(&state, &projected));
+        state.access[0] = closed;
+        state.controls = 1;
+        assert!(!only_locked_item_names_changed(&state, &projected));
+        state.controls = 0;
+        state.policies[0] = MENU_INFINITE_ADMIN;
+        assert!(!only_locked_item_names_changed(&state, &projected));
+    }
 
     #[test]
     fn default_bundle_projection_and_empty_selection_preserve_the_patch() {
