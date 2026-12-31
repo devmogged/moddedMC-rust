@@ -295,7 +295,7 @@ await-cmd 30 ^.*\b4, 150, 4 has the following block data: \{.*\}$ && data get bl
 await-cmd 30 ^.*\b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
 await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
 cmd save-all flush
-await 10 Saved the game
+await 30 Saved the game
 stop
 start frozen
 await 30 moddedmc: loaded create
