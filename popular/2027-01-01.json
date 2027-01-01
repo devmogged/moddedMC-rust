@@ -1,0 +1,91 @@
+{
+ "paths": [
+  {
+   "count": 138,
+   "path": "/devmogged/moddedMC-rust/pulls",
+   "title": "/pulls",
+   "uniques": 3
+  },
+  {
+   "count": 79,
+   "path": "/devmogged/moddedMC-rust",
+   "title": "Overview",
+   "uniques": 21
+  },
+  {
+   "count": 15,
+   "path": "/devmogged/moddedMC-rust/issues",
+   "title": "/issues",
+   "uniques": 4
+  },
+  {
+   "count": 9,
+   "path": "/devmogged/moddedMC-rust/commits/main",
+   "title": "/commits/main",
+   "uniques": 1
+  },
+  {
+   "count": 9,
+   "path": "/devmogged/moddedMC-rust/pull/4386",
+   "title": "/pull/4386",
+   "uniques": 1
+  },
+  {
+   "count": 8,
+   "path": "/devmogged/moddedMC-rust/actions/metrics/usage",
+   "title": "/actions/metrics/usage",
+   "uniques": 1
+  },
+  {
+   "count": 8,
+   "path": "/devmogged/moddedMC-rust/pull/3778",
+   "title": "/pull/3778",
+   "uniques": 1
+  },
+  {
+   "count": 8,
+   "path": "/devmogged/moddedMC-rust/pull/3783",
+   "title": "/pull/3783",
+   "uniques": 1
+  },
+  {
+   "count": 6,
+   "path": "/devmogged/moddedMC-rust/graphs/contributors",
+   "title": "/graphs/contributors",
+   "uniques": 2
+  },
+  {
+   "count": 6,
+   "path": "/devmogged/moddedMC-rust/pulls/sting-raider",
+   "title": "/pulls/sting-raider",
+   "uniques": 1
+  }
+ ],
+ "referrers": [
+  {
+   "count": 40,
+   "referrer": "github.com",
+   "uniques": 15
+  },
+  {
+   "count": 5,
+   "referrer": "up-for-grabs.net",
+   "uniques": 2
+  },
+  {
+   "count": 4,
+   "referrer": "Google",
+   "uniques": 4
+  },
+  {
+   "count": 4,
+   "referrer": "devmogged.github.io",
+   "uniques": 3
+  },
+  {
+   "count": 1,
+   "referrer": "search.brave.com",
+   "uniques": 1
+  }
+ ]
+}
