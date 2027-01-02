@@ -52,4 +52,19 @@ class EntityPresentationTest {
         assertFalse(Testkit.matchesPresentation(noHealth, json("{\"client_health\":0}"), json("{}")));
         assertFalse(Testkit.matchesPresentation(noHealth, json("{}"), json("{\"client_max_health\":[0,190]}")));
     }
+
+    @Test void recordsSubmittedAnglesWithoutMistakingRelativeYawForAWorldHeading() {
+        var sample = new JsonObject();
+        EntityPresentationProbe.recordLivingRotation(sample, -180f, -15f, 7.5f);
+        assertEquals(-180f, sample.get("render_body_yaw_deg").getAsFloat());
+        assertEquals(180f, sample.get("render_body_from_south_deg").getAsFloat());
+        assertEquals(-15f, sample.get("render_head_relative_yaw_deg").getAsFloat());
+        assertEquals(7.5f, sample.get("render_head_pitch_deg").getAsFloat());
+        for (float yaw : new float[] {0f, 360f, -360f}) {
+            EntityPresentationProbe.recordLivingRotation(sample, yaw, 0, 0);
+            assertEquals(0f, sample.get("render_body_from_south_deg").getAsFloat());
+        }
+        EntityPresentationProbe.recordLivingRotation(sample, 90f, 0, 0);
+        assertEquals(90f, sample.get("render_body_from_south_deg").getAsFloat());
+    }
 }

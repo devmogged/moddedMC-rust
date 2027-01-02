@@ -148,7 +148,7 @@ pub fn mossy_spawner(world: World<'_>, wearer: Entity<'_>) {
     }
 }
 
-fn floor_at(world: World<'_>, x: i32, z: i32, min_y: f64, max_y: f64) -> Option<f64> {
+pub(super) fn floor_at(world: World<'_>, x: i32, z: i32, min_y: f64, max_y: f64) -> Option<f64> {
     let pos = Pos { x, y: 0, z };
     for y in ((min_y.floor() as i32 - 1)..=max_y.floor() as i32).rev() {
         if world.face_sturdy(Pos { y: y - 1, ..pos }, 1) {

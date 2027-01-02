@@ -1,0 +1,63 @@
+# Released ShulkerShieldHurtEvent: holding is not blocking. While blocking
+# a valid attack, a 60% roll applies hidden Levitation II to the causing
+# living entity, not the direct projectile. Freeze the timer to measure it.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1024.5 160 1024.5 0 0
+await 20 \[bot\] teleported to .*1024\.5.*1024\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1020 159 1020 if loaded 1030 159 1020 if loaded 1020 159 1030 if loaded 1030 159 1030
+cmd fill 1020 159 1020 1030 159 1030 minecraft:stone
+cmd fill 1020 160 1020 1030 166 1030 minecraft:air
+cmd summon minecraft:cow 1024.5 160 1027.5 {NoAI:1b,Tags:["cause"]}
+cmd summon minecraft:cow 1024.5 160 1026.5 {NoAI:1b,Tags:["direct"]}
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with legendary_monsters:shulker_shield
+await 8 Replaced a slot on tester with \[Shulker Shield\]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+await-cmd 8 following entity data: 19f$ && data get entity tester Health
+await-cmd 8 unblocked-ok && execute unless entity @e[nbt={active_effects:[{id:"minecraft:levitation"}]}] run say unblocked-ok
+bot look 0 0
+bot use-item off
+await 8 \[bot\] did: use-item off
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd tick freeze
+# 20 eligible hits, P(all miss) < 1 in 90 million. Assert the outcome,
+# not a particular random stream or the frequency.
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+cmd damage tester 1 minecraft:mob_attack by @e[tag=direct,limit=1] from @e[tag=cause,limit=1]
+await-cmd 8 following entity data: 19f$ && data get entity tester Health
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=cause,nbt={active_effects:[{id:"minecraft:levitation",amplifier:1b,duration:40,show_particles:0b}]}]
+await-cmd 8 direct-ok && execute if entity @e[tag=direct] unless entity @e[tag=direct,nbt={active_effects:[{id:"minecraft:levitation"}]}] run say direct-ok
+bot release-item
+cmd tick step 39
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=cause,limit=1] active_effects[0].duration
+cmd tick step 1
+await-cmd 8 expired-ok && execute if entity @e[tag=cause] unless entity @e[tag=cause,nbt={active_effects:[{id:"minecraft:levitation"}]}] run say expired-ok
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

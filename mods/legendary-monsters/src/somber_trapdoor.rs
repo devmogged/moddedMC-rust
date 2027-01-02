@@ -231,22 +231,17 @@ fn key_held(context: &UseBlock<'_>) -> bool {
         .is_some_and(|stack| stack.get("id") == Some(&Value::String(KEY.into())))
 }
 
-fn animation(world: World<'_>, pos: Pos) -> Option<(i32, i64)> {
+fn animation(world: World<'_>, pos: Pos) -> Option<i32> {
     let data = fastnbt::from_bytes::<HashMap<String, Value>>(&world.entity(pos)?).ok()?;
-    match (data.get("animationTick")?, data.get("lastGameTime")?) {
-        (Value::Int(tick), Value::Long(time)) if (0..=OPEN_TICK).contains(tick) => {
-            Some((*tick, *time))
-        }
-        _ => None,
-    }
+    let Value::Int(tick) = data.get("animationTick")? else {
+        return None;
+    };
+    (0..=OPEN_TICK).contains(tick).then_some(*tick)
 }
 
-fn save_animation(world: World<'_>, pos: Pos, tick: i32, time: i64) -> bool {
-    fastnbt::to_bytes(&HashMap::from([
-        ("animationTick", Value::Int(tick)),
-        ("lastGameTime", Value::Long(time)),
-    ]))
-    .is_ok_and(|bytes| world.set_entity(pos, &bytes))
+fn save_animation(world: World<'_>, pos: Pos, tick: i32) -> bool {
+    fastnbt::to_bytes(&HashMap::from([("animationTick", Value::Int(tick))]))
+        .is_ok_and(|bytes| world.set_entity(pos, &bytes))
 }
 
 pub fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
@@ -262,10 +257,7 @@ pub fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     }
     // Persist the in-progress animation before consuming the survival key.
-    let Some(time) = context.world.game_time() else {
-        return BlockUseResult::Fail;
-    };
-    if !save_animation(context.world, context.position, 0, time)
+    if !save_animation(context.world, context.position, 0)
         || !write_parts(
             context.world,
             context.position,
@@ -374,13 +366,12 @@ pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
         if door.middle
             && !door.open
             && door.locks == 1
-            && let Some((tick, last)) = animation(world, pos)
-            && let Some(time) = time.filter(|time| *time != last)
+            && let Some(tick) = animation(world, pos)
         {
-            // The host's callback also runs while /tick freeze pauses block
-            // entities. Count a loaded game tick, not a server/network tick.
-            let next = (tick + i32::from(time > last)).min(OPEN_TICK);
-            if save_animation(world, pos, next, time) && next == OPEN_TICK {
+            // Content ticks skip frozen waits and run before game time advances.
+            // The first step after unlocking still has the key-use timestamp.
+            let next = (tick + 1).min(OPEN_TICK);
+            if save_animation(world, pos, next) && next == OPEN_TICK {
                 let opened = Door {
                     open: true,
                     locks: 2,

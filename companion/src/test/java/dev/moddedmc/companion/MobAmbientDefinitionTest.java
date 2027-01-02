@@ -1,6 +1,9 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.JsonParser;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -78,6 +81,105 @@ class MobAmbientDefinitionTest {
             json.add("shadow_radius", JsonParser.parseString(invalid));
             assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
         }
+    }
+
+    @Test void fixedDeathFacingPrecedesHeadAndMaterialFrameCapture() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        json.addProperty("custom_death_animation", true);
+        var ordinary = MobModels.parse(json);
+        json.addProperty("death_yaw", 0);
+        var fixed = MobModels.parse(json);
+
+        checkFacing(fixed, "death", -285, -75, 0, 0, 0, 0);
+        checkFacing(fixed, "death", 90, -75, 15, 0, 0, 0);
+        checkFacing(fixed, "idle", 90, 12, 15, 90, 12, 15);
+        checkFacing(ordinary, "death", 180, 0, 0, 180, 0, 0);
+        json.addProperty("death_yaw", -90);
+        checkFacing(MobModels.parse(json), "death", 45, 25, 15, -90, 0, 0);
+    }
+
+    private static void checkFacing(MobModels.Definition definition, String pose,
+                                    float body, float head, float pitch,
+                                    float expectedBody, float expectedHead, float expectedPitch) {
+        var state = new LivingEntityRenderState();
+        state.bodyRot = body;
+        state.yRot = head;
+        state.xRot = pitch;
+        var presentation = new MobPresentation.State(1, new UUID(0, 1),
+                Identifier.parse("example:actor"), pose, "", "", 13L, null,
+                Map.of(), Map.of(), 0L);
+        var frame = MobModels.presentedFrame(definition, presentation, state, 0, "", 0);
+        assertEquals(expectedBody, state.bodyRot);
+        assertEquals(expectedHead, state.yRot);
+        assertEquals(expectedPitch, state.xRot);
+        assertEquals(expectedHead, frame.headYaw());
+        assertEquals(expectedPitch, frame.headPitch());
+        var eyes = frame.forMaterial("eyes");
+        assertEquals(expectedHead, eyes.headYaw());
+        assertEquals(expectedPitch, eyes.headPitch());
+        assertEquals(13f, frame.age());
+    }
+
+    @Test void deathYawRequiresCustomAnimationAndBoundedNumericDegrees() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        assertNull(MobModels.parse(json).deathYaw());
+        json.addProperty("death_yaw", 0);
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        json.addProperty("custom_death_animation", true);
+        for (String invalid : new String[]{"null", "true", "\"0\"", "[]", "{}", "181", "-181", "1e99"}) {
+            json.add("death_yaw", JsonParser.parseString(invalid));
+            assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        }
+    }
+
+    @Test void customDeathAnimationRequiresAnExplicitBoolean() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        assertFalse(MobModels.parse(json).customDeathAnimation());
+        for (boolean flag : new boolean[]{true, false}) {
+            json.addProperty("custom_death_animation", flag);
+            assertEquals(flag, MobModels.parse(json).customDeathAnimation());
+        }
+        for (String invalid : new String[]{"null", "1", "\"true\"", "[]", "{}"}) {
+            json.add("custom_death_animation", JsonParser.parseString(invalid));
+            assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        }
+    }
+
+    @Test void healthVariantsUseStrictUpperBoundsAndReturnToTheOriginalSkin() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        json.getAsJsonObject("variant_textures").addProperty("low", "example:textures/entity/base.png");
+        json.add("health_variants", JsonParser.parseString("""
+                [{"below":0.25,"variant":"low"},{"below":0.5,"variant":"meep"}]
+                """));
+        var definition = MobModels.parse(json);
+        assertEquals("normal", definition.variantAt(0.5f, "normal"));
+        assertEquals("meep", definition.variantAt(Math.nextDown(0.5f), "normal"));
+        assertEquals("meep", definition.variantAt(0.25f, "normal"));
+        assertEquals("low", definition.variantAt(Math.nextDown(0.25f), "normal"));
+        assertEquals("normal", definition.variantAt(1, "normal"));
+    }
+
+    @Test void rejectsUnknownSkinsAndUnorderedHealthFractions() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        for (String invalid : new String[]{"0", "-0.1", "1.1", "1e99", "null", "\"0.5\"", "true"}) {
+            json.add("health_variants", JsonParser.parseString("""
+                    [{"below":%s,"variant":"meep"}]
+                    """.formatted(invalid)));
+            assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        }
+        json.add("health_variants", JsonParser.parseString("""
+                [{"below":0.5,"variant":"meep"},{"below":0.25,"variant":"meep"}]
+                """));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        json.add("health_variants", JsonParser.parseString("""
+                [{"below":0.5,"variant":"missing"}]
+                """));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        json.remove("health_variants");
+        json.add("materials", JsonParser.parseString("""
+                {"glow":{"mode":"additive","parts":["head"],"texture":"example:textures/entity/base.png","variant":"missing"}}
+                """));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
     }
 
     @Test void ambientCountUsesTheNamedPartSizeAndBounds() {

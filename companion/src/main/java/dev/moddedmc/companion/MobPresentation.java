@@ -224,13 +224,19 @@ public final class MobPresentation {
                 timed.previousParts(), elapsed, state.scatter(), timed.previousScatter(), state.actorStyle());
     }
 
-    /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
-    public static Identifier registryIdentity(Entity entity) {
+    static Identifier trackedKind(Entity entity) {
         if (entity instanceof MobIdentity.Holder holder && Companion.canUseMobIdentity()) {
             var identity = holder.moddedmc$mobIdentity();
             if (identity != null && !entity.isRemoved() && identity.matches(entity.getId(), entity.getUUID())
                     && Minecraft.getInstance().level == entity.level()) return identity.kind();
         }
+        return null;
+    }
+
+    /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
+    public static Identifier registryIdentity(Entity entity) {
+        var kind = trackedKind(entity);
+        if (kind != null) return kind;
         return registryIdentity(state(entity), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
     }
 

@@ -28,11 +28,16 @@ mod frostbitten_golem;
 mod haunted_guard;
 mod haunted_knight;
 mod hovering_hurricane;
+mod knight_settings;
 mod lava_eater;
+mod mini_boss;
 mod mossy_golem;
+mod overgrown_colossus;
 mod release_eggs;
 mod release_entities;
+mod release_settings;
 mod release_spawns;
+mod resurrected_knight;
 mod sand_cannon;
 mod shulker_mimic;
 mod skeletosaurus;
@@ -59,6 +64,7 @@ static CONTENT: OnceLock<moddedmc_api::content::Content> = OnceLock::new();
 static WORLDGEN: OnceLock<moddedmc_api::worldgen_lookup::WorldgenLookup> = OnceLock::new();
 static PHYSICS: OnceLock<moddedmc_api::block_physics::BlockPhysics> = OnceLock::new();
 static MOBS: OnceLock<moddedmc_api::mobs::Mobs> = OnceLock::new();
+static PRESENTATION: OnceLock<moddedmc_api::mobs::MobPresentation> = OnceLock::new();
 static MOB_AI: OnceLock<moddedmc_api::mob_ai::MobAi> = OnceLock::new();
 static ENTITIES: OnceLock<moddedmc_api::entities::Entities> = OnceLock::new();
 static COMMANDS: OnceLock<moddedmc_api::commands::Commands> = OnceLock::new();
@@ -223,6 +229,7 @@ impl Mod for LegendaryMonsters {
         content.require_extension(moddedmc_api::content::WorldExtension::GameTime)?;
         content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;
         content.require_extension(moddedmc_api::content::WorldExtension::FluidId)?;
+        content.require_extension(moddedmc_api::content::WorldExtension::EntityBlockBreak)?;
         release_spawns::require(content)?;
         content.require_extension(moddedmc_api::content::WorldExtension::Random)?;
         let _ = WORLDGEN.set(moddedmc_api::worldgen_lookup::require()?);
@@ -230,12 +237,15 @@ impl Mod for LegendaryMonsters {
         traps::require()?;
         let _ = PHYSICS.set(moddedmc_api::block_physics::require()?);
         let mobs = moddedmc_api::mobs::require()?;
+        let _ = PRESENTATION.set(moddedmc_api::mobs::require_presentation()?);
         release_eggs::require()?;
         release_entities::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::AgeAndBreeding)?;
+        mobs.require_extension(moddedmc_api::mobs::MobsExtension::DeathTicks)?;
         let _ = MOBS.set(mobs);
         let ai = moddedmc_api::mob_ai::require()?;
+        moddedmc_api::mob_ai::require_target_veto()?;
         ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::Combat)?;
         ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigationGoals)?;
         let _ = MOB_AI.set(ai);
@@ -243,6 +253,7 @@ impl Mod for LegendaryMonsters {
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::IncomingDamage)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::DamageAccepted)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Players)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
@@ -276,7 +287,10 @@ impl Mod for LegendaryMonsters {
         sand_cannon::require()?;
         companions::require()?;
         skeletosaurus_egg::start()?;
-        flame_drifter::require()?;
+        mini_boss::require()?;
+        moddedmc_api::mobs::require_lifecycle()?;
+        resurrected_knight::require()?;
+        arena::require()?;
         ancient_guardian::require()?;
         endersent::require()?;
         lava_eater::require()?;
@@ -289,6 +303,7 @@ impl Mod for LegendaryMonsters {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        knight_settings::configure()?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for &(id, display_name, carrier) in PASSIVE_MATERIALS {
             items.add_item(

@@ -1,0 +1,62 @@
+# Fixed camera, release 2.2.4. Server pack on Fabric 26.3.
+# The release compares remaining health with 1/2 and 1/4 using strict bounds.
+# Exercise the boundaries on one mob, then restore its undamaged skin.
+seed 12345
+area -16 135 -16 16 165 16
+properties gamemode=creative
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty normal
+cmd fill -9 136 -9 9 148 9 minecraft:air
+cmd fill -12 150 -12 12 163 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd fill -12 150 8 12 163 8 minecraft:light_gray_concrete
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client assert_result {"pointer":"/reload_completed","equals":true}
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon legendary_monsters:withered_abomination 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1703],Rotation:[180.0f,0.0f]}
+
+client-step 8 wait_chunks
+probe data get entity 00000000-0000-0000-0000-0000000006a7 Health
+expect following entity data: 190(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000006a7","expected":{"custom":true,"pose":"idle","shadow_radius":2,"renderer":"legendary_monsters:withered_abomination","texture":"legendary_monsters:textures/entity/withered_abomination/withered_abomination.png","model_pass.base.part_count":15,"model_pass.eyes1.submitted":false,"model_pass.eyes2.submitted":false}}
+client screenshot {"name":"withered-full","hide_hud":true}
+
+cmd data merge entity 00000000-0000-0000-0000-0000000006a7 {Health:95f}
+client-step 8 wait_chunks
+probe data get entity 00000000-0000-0000-0000-0000000006a7 Health
+expect following entity data: 95(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000006a7","expected":{"custom":true,"pose":"idle","shadow_radius":2,"renderer":"legendary_monsters:withered_abomination","texture":"legendary_monsters:textures/entity/withered_abomination/withered_abomination.png","model_pass.base.part_count":15,"model_pass.eyes1.submitted":false,"model_pass.eyes2.submitted":false}}
+client screenshot {"name":"withered-half","hide_hud":true}
+
+cmd data merge entity 00000000-0000-0000-0000-0000000006a7 {Health:94f}
+client-step 8 wait_chunks
+probe data get entity 00000000-0000-0000-0000-0000000006a7 Health
+expect following entity data: 94(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000006a7","expected":{"custom":true,"pose":"idle","shadow_radius":2,"renderer":"legendary_monsters:withered_abomination","texture":"legendary_monsters:textures/entity/withered_abomination/crackiness/withered_abomination_crack1.png","model_pass.base.part_count":15,"model_pass.eyes1.submitted":true,"model_pass.eyes1.part_count":15,"model_pass.eyes1.mode":"ADDITIVE","model_pass.eyes1.correct_type":true,"model_pass.eyes1.texture":"legendary_monsters:textures/entity/withered_abomination/glow/withered_abomination_eyes1.png","model_pass.eyes2.submitted":false}}
+client screenshot {"name":"withered-medium","hide_hud":true}
+
+cmd data merge entity 00000000-0000-0000-0000-0000000006a7 {Health:47.5f}
+client-step 8 wait_chunks
+probe data get entity 00000000-0000-0000-0000-0000000006a7 Health
+expect following entity data: 47\.5[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000006a7","expected":{"custom":true,"pose":"idle","shadow_radius":2,"renderer":"legendary_monsters:withered_abomination","texture":"legendary_monsters:textures/entity/withered_abomination/crackiness/withered_abomination_crack1.png","model_pass.base.part_count":15,"model_pass.eyes1.submitted":true,"model_pass.eyes1.part_count":15,"model_pass.eyes1.mode":"ADDITIVE","model_pass.eyes1.correct_type":true,"model_pass.eyes1.texture":"legendary_monsters:textures/entity/withered_abomination/glow/withered_abomination_eyes1.png","model_pass.eyes2.submitted":false}}
+client screenshot {"name":"withered-quarter","hide_hud":true}
+
+cmd data merge entity 00000000-0000-0000-0000-0000000006a7 {Health:47f}
+client-step 8 wait_chunks
+probe data get entity 00000000-0000-0000-0000-0000000006a7 Health
+expect following entity data: 47(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000006a7","expected":{"custom":true,"pose":"idle","shadow_radius":2,"renderer":"legendary_monsters:withered_abomination","texture":"legendary_monsters:textures/entity/withered_abomination/crackiness/withered_abomination_crack2.png","model_pass.base.part_count":15,"model_pass.eyes1.submitted":false,"model_pass.eyes2.submitted":true,"model_pass.eyes2.part_count":15,"model_pass.eyes2.mode":"ADDITIVE","model_pass.eyes2.correct_type":true,"model_pass.eyes2.texture":"legendary_monsters:textures/entity/withered_abomination/glow/withered_abomination_eyes2.png"}}
+client screenshot {"name":"withered-high","hide_hud":true}
+
+cmd data merge entity 00000000-0000-0000-0000-0000000006a7 {Health:190f}
+client-step 8 wait_chunks
+probe data get entity 00000000-0000-0000-0000-0000000006a7 Health
+expect following entity data: 190(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000006a7","expected":{"custom":true,"pose":"idle","shadow_radius":2,"renderer":"legendary_monsters:withered_abomination","texture":"legendary_monsters:textures/entity/withered_abomination/withered_abomination.png","model_pass.base.part_count":15,"model_pass.eyes1.submitted":false,"model_pass.eyes2.submitted":false}}
+client screenshot {"name":"withered-healed","hide_hud":true}
+client assert_no_render_errors
+stop

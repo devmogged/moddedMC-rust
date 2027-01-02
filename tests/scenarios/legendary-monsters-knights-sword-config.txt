@@ -1,7 +1,6 @@
-# Preseed RunDir/config/legendary-monsters/knights_sword.txt with
-# damage_multiplier=2 and speed_multiplier=0.5. Run without -Fresh.
 # Released shaped recipe and the original two attack-damage modifiers.
 mods target\mods\legendary-monsters.mmc
+config-file ../fixtures/legendary-monsters/weapon-attributes.txt legendary-monsters/knights_sword.txt
 start
 expect registered content item legendary_monsters:knights_sword
 botstart smith

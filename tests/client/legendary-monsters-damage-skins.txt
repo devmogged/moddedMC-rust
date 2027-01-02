@@ -1,0 +1,88 @@
+# Legendary Monsters 2.2.4 on the 26.3 companion.
+# Real hits across the strict half and quarter health cutoffs on each boss.
+# Observe after the hit flash, within the 60-tick idle healing delay.
+seed 12345
+area -16 135 -16 16 165 16
+properties gamemode=creative
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty normal
+cmd fill -9 136 -9 9 148 9 minecraft:air
+cmd fill -12 150 -12 12 163 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd fill -12 150 8 12 163 8 minecraft:light_gray_concrete
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client assert_result {"pointer":"/reload_completed","equals":true}
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+
+cmd summon legendary_monsters:ancient_guardian 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3301],Rotation:[180.0f,0.0f]}
+client-step 5 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce5 Health
+expect following entity data: 170(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","texture":"legendary_monsters:textures/entity/ancient_guardian/ancient_guardian.png","hurt_overlay":false,"model_pass.base.submitted":true}}
+client screenshot {"name":"ancient-guardian-full","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce5 85 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce5 Health
+expect following entity data: 85(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","texture":"legendary_monsters:textures/entity/ancient_guardian/ancient_guardian.png","hurt_overlay":false,"model_pass.base.submitted":true}}
+client screenshot {"name":"ancient-guardian-half","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce5 1 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce5 Health
+expect following entity data: 84(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","texture":"legendary_monsters:textures/entity/ancient_guardian/ancient_guardian_crack.png","hurt_overlay":false,"model_pass.base.submitted":true}}
+client screenshot {"name":"ancient-guardian-medium","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce5 41.5 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce5 Health
+expect following entity data: 42\.5[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","texture":"legendary_monsters:textures/entity/ancient_guardian/ancient_guardian_crack.png","hurt_overlay":false,"model_pass.base.submitted":true}}
+client screenshot {"name":"ancient-guardian-quarter","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce5 0.5 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce5 Health
+expect following entity data: 42(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","texture":"legendary_monsters:textures/entity/ancient_guardian/ancient_guardian_crack.png","hurt_overlay":false,"model_pass.base.submitted":true}}
+client screenshot {"name":"ancient-guardian-high","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce5 1000 minecraft:out_of_world
+client-step 70 wait_chunks
+cmd kill @e[type=minecraft:item]
+
+cmd summon legendary_monsters:frostbitten_golem 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3302],Rotation:[180.0f,0.0f]}
+client-step 5 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce6 Health
+expect following entity data: 220(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","texture":"legendary_monsters:textures/entity/frostbitten_golem/frostbitten_golem.png","hurt_overlay":false,"model_pass.base.submitted":true,"model_pass.eyes.submitted":true}}
+client screenshot {"name":"frostbitten-golem-full","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce6 110 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce6 Health
+expect following entity data: 110(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","texture":"legendary_monsters:textures/entity/frostbitten_golem/frostbitten_golem.png","hurt_overlay":false,"model_pass.base.submitted":true,"model_pass.eyes.submitted":true}}
+client screenshot {"name":"frostbitten-golem-half","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce6 1 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce6 Health
+expect following entity data: 109(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","texture":"legendary_monsters:textures/entity/frostbitten_golem/crackiness/frostbitten_golem_crack2.png","hurt_overlay":false,"model_pass.base.submitted":true,"model_pass.eyes.submitted":true}}
+client screenshot {"name":"frostbitten-golem-medium","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce6 54 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce6 Health
+expect following entity data: 55(?:\.0)?[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","texture":"legendary_monsters:textures/entity/frostbitten_golem/crackiness/frostbitten_golem_crack2.png","hurt_overlay":false,"model_pass.base.submitted":true,"model_pass.eyes.submitted":true}}
+client screenshot {"name":"frostbitten-golem-quarter","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce6 0.5 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce6 Health
+expect following entity data: 54\.5[fF]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","texture":"legendary_monsters:textures/entity/frostbitten_golem/crackiness/frostbitten_golem_crack3.png","hurt_overlay":false,"model_pass.base.submitted":true,"model_pass.eyes.submitted":true}}
+client screenshot {"name":"frostbitten-golem-high","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000ce6 1000 minecraft:out_of_world
+client-step 70 wait_chunks
+cmd kill @e[type=minecraft:item]
+client assert_no_render_errors
+stop

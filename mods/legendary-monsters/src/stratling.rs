@@ -2,7 +2,7 @@ use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
     entities::Entity,
-    mob_ai::{Goal, goal_control, goal_phase},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs,
 };
 
@@ -266,6 +266,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let ai = MOB_AI.get().ok_or(missing)?;
+    // StratlingEntity.registerGoals targets golems and retaliates when hurt.
+    // The Breeze brain can also acquire the nearest player outside the goal selectors.
+    mob_ai::require_target_veto()
+        .map_err(|_| missing)?
+        .register(registry, |_, mob, _, reason| {
+            reason != moddedmc_api::abi::target_reason::CLOSEST_PLAYER
+                || MOBS.get().and_then(|mobs| mobs.kind(mob)) != Some(ID)
+        })?;
     EFFECTS.get().ok_or(missing)?.mob_sounds(
         registry,
         ID,

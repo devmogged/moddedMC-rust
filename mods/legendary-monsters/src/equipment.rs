@@ -6,7 +6,7 @@ use moddedmc_api::{
     RegistrationError, Registry,
     content::{ContentEvent, World},
     entities::{ENTITY_BLOCKING, ENTITY_LIVING, Entity},
-    equipment::Equipment,
+    equipment::{Equipment, Slot},
     items::{Item, ItemDefaults},
     player_actions::{self, ACTION_PRESSED, PlayerActions},
 };
@@ -42,9 +42,31 @@ pub(crate) fn start() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let equipment = moddedmc_api::equipment::require()?;
     equipment.require_blocking_use_duration()?;
     equipment.require_blocking_hurt()?;
+    equipment.require_living_hands()?;
+    equipment.require_living_actions()?;
+    equipment.require_spawn_equipment()?;
     let _ = EQUIPMENT.set(equipment);
     let _ = ACTIONS.set(player_actions::require()?);
     Ok(())
+}
+
+/// The release models include their own weapons. A fresh carrier can also
+/// receive a vanilla stone sword, which would change damage and leak into
+/// the mob's drops. This hook never runs when restoring saved equipment.
+fn remove_carrier_sword(_world: World<'_>, mob: Entity<'_>, _roll: f32) {
+    let (Some(mobs), Some(equipment)) = (crate::MOBS.get(), EQUIPMENT.get()) else {
+        return;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return;
+    };
+    if crate::release_entities::SPECIES
+        .iter()
+        .any(|row| row.mob.id == kind && row.mob.carrier == "minecraft:wither_skeleton")
+        && equipment.living_held_item(mob, true).as_deref() == Some("minecraft:stone_sword")
+    {
+        equipment.set_living_equipment(mob, Slot::MainHand, None, false);
+    }
 }
 
 fn shield_hurt(
@@ -816,13 +838,7 @@ fn register_encounter_equipment(
             "",
         ),
     ] {
-        let mut components = item_properties(durability, rarity, fireproof, repair);
-        if id == "sand_cannon" {
-            components.insert(
-                "minecraft:use_cooldown".into(),
-                crate::sand_cannon::cooldown_component(),
-            );
-        }
+        let components = item_properties(durability, rarity, fireproof, repair);
         register_item(
             defaults,
             registry,
@@ -1065,6 +1081,7 @@ pub fn register(
     let equipment = EQUIPMENT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
+    equipment.on_spawn_equipment(registry, "minecraft:wither_skeleton", remove_carrier_sword)?;
     for shield in [FROSTBITTEN_SHIELD, SHULKER_SHIELD, SPIKY_SHIELD] {
         equipment.blocking_use_duration(registry, shield, 72_000)?;
         equipment.on_blocking_hurt(registry, shield, shield_hurt)?;

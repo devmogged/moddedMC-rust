@@ -10,6 +10,16 @@ pub(super) enum Action {
 }
 
 impl Action {
+    pub(super) const fn clip(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Left => "leftCannonShoot",
+            Self::Right => "rightCannonShoot",
+            Self::Dash => "spinChargeTeleport",
+            Self::Spin => "spin",
+        }
+    }
+
     pub(super) const fn duration(self) -> u8 {
         match self {
             Self::Idle => 0,

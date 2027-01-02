@@ -26,9 +26,9 @@ cmd tp @e[tag=drifter,limit=1] 1024.75 160 1025.5
 cmd tp @e[tag=spin_inside,limit=1] 1027.5 160 1025.5
 await-cmd 8 following entity data: 100f$ && data get entity @e[tag=spin_inside,limit=1] Health
 cmd effect clear @e[tag=spin_inside] minecraft:resistance
-# A shielded-by-resistance hit still starts ordinary hurt immunity.
-# Allow one complete damage interval with the same active sweep.
-cmd tick sprint 12t
+# A resisted hit may already be cooling down when the sweep cue arrives.
+# Sample one 10-tick hurt interval so even a first-tick hit cannot repeat.
+cmd tick sprint 10t
 await 20 \[bot\].*commands.tick.sprint.report
 await-cmd 8 following entity data: 87f$ && data get entity @e[tag=spin_inside,limit=1] Health
 await-cmd 8 following entity data: 10f$ && data get entity @e[tag=spin_outside,limit=1] Health

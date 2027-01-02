@@ -65,6 +65,101 @@ pub fn install_slot_tags(custom: impl Iterator<Item = u16>) -> std::io::Result<(
     Ok(())
 }
 
+pub static PLAYER_USE_CANCEL: abi::PlayerUseCancelV1 = abi::PlayerUseCancelV1 {
+    size: size_of::<abi::PlayerUseCancelV1>(),
+    cancel_matching: cancel_matching_player_use,
+};
+
+fn matching_active_stack(held: &ItemStack, active: Option<&ItemStack>, expected: &[u8]) -> bool {
+    !held.is_empty()
+        && active.is_some_and(|using| {
+            using.item_count == held.item_count && using.are_items_and_components_equal(held)
+        })
+        && held
+            .to_nbt()
+            .is_some_and(|saved| Nbt::from(saved).write_canonical().as_ref() == expected)
+}
+
+unsafe extern "C" fn cancel_matching_player_use(
+    raw: abi::EntityRef,
+    main_hand: bool,
+    expected: Str,
+    cooldown_ticks: u16,
+) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    if expected.ptr.is_null() || !(1..=abi::MAX_STACK_BYTES).contains(&expected.len) {
+        return false;
+    }
+    // SAFETY: the player handle and canonical snapshot are borrowed for the current game callback.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let living = &player.living_entity;
+    let hand = if main_hand { Hand::Right } else { Hand::Left };
+    if player.is_spectator()
+        || !living.is_alive()
+        || crate::interaction::has_staged_hand_use(player)
+        || active_hand(living) != Some(hand)
+        || living.item_use_time.load(Relaxed) <= 0
+    {
+        return false;
+    }
+    let inv = player.inventory();
+    let recorded_slot = living.content_use_slot.load(Relaxed);
+    if main_hand && recorded_slot != u8::MAX && recorded_slot != inv.get_selected_slot() {
+        return false;
+    }
+    let held = inv.get_stack_in_hand(hand);
+    // SAFETY: validated nonnull length above; caller owns the bytes throughout this call.
+    if !matching_active_stack(&held, lock(&living.item_in_use).as_ref(), unsafe {
+        expected.bytes()
+    }) {
+        return false;
+    }
+    if cooldown_ticks > 0 {
+        let group = held
+            .get_use_cooldown()
+            .and_then(|cooldown| cooldown.cooldown_group.clone())
+            .unwrap_or_else(|| held.item.registry_key.to_string());
+        player.set_item_cooldown(&group, i32::from(cooldown_ticks));
+    }
+    // Do not invoke the finish/consume callback, charge a use, or hold the use mutex on clear.
+    living.clear_active_hand();
+    true
+}
+
+#[cfg(test)]
+mod player_use_cancel_tests {
+    use super::*;
+
+    #[test]
+    fn requires_the_complete_expected_held_and_active_stack() -> Result<(), &'static str> {
+        let apple = ItemStack::new(2, &Item::APPLE);
+        let expected =
+            Nbt::from(apple.to_nbt().ok_or("nonempty apple must have NBT")?).write_canonical();
+        assert!(matching_active_stack(&apple, Some(&apple), &expected));
+        assert!(!matching_active_stack(&apple, None, &expected));
+        assert!(!matching_active_stack(
+            &apple,
+            Some(&ItemStack::new(1, &Item::APPLE)),
+            &expected
+        ));
+        assert!(!matching_active_stack(
+            &apple,
+            Some(&ItemStack::new(2, &Item::BREAD)),
+            &expected
+        ));
+        assert!(!matching_active_stack(
+            &apple,
+            Some(&apple),
+            b"stale or altered snapshot"
+        ));
+        Ok(())
+    }
+}
+
 pub static HAND_WEAR: abi::PlayerHandWearV1 = abi::PlayerHandWearV1 {
     size: size_of::<abi::PlayerHandWearV1>(),
     damage: damage_hand,

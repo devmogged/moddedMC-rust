@@ -607,6 +607,7 @@ jobs:
             mods/create-new-age/src
             mods/createaddition/src
             mods/curios/resources/data/curios/curios/slots
+            mods/legendary-monsters
             tests/fixtures
             tests/scenarios
       - name: Verify pinned importer block data

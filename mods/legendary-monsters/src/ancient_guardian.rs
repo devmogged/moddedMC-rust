@@ -12,17 +12,16 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::World,
     entities::{
-        DimensionTravel, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, EntitiesExtension, Entity,
-        EntityChange, SET_MOTION,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, EntitiesExtension, Entity, EntityChange,
+        SET_MOTION,
     },
     mob_ai::{
         Goal, GoalControl, MobAiExtension, goal_control, goal_phase, native_target_predicate,
     },
     mobs::MobHealth,
-    tags::Tags,
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS};
+use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, arena, mini_boss};
 
 pub const ID: &str = "legendary_monsters:ancient_guardian";
 const SLEEPING: &[u8] = b"LMG\x01";
@@ -48,10 +47,8 @@ const CHASE_SPEED: f64 = 3.0;
 const CACHE_LIFETIME: u64 = 20 * 60 * 5;
 const WAKE_FLAGS: u32 = goal_control::MOVE | goal_control::LOOK | goal_control::JUMP;
 
-static TAGS: OnceLock<Tags> = OnceLock::new();
 static TARGET_RULES: OnceLock<GoalControl> = OnceLock::new();
 static HEALTH: OnceLock<MobHealth> = OnceLock::new();
-static TRAVEL: OnceLock<DimensionTravel> = OnceLock::new();
 struct Wake {
     ticks: u8,
     last_tick: u64,
@@ -84,16 +81,16 @@ struct Lifecycles {
 static LIFECYCLES: Mutex<Option<Lifecycles>> = Mutex::new(None);
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = TAGS.set(moddedmc_api::tags::require()?);
     let _ = TARGET_RULES.set(moddedmc_api::mob_ai::require_goal_control()?);
     moddedmc_api::entities::require()?.require_extension(EntitiesExtension::Data)?;
     moddedmc_api::mob_ai::require()?.require_extension(MobAiExtension::DamageSource)?;
     let health = moddedmc_api::mobs::require_health()?;
     health.require_attributes()?;
     let _ = HEALTH.set(health);
-    let _ = TRAVEL.set(moddedmc_api::entities::require_dimension_travel()?);
     combat::require()?;
-    moddedmc_api::effects::require()?.require_effect_veto()
+    let effects = moddedmc_api::effects::require()?;
+    effects.require_mob_sounds()?;
+    effects.require_effect_veto()
 }
 
 pub(crate) fn sleeping(mob: Entity<'_>) -> bool {
@@ -110,9 +107,7 @@ pub fn spawned_from_structure(mob: Entity<'_>, nbt: &[u8]) {
 }
 
 pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
-    let bypass = TAGS.get().is_some_and(|tags| {
-        tags.contains("damage_type", "minecraft:bypasses_invulnerability", damage)
-    });
+    let bypass = mini_boss::bypasses_invulnerability(damage);
     if matches!(damage, "minecraft:fall" | "minecraft:in_wall")
         || sleeping(mob) && !bypass
         || target(world, mob).is_some_and(|(_, target)| {
@@ -127,25 +122,12 @@ pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f
         MOB_AI.get().and_then(|ai| ai.damage_source()),
     ) {
         let immune = entities.with_entity(world, direct, |source| {
-            matches!(
-                crate::vanilla_type_path(source.type_id()),
-                "arrow"
-                    | "spectral_arrow"
-                    | "trident"
-                    | "potion"
-                    | "splash_potion"
-                    | "lingering_potion"
-                    | "area_effect_cloud"
-            )
+            mini_boss::rejects_direct(crate::vanilla_type_path(source.type_id()))
         });
         if immune == Some(true) {
             return false;
         }
-        if attacker >= 0 && world.random_int(2) == Some(0) {
-            entities.with_entity(world, attacker, |source| {
-                source.hurt("minecraft:cactus", 6.0)
-            });
-        }
+        crate::encounters::reflect_cactus(world, attacker, 6.0);
     }
     bypass || amount <= DAMAGE_CAP || mob.set_incoming_damage(DAMAGE_CAP) == Some(true)
 }
@@ -217,22 +199,6 @@ fn closest_target(
     closest
 }
 
-fn first_home(mob: Entity<'_>, position: [f64; 3]) -> [f64; 3] {
-    let block = mob
-        .data(HOME)
-        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, [i32; 3]>>(&bytes).ok())
-        .and_then(|fields| fields.get("pos").copied())
-        .unwrap_or_else(|| {
-            let block = position.map(|axis| axis.floor() as i32);
-            if let Ok(bytes) = fastnbt::to_bytes(&HashMap::from([("pos", block)])) {
-                mob.set_data(HOME, &bytes);
-            }
-            block
-        });
-    let [x, y, z] = block.map(f64::from);
-    [x + 0.5, y, z + 0.5]
-}
-
 fn with_lifecycle<T>(mob: Entity<'_>, action: impl FnOnce(&mut Lifecycle) -> T) -> Option<T> {
     let uuid = MOBS.get()?.uuid(mob)?;
     let now = moddedmc_api::tick_count();
@@ -252,7 +218,7 @@ fn with_lifecycle<T>(mob: Entity<'_>, action: impl FnOnce(&mut Lifecycle) -> T) 
         return Some(action(state));
     }
     drop(all);
-    let home = first_home(mob, mob.view()?.position);
+    let home = mini_boss::first_home(mob, mob.view()?.position, HOME);
     let combat = combat::Combat::load(mob);
     let mut all = LIFECYCLES.lock().unwrap_or_else(PoisonError::into_inner);
     let cache = all.get_or_insert_default();
@@ -443,11 +409,8 @@ fn lifecycle(world: World<'_>, mob: Entity<'_>) {
             mobs.heal(mob, HEAL_AMOUNT);
         }
     }
-    if let (Some(home), Some(travel), Some(dimension)) =
-        (return_home, TRAVEL.get(), world.dimension_id())
-    {
-        // The home can be outside this entity island and in an unloaded chunk.
-        travel.teleport(mob, dimension, home, view.yaw, view.pitch, |_| {});
+    if let Some(home) = return_home {
+        mini_boss::travel_home(world, mob, home, view.yaw, view.pitch);
     }
 }
 
@@ -494,6 +457,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if matches!(phase, goal_phase::START | goal_phase::TICK) {
             hold_position(mob);
         }
+        if phase == goal_phase::START {
+            arena::show(world, mob, "sleep", "");
+        }
         return false;
     }
     if phase == goal_phase::CAN_START {
@@ -521,6 +487,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     last_tick: now,
                 },
             );
+            drop(waking);
+            arena::show(world, mob, "awaken", "");
             false
         }
         goal_phase::TICK => {
@@ -537,11 +505,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             drop(waking);
             if finished && let Some(mobs) = MOBS.get() {
                 mobs.set_state(mob, AWAKE);
+                arena::show(world, mob, "idle", "");
             }
             false
         }
         _ => false,
     }
+}
+
+fn death(world: World<'_>, mob: Entity<'_>) {
+    arena::die(world, mob, "death", 60);
 }
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -567,9 +540,17 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let structures = moddedmc_api::mobs::require_structure_mobs().map_err(|_| missing)?;
     structures.on_load(registry, ID, crate::encounters::structure_init)?;
+    MOBS.get().ok_or(missing)?.on_death(registry, ID, death)?;
     combat::register(registry)?;
-    EFFECTS
-        .get()
-        .ok_or(missing)?
-        .on_effect(registry, ID, crate::encounters::effect_allowed)
+    let effects = EFFECTS.get().ok_or(missing)?;
+    // Ancient_GuardianEntity.getDeathSound() shares the Colossus cue in 2.2.4.
+    effects.mob_sounds(
+        registry,
+        ID,
+        "",
+        "legendary_monsters:ancient_guardian_hurt",
+        "legendary_monsters:overgrown_colossus_death",
+        "legendary_monsters:step_sound",
+    )?;
+    effects.on_effect(registry, ID, crate::encounters::effect_allowed)
 }

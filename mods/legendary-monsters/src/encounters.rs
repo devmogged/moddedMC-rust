@@ -10,6 +10,7 @@ use std::{
 
 use moddedmc_api::{
     Command, RegistrationError, Registry,
+    abi::death_drop_flags,
     commands::{Argument, Node},
     content::World,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity},
@@ -20,7 +21,8 @@ use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
     flame_drifter, flameborn_guard, flameborn_warrior, fractured, fractured_apostle,
     frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater,
-    shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
+    overgrown_colossus, resurrected_knight, shulker_mimic, skeletosaurus, wandering_eye,
+    warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -617,6 +619,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if ancient_guardian::owns_goal(key) => ancient_guardian::goal(phase, key, world, mob),
         _ if endersent::owns_goal(key) => endersent::goal(phase, key, world, mob),
         _ if lava_eater::owns_goal(key) => lava_eater::goal(phase, key, world, mob),
+        _ if overgrown_colossus::owns_goal(key) => overgrown_colossus::goal(phase, key, world, mob),
         _ if frostbitten_golem::owns_goal(key) => frostbitten_golem::goal(phase, key, world, mob),
         _ if shulker_mimic::owns_goal(key) => shulker_mimic::goal(phase, key, world, mob),
         _ if skeletosaurus::owns_goal(key) => skeletosaurus::goal(phase, key, world, mob),
@@ -627,6 +630,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if dune_sentinel::owns_goal(key) => dune_sentinel::goal(phase, key, world, mob),
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
         _ if haunted_knight::owns_goal(key) => haunted_knight::goal(phase, key, world, mob),
+        _ if resurrected_knight::owns_goal(key) => resurrected_knight::goal(phase, key, world, mob),
         _ if flameborn_guard::owns_goal(key) => flameborn_guard::goal(phase, key, world, mob),
         _ if crate::companions::owns_goal(key) => crate::companions::goal(phase, world, mob),
         _ => wilds::goal(phase, key, world, mob),
@@ -638,11 +642,15 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
         Some(ancient_guardian::ID) => ancient_guardian::spawned_from_structure(mob, nbt),
         Some(endersent::ID) => endersent::spawned_from_structure(mob, nbt),
         Some(lava_eater::ID) => lava_eater::spawned_from_structure(mob, nbt),
+        Some(overgrown_colossus::ID) => overgrown_colossus::spawned_from_structure(mob, nbt),
         Some(frostbitten_golem::ID) => frostbitten_golem::spawned_from_structure(mob, nbt),
         Some(shulker_mimic::ID) => shulker_mimic::spawned_from_structure(mob, nbt),
         Some(skeletosaurus::ID) => skeletosaurus::spawned_from_structure(mob, nbt),
         Some(haunted_guard::ID) => haunted_guard::spawned_from_structure(mob, nbt),
         Some(haunted_knight::ID) => haunted_knight::spawned_from_structure(mob, nbt),
+        Some(kind @ (resurrected_knight::ID | resurrected_knight::BEHEADED_ID)) => {
+            resurrected_knight::spawned_from_structure(kind, mob, nbt)
+        }
         _ => {
             if let Ok(fields) = fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt) {
                 match fields.get("id") {
@@ -655,6 +663,9 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     Some(fastnbt::Value::String(id)) if id == lava_eater::ID => {
                         lava_eater::spawned_from_structure(mob, nbt)
                     }
+                    Some(fastnbt::Value::String(id)) if id == overgrown_colossus::ID => {
+                        overgrown_colossus::spawned_from_structure(mob, nbt)
+                    }
                     Some(fastnbt::Value::String(id)) if id == frostbitten_golem::ID => {
                         frostbitten_golem::spawned_from_structure(mob, nbt)
                     }
@@ -666,6 +677,14 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_knight::ID => {
                         haunted_knight::spawned_from_structure(mob, nbt)
+                    }
+                    Some(fastnbt::Value::String(id))
+                        if matches!(
+                            id.as_str(),
+                            resurrected_knight::ID | resurrected_knight::BEHEADED_ID
+                        ) =>
+                    {
+                        resurrected_knight::spawned_from_structure(id, mob, nbt)
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_guard::ID => {
                         haunted_guard::spawned_from_structure(mob, nbt)
@@ -682,9 +701,11 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: 
         Some(ancient_guardian::ID) => !ancient_guardian::sleeping(mob),
         Some(endersent::ID) => !endersent::sleeping(mob),
         Some(lava_eater::ID) => !lava_eater::sleeping(mob),
+        Some(overgrown_colossus::ID) => !overgrown_colossus::sleeping(mob),
         Some(frostbitten_golem::ID) => !frostbitten_golem::sleeping(mob),
         Some(shulker_mimic::ID) => !shulker_mimic::sleeping(mob),
         Some(skeletosaurus::ID) => !skeletosaurus::sleeping(mob),
+        Some(resurrected_knight::BEHEADED_ID) => !resurrected_knight::beheaded_asleep(mob),
         _ => true,
     }
 }
@@ -716,8 +737,14 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
         Some(flameborn_warrior::ID) => flameborn_warrior::damage_allowed(damage),
         Some(fractured_apostle::ID) => fractured_apostle::damage_allowed(damage),
         Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(world, mob, damage, amount),
+        Some(kind @ (resurrected_knight::ID | resurrected_knight::BEHEADED_ID)) => {
+            resurrected_knight::damage_allowed(kind, world, mob, damage, amount)
+        }
         Some(endersent::ID) => endersent::damage_allowed(world, mob, damage),
         Some(lava_eater::ID) => lava_eater::damage_allowed(world, mob, damage),
+        Some(overgrown_colossus::ID) => {
+            overgrown_colossus::damage_allowed(world, mob, damage, amount)
+        }
         Some(frostbitten_golem::ID) => frostbitten_golem::damage_allowed(world, mob, damage),
         Some(shulker_mimic::ID) => shulker_mimic::damage_allowed(mob, damage),
         Some(skeletosaurus::ID) => skeletosaurus::damage_allowed(world, mob, damage),
@@ -778,11 +805,45 @@ fn ambusher_death(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+// Both 2.2.4 overrides call super.die first. Their spawnAtLocation marks the
+// original stacks immediately, while tickDeath removes the mob on tick 60.
+const CHORUSLING_AND_FUNGUSSUS: [&str; 2] = [wilds::CHORUSLING, warped_fungussus::ID];
+const DEATH_TICKS: u8 = 60;
+
+fn chorusling_fungussus_death(world: World<'_>, mob: Entity<'_>) {
+    // LivingEntity.die emits ENTITY_DIE before loot. The native Wither
+    // Skeleton only broadcasts the death status, so supply both vibrations.
+    emit_death_event(world, mob, 0);
+    crate::arena::die(world, mob, "DEATH", DEATH_TICKS);
+    if let Ok(loot) = moddedmc_api::mobs::require_loot() {
+        loot.set_immediate_death_drop_flags(
+            mob,
+            death_drop_flags::GLOWING | death_drop_flags::EXTENDED_LIFETIME,
+        );
+    }
+}
+
+fn death_event(tick: u8) -> Option<&'static str> {
+    matches!(tick, 0 | DEATH_TICKS).then_some("minecraft:entity_die")
+}
+
+fn emit_death_event(world: World<'_>, mob: Entity<'_>, tick: u8) {
+    if let Some(event) = death_event(tick)
+        && let (Some(effects), Some(view)) = (crate::EFFECTS.get(), mob.view())
+    {
+        effects.emit_game_event(world, event, view.position, Some(mob.id()));
+    }
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
     mobs.on_death(registry, SPIKY_BUG, death)?;
     mobs.on_death(registry, AMBUSHER, ambusher_death)?;
+    for kind in CHORUSLING_AND_FUNGUSSUS {
+        mobs.on_death(registry, kind, chorusling_fungussus_death)?;
+        mobs.on_death_tick(registry, kind, emit_death_event)?;
+    }
     let ai = MOB_AI.get().ok_or(missing)?;
     ai.on_goal(goal)?;
     ancient_guardian::register(registry)?;
@@ -791,6 +852,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(registry, endersent::ID, hurt)?;
     lava_eater::register(registry)?;
     ai.on_hurt(registry, lava_eater::ID, hurt)?;
+    overgrown_colossus::register(registry)?;
+    ai.on_hurt(registry, overgrown_colossus::ID, hurt)?;
     frostbitten_golem::register(registry)?;
     ai.on_hurt(registry, frostbitten_golem::ID, hurt)?;
     shulker_mimic::register(registry)?;
@@ -808,6 +871,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     dune_sentinel::register(registry)?;
     haunted_guard::register(registry)?;
     haunted_knight::register(registry)?;
+    resurrected_knight::register(registry)?;
     flameborn_guard::register(registry)?;
     ai.on_hurt(registry, SPIKY_BUG, hurt)?;
     ai.on_hurt(registry, AMBUSHER, hurt)?;
@@ -1873,5 +1937,68 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
             found.len() as i32
         }
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod death_tests {
+    use super::*;
+
+    #[test]
+    fn chorusling_and_fungussus_emit_on_death_and_removal_only() {
+        let events: Vec<_> = (0..=u8::MAX)
+            .filter_map(|tick| death_event(tick).map(|event| (tick, event)))
+            .collect();
+        assert_eq!(
+            events,
+            [(0, "minecraft:entity_die"), (60, "minecraft:entity_die")]
+        );
+    }
+
+    #[test]
+    fn immediate_drops_use_the_two_release_tables() {
+        use serde_json::{Value, json};
+
+        let tables = [
+            include_str!(
+                "../resources/data/legendary_monsters/loot_table/entities/chorusling.json"
+            ),
+            include_str!(
+                "../resources/data/legendary_monsters/loot_table/entities/warped_fungussus.json"
+            ),
+        ];
+        let drops = CHORUSLING_AND_FUNGUSSUS
+            .into_iter()
+            .zip(tables)
+            .map(|(kind, table)| {
+                let table: Value = serde_json::from_str(table).unwrap();
+                let pools = table["pools"].as_array().unwrap();
+                assert_eq!(pools.len(), 1);
+                assert_eq!(pools[0]["rolls"], 1);
+                let entries = pools[0]["entries"].as_array().unwrap();
+                assert_eq!(entries.len(), 1);
+                (kind, entries[0].clone())
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            drops[0],
+            (
+                "legendary_monsters:chorusling",
+                json!({
+                    "type": "minecraft:item", "name": "legendary_monsters:infected_chorus_fruit",
+                    "functions": [{"function": "minecraft:set_count", "add": false,
+                        "count": {"type": "minecraft:uniform", "min": 1.0, "max": 3.0}}]
+                })
+            )
+        );
+        assert_eq!(
+            drops[1],
+            (
+                "legendary_monsters:warped_fungussus",
+                json!({
+                    "type": "minecraft:item", "name": "legendary_monsters:warped_mushroom_cap_part"
+                })
+            )
+        );
     }
 }

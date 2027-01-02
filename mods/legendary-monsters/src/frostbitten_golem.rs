@@ -64,6 +64,18 @@ enum Attack {
 }
 
 impl Attack {
+    const fn clip(self) -> &'static str {
+        match self {
+            // Release attack states 3 and 4 play the opposite arm to the cooldown name.
+            Self::Idle => "idle",
+            Self::SpikeSlam => "IceSpikeBigSummon",
+            Self::SmashLeft => "rightArmSlam",
+            Self::SmashRight => "leftArmSlam",
+            Self::DoubleSmash => "slamAttack",
+            Self::SpikeRow => "IceSpikeSummon",
+        }
+    }
+
     const fn duration(self) -> u8 {
         match self {
             Self::Idle => 0,
@@ -301,6 +313,7 @@ fn wake(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::START => {
             save_flags(mob, flags(mob) & !SLEEPING);
             STATES.with(mob, |state| state.wake_ticks = 0);
+            arena::show(world, mob, "awake", "");
             arena::hold(mob);
             false
         }
@@ -308,6 +321,10 @@ fn wake(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             STATES.with(mob, |state| {
                 state.wake_ticks = state.wake_ticks.saturating_add(1)
             });
+            false
+        }
+        goal_phase::STOP => {
+            arena::show(world, mob, "idle", "");
             false
         }
         _ => false,
@@ -332,10 +349,13 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             STATES.with(mob, |state| state.frame < state.attack.duration()) == Some(true)
         }
         goal_phase::START => {
-            STATES.with(mob, |state| {
+            if let Some(attack) = STATES.with(mob, |state| {
                 state.attack = state.pending;
                 state.frame = 0;
-            });
+                state.attack
+            }) {
+                arena::show(world, mob, attack.clip(), "");
+            }
             false
         }
         goal_phase::TICK => {
@@ -343,6 +363,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
+            arena::show(world, mob, "idle", "");
             STATES.with(mob, State::stop_attack);
             false
         }
@@ -532,6 +553,7 @@ fn death(world: World<'_>, mob: Entity<'_>) {
         ..EntityChange::default()
     });
     mob.set_pitch(0.0);
+    arena::show(world, mob, "death", "");
     shed_ice(world, mob);
     if let Some(health) = HEALTH.get() {
         health.set_death_animation_ticks(mob, DEATH_TICKS);
@@ -558,12 +580,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         WAKE => wake(phase, world, mob),
-        SLEEP => {
-            if matches!(phase, goal_phase::START | goal_phase::TICK) {
-                arena::hold(mob);
-            }
-            sleeping(mob) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
-        }
+        SLEEP => arena::sleep(phase, world, mob, sleeping(mob), "sleep"),
         ATTACK => attack(phase, world, mob),
         CHASE => arena::chase(
             phase,

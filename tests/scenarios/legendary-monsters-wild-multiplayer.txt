@@ -15,8 +15,11 @@ cmd tp bob 1085.5 102 1082.5
 wait 3
 cmd gamerule minecraft:spawn_mobs false
 cmd fill 1020 100 1020 1035 105 1035 minecraft:air
+# Keep both roaming carriers within the five-block bot checks after the golems die.
+cmd fill 1021 99 1021 1029 105 1029 minecraft:glass hollow
 cmd fill 1020 99 1020 1035 99 1035 minecraft:end_stone
 cmd fill 1080 100 1080 1095 105 1095 minecraft:air
+cmd fill 1081 99 1081 1089 105 1089 minecraft:glass hollow
 cmd fill 1080 99 1080 1095 99 1095 minecraft:end_stone
 cmd fillbiome 1020 98 1020 1035 105 1035 minecraft:snowy_plains
 cmd fillbiome 1080 98 1080 1095 105 1095 minecraft:snowy_plains
@@ -59,10 +62,10 @@ cmd legendary chorusling find 1025 100 1025
 await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
 cmd legendary chorusling find 1085 100 1085
 await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
-cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
-wait 2
-cmd legendary chorusling find 1025 100 1025
-await 3 Chorusling found 0:
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1025.5 100 1025.5 if entity @e[type=minecraft:wither_skeleton,distance=..10,nbt={data:{moddedmc:{mob:"legendary_monsters:chorusling"}}}]
+cmd execute positioned 1025.5 100 1025.5 as @e[type=minecraft:wither_skeleton,distance=..10,nbt={data:{moddedmc:{mob:"legendary_monsters:chorusling"}}},limit=1] run damage @s 100 minecraft:generic
+# Wait for the complete 60-tick death animation before checking removal.
+await-cmd 8 ^Chorusling found 0: && legendary chorusling find 1025 100 1025
 cmd legendary chorusling find 1085 100 1085
 await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0
 botselect alice

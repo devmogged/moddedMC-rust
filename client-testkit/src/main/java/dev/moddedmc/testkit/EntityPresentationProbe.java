@@ -80,6 +80,7 @@ public final class EntityPresentationProbe {
                     "animation_progress", null, "keyframe_index", null, "keyframe_progress", null,
                     "visible", bodySubmitted, "invisible", living.isInvisible,
                     "invisible_to_player", living.isInvisibleToPlayer, "hurt_overlay", living.hasRedOverlay,
+                    "death_time", living.deathTime,
                     "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick(),
                     "effect_glow_mask_passes", 0, "shadow_radius", living.shadowRadius,
                     "shadow_piece_count", living.shadowPieces.size(),
@@ -92,6 +93,7 @@ public final class EntityPresentationProbe {
             if (target instanceof LivingEntity tracked) {
                 recordClientHealth(result, tracked.getHealth(), tracked.getMaxHealth());
             }
+            recordLivingRotation(result, living.bodyRot, living.yRot, living.xRot);
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
                 if (holder.isInstance(state)) {
@@ -112,6 +114,16 @@ public final class EntityPresentationProbe {
         result.addProperty("client_max_health", maxHealth);
     }
 
+    // Values from the submitted living render state, not a second entity or server query.
+    // Its head yaw is relative to the body; the raw body yaw itself is in world degrees.
+    static void recordLivingRotation(JsonObject result, float bodyYaw, float headYaw, float pitch) {
+        result.addProperty("render_body_yaw_deg", bodyYaw);
+        // 180 and -180 describe the same heading, as do 0 and 360.
+        result.addProperty("render_body_from_south_deg", Math.abs(Math.IEEEremainder(bodyYaw, 360.0)));
+        result.addProperty("render_head_relative_yaw_deg", headYaw);
+        result.addProperty("render_head_pitch_deg", pitch);
+    }
+
     private static Object value(Object object, String field) throws ReflectiveOperationException {
         return object.getClass().getMethod(field).invoke(object);
     }
@@ -130,6 +142,8 @@ public final class EntityPresentationProbe {
         targetFrame = frame;
         result.add("model_passes", new JsonObject());
         result.add("model_render_types", new JsonObject());
+        for (Object name : ((Map<?, ?>) value(definition, "materials")).keySet())
+            result.addProperty("model_pass." + name + ".submitted", false);
         // The optional companion attachment declaration is sampled from this
         // exact extracted frame. Framebuffer inspection verifies its actual geometry.
         try {
@@ -226,6 +240,7 @@ public final class EntityPresentationProbe {
                 var definition = value(frame, "definition");
                 var layer = ((Map<?, ?>) value(definition, "materials")).get(material);
                 pass.addProperty("mode", value(layer, "mode").toString());
+                pending.addProperty("model_pass." + material + ".texture", value(layer, "texture").toString());
                 pass.addProperty("correct_type", submit.renderType().equals(value(layer, "renderType")));
             }
             String passName = material.isEmpty() ? "base" : material;
@@ -233,6 +248,8 @@ public final class EntityPresentationProbe {
             // Keep the existing exact-object assertions stable; expose individual pass fields separately.
             String prefix = "model_pass." + passName + ".";
             for (var fieldEntry : pass.entrySet()) pending.add(prefix + fieldEntry.getKey(), fieldEntry.getValue());
+            pending.addProperty(prefix + "submitted", true);
+            pending.addProperty(prefix + "alpha", submit.tintedColor() >>> 24);
             pending.addProperty(prefix + "part_count", visible.size());
             pending.addProperty(prefix + "scatter_rendered", scattered.size());
             pending.addProperty(prefix + "scatter_declared", (Number) value(submit.model(), "declaredScatterCount"));

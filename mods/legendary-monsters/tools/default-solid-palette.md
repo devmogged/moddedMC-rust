@@ -1,0 +1,7 @@
+# Ordinary solid Legendary masonry: default palette
+
+This extends the verified slab/stair fallback by 18 explicit model aliases for 12 ordinary solid stone/metal blocks. Six existing slab double-state roots remain unchanged. The native wall overlay resolves the registered model before the fallback map, so walls are excluded rather than flattened. The existing loader skips installed or damaged original namespace JARs; nothing in native block/item registration or gameplay is changed.
+
+Private exact-package contrast on archive 17307424441 / f4944040 (same tracked tree as b886a544): replaced only the manifest; all 389 other package members including the DLL stayed byte-identical. Candidate SHA-256: dae8745229c85a4e38e59adef39778e8de221c9bc9624b036fc7c3b23de57099. Java 26.3 passed 53/53: authoritative states, five baked models, real rays and empty-space controls, creative pick returning one Legendary dripstone and one Legendary enderitium block, and negatives for the two vanilla lookalikes. Clean stop. Report: 8693011a47c9e3a0370a10c796092424e30d059c733214867cc1f43d26cd507a.
+
+Digest-verified served ZIPs bfeb26c3456034fd1b2547163e2d56ba7c1bc02f and 255bc933580a07330ba032772e804b4d030e6887: strict count went from 191/255 to 179/255 affected JSON files, exactly the 12 reviewed item definitions. No new affected files; existing stair, Soul Candle and unresolved air rune, anchor handle and wall controls remained equivalent. The strict full-pack gate remains red. This is not original artwork, mixed-pack, or fresh hosted package evidence.

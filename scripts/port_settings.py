@@ -618,6 +618,7 @@ def profiles(methods, owner, spec, writes):
         result["startup_scalars"] = startup_constructor(code, owner, spec, fields, writes)
     except ValueError as error:
         result["startup_review"] = str(error)
+    alias_sites = {}
     for i, op in enumerate(code):
         if op[:2] != ("PUTFIELD", owner):
             continue
@@ -656,6 +657,9 @@ def profiles(methods, owner, spec, writes):
                 value = definition(code, i, spec, review_key=True, comment_varargs=True)
                 if value["key"] != name and writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
+                if (value["key"] != name and kind != f"L{spec}$ConfigValue;"
+                        and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?: [A-Za-z0-9_]+)*", value["key"])):
+                    alias_sites[name] = i
                 result["values"][name] = value
                 continue
             if child not in result["groups"]:
@@ -673,6 +677,38 @@ def profiles(methods, owner, spec, writes):
             row["fields"][name] = dict(label=" ".join(code[i-4][1:]), defaults=values)
         except ValueError as error:
             result["review"][name] = dict(type=kind, reason=str(error))
+
+    if alias_sites:
+        # An unqualified reviewed key must be unique within this constructor.
+        # Include strict, mutable and erased assignments, even if an additional
+        # writer prevents selecting the corresponding field.
+        counts = Counter()
+        for i, op in enumerate(code):
+            if op[:2] != ("PUTFIELD", owner):
+                continue
+            try:
+                direct = definition(code, i, spec, review_key=True, comment_varargs=True)
+            except ValueError:
+                continue
+            counts[direct["key"]] += 1
+
+        for name, i in alias_sites.items():
+            try:
+                # Retain the narrower reviewed-leaf metadata grammar.
+                value = definition(code, i, spec, review_key=True)
+            except ValueError:
+                continue
+            key = value["key"]
+            # Exact-key policies still consume the original scalar evidence.
+            result.setdefault("aliases", {})[name] = result["values"].pop(name)
+            note = dict(type=code[i][3], reason=(
+                f"{name}: expected key {name!r} for a plain rule, review exact setting key {key!r}"
+            ))
+            if counts[key] == 1:
+                note["literal"] = dict(factory=list(code[i-1][1:]), **value)
+            else:
+                note["reviewed_blocker"] = f"ambiguous settings key {key!r}"
+            result["review"][name] = note
     return result
 
 
@@ -1029,6 +1065,28 @@ def select_forwarded(row, child, schema):
         yield name, dict(keys=keys, types=types, **arg)
 
 
+def select_reviewed_leaves(owner, row, schema):
+    """Opt in to exact, uniquely proved direct boolean defaults with display keys."""
+    for name, rule in schema.items():
+        if (not isinstance(rule, dict) or set(rule) != {"key", "factory", "expected"}
+                or not isinstance(rule["key"], str) or not rule["key"]
+                or not isinstance(rule["factory"], list) or len(rule["factory"]) != 3
+                or not all(isinstance(value, str) for value in rule["factory"])
+                or type(rule["expected"]) is not bool):
+            raise ValueError(f"{owner}.{name}: expected reviewed boolean key, factory and default")
+        value = row["review"].get(name, {}).get("literal")
+        spec = next((s for s in SPECS if row.get("descriptor") == f"(L{s}$Builder;)V"), None)
+        if (not value or spec is None or type(value.get("operand")) is not bool
+                or value["bounds"] or value["key"] != rule["key"]
+                or value["factory"] != rule["factory"]
+                or value["factory"] != [f"{spec}$Builder", "define",
+                                        f"({STRING}Z)L{spec}$BooleanValue;"]
+                or value["operand"] is not rule["expected"]):
+            raise ValueError(f"{owner}.{name}: missing or changed reviewed boolean leaf")
+        yield name, dict(group=None, keys=[name], types=["bool"], defaults=[value["operand"]],
+                         label=value["key"], descriptor=row["descriptor"], factory=value["factory"])
+
+
 def select(report, policy, *, proof=None):
     import port_config_fields
 
@@ -1069,7 +1127,7 @@ def select(report, policy, *, proof=None):
         return chosen
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
             "additional_values", "forwarded", "additional_forwarded", "catnip_bools", "startup_scalars",
-            "startup_id_lists")
+            "startup_id_lists", "reviewed_leaves")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", "startup_reader", "auto_config", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -1148,6 +1206,8 @@ def select(report, policy, *, proof=None):
             if name in chosen:
                 raise ValueError(f"{declaring}.{name}: duplicate settings field")
             value = config.get(source, {}).get(name)
+            if value is None and source == "values" and isinstance(rule, dict):
+                value = config.get("aliases", {}).get(name)
             if value is None:
                 reason = config["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
                 raise ValueError(f"{declaring}.{name}: {reason}")
@@ -1159,6 +1219,10 @@ def select(report, policy, *, proof=None):
                                     declaring=declaring, **({"bounds": value["bounds"]} if value["bounds"] else {}))
                 continue
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
+    for name, field in select_reviewed_leaves(owner, row, policy.get("reviewed_leaves", {})):
+        if name in chosen:
+            raise ValueError(f"{owner}.{name}: duplicate settings field")
+        chosen[name] = field
     for source in ("static_specs", "ranged_static_specs"):
         for name, field in port_config_static.select(owner, row, policy.get(source, {}), native_type, source=source):
             if name in chosen:
@@ -1804,7 +1868,7 @@ def drafts(report, policy=None):
     if policy:
         for section in policy.get("sections", [policy]):
             for source in ("startup_scalars", "static_specs", "ranged_static_specs", "literals",
-                           "catnip_bools", "values", "initializers"):
+                           "catnip_bools", "values", "initializers", "reviewed_leaves"):
                 selected.update((section["owner"], name) for name in section.get(source, {}))
             for owner, fields in section.get("additional_values", {}).items():
                 selected.update((owner, name) for name in fields)
@@ -1813,6 +1877,9 @@ def drafts(report, policy=None):
 
     suggestions, review, count = {}, {}, 0
     for owner, row in sorted(report["owners"].items()):
+        # Preserve exact-key scalar drafts and their existing collision checks.
+        if row.get("aliases"):
+            row = dict(row, values=row["values"] | row["aliases"])
         pending = {name: reason if isinstance(reason, str) else reason["reason"].removeprefix(f"{name}: ")
                    for name, reason in row["review"].items() if (owner, name) not in selected}
         if row.get("startup_review"):

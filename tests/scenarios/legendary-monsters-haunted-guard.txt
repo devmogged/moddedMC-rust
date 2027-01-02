@@ -22,9 +22,14 @@ cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..
 cmd legendary guard find 1025 101 1025
 await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0
 cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f}
-wait 7
+# Both attacks have struck by frame 25. Sample before the combo's second
+# hit at 52 so a later swing cannot conceal a miss on the first attack.
+await-cmd 7 Haunted Guard found 1: .* state=Some\(\[76, 77, 72, 71, 3, [23], (?:2[5-9]|[34][0-9]), && legendary guard find 1025 101 1025
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:iron_golem,distance=..2,sort=nearest,limit=1,nbt={NoAI:1b}] Health
+cmd data get entity @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..3,sort=nearest,limit=1] Rotation
 await 3 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
+# IAttackGoal turns the guard east toward the stationary golem in both modes.
+await 3 Wither Skeleton has the following entity data: \[(?:-90|270)(?:[.]0)?f,
 cmd legendary guard find 1025 101 1025
 await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 71, 3,
 cmd kill @e[type=minecraft:iron_golem,nbt={NoAI:1b}]

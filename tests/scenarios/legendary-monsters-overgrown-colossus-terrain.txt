@@ -1,0 +1,40 @@
+# Use the first real charge. No synthetic attack payload or manual break.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-colossus-arena
+cmd gamerule minecraft:mob_griefing false
+cmd attribute @e[tag=colossus,limit=1] minecraft:movement_speed base set 0
+await 8 The base value for attribute .* set to 0
+cmd attribute @e[tag=colossus,limit=1] minecraft:step_height base set 0
+await 8 The base value for attribute .* set to 0
+cmd summon minecraft:iron_golem 1035.5 160 1025.5 {NoAI:1b,Tags:["bait"]}
+cmd tick unfreeze
+await 25 \[bot\] sound: legendary_monsters:step_sound
+cmd tick freeze
+await 10 The game is frozen
+cmd tp @e[tag=colossus,limit=1] 1025.5 160 1025.5 -90 0
+cmd fill 1027 160 1024 1027 162 1026 minecraft:glass
+cmd fill 1027 160 1024 1027 161 1024 minecraft:bedrock
+cmd setblock 1027 160 1025 minecraft:dirt
+# Raise the chest one block to avoid using its short lid as a step.
+cmd setblock 1027 161 1026 minecraft:chest
+cmd setblock 1027 160 1026 minecraft:bedrock
+cmd item replace block 1027 161 1026 container.0 with minecraft:emerald 3
+cmd setblock 1026 163 1025 minecraft:stone
+await-cmd 8 ^Test passed && execute if data block 1027 161 1026 {Items:[{Slot:0b,id:"minecraft:emerald",count:3}]}
+cmd tick sprint 3t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if block 1027 160 1025 minecraft:dirt if block 1027 161 1025 minecraft:glass if block 1027 162 1025 minecraft:glass
+cmd gamerule minecraft:mob_griefing true
+cmd tick sprint 11t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: \[[^,]+, 160d, [^\]]+\]$ && data get entity @e[tag=colossus,limit=1] Pos
+await-cmd 8 ^Test passed && execute if block 1027 160 1025 minecraft:air if block 1027 161 1025 minecraft:air if block 1027 162 1025 minecraft:air
+await-cmd 8 ^Test passed && execute if block 1027 160 1024 minecraft:bedrock if block 1027 161 1024 minecraft:bedrock if block 1027 160 1026 minecraft:bedrock
+await-cmd 8 ^Test passed && execute if block 1026 163 1025 minecraft:stone if block 1026 159 1025 minecraft:stone
+await-cmd 8 ^Test passed && execute if data block 1027 161 1026 {Items:[{Slot:0b,id:"minecraft:emerald",count:3}]}
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dirt"}}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach

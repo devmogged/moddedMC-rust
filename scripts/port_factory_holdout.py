@@ -16,8 +16,24 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def summarize(report):
-    rows = report["factories"]
+# These are additive source observations, not changes to legacy row identity.
+TYPED_OPERAND_KEYS = ("arguments", "builder_operand")
+
+
+def project_factory_rows(rows):
+    """Keep every legacy key/order and bind additive evidence to the complete legacy row."""
+    legacy, evidence = [], []
+    for row in rows:
+        core = {key: value for key, value in row.items() if key not in TYPED_OPERAND_KEYS}
+        added = {key: row[key] for key in TYPED_OPERAND_KEYS if key in row}
+        legacy.append(core)
+        if added:
+            evidence.append({"source": core, **added})
+    return legacy, evidence
+
+
+def summarize(report, *, include_typed=False):
+    rows, typed = project_factory_rows(report["factories"])
     families = report.get("variant_families", [])
     serializers = report.get("serializer_holder_fields", [])
     recipe_serializers = report.get("crafting_serializer_factories", [])
@@ -33,7 +49,7 @@ def summarize(report):
         count = len(site["variants"])
         kind = site.get("result", {}).get("flow", "review")
         results[kind] += count
-    return dict(jar_sha256=report["sha256"], prior_rows=len(rows), prior_sha256=fingerprint(rows),
+    summary = dict(jar_sha256=report["sha256"], prior_rows=len(rows), prior_sha256=fingerprint(rows),
                 variant_sites=len(families), variants=sum(results.values()),
                 return_results=dict(results), variant_sha256=fingerprint(families),
                 item_guards=len(report.get("item_guards", [])),
@@ -53,9 +69,12 @@ def summarize(report):
                 stateful_crafting_results=len(stateful), stateful_crafting_sha256=fingerprint(stateful),
                 guarded_compost_sites=len(report.get("guarded_compost", [])),
                 guarded_compost_sha256=fingerprint(report.get("guarded_compost", [])))
+    if include_typed:
+        summary["typed_factory_operands"] = dict(rows=len(typed), sha256=fingerprint(typed))
+    return summary
 
 
-def replay(lock, archives):
+def replay(lock, archives, *, include_typed=False):
     """Hash the existing archives before reading the static index; pin both byte identities."""
     if (not isinstance(lock, dict) or type(lock.get("format")) is not int or lock["format"] != 1
             or not isinstance(lock.get("releases"), list) or not 1 <= len(lock["releases"]) <= 32):
@@ -81,7 +100,7 @@ def replay(lock, archives):
         if pinned.hexdigest() != sha:
             raise ValueError(f"{slug}: archive digest does not match lock")
         report, _ = port_factories.scan(jar, digest=checked.hexdigest())
-        rows[slug] = dict(release_sha512=sha, **summarize(report))
+        rows[slug] = dict(release_sha512=sha, **summarize(report, include_typed=include_typed))
     return dict(format=1, releases=rows)
 
 
@@ -89,10 +108,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lock", type=Path)
     parser.add_argument("--jars", type=Path, required=True, help="existing digest-named local archives")
-    parser.add_argument("--expect", type=Path, help="exit nonzero if the evidence snapshot differs")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--expect", type=Path, help="exit nonzero if the legacy evidence snapshot differs")
+    output.add_argument("--typed-evidence", action="store_true",
+                        help="add a separate typed factory argument receipt without comparing a snapshot")
     args = parser.parse_args(argv)
     try:
-        report = replay(json.loads(args.lock.read_bytes()), args.jars)
+        report = replay(json.loads(args.lock.read_bytes()), args.jars, include_typed=args.typed_evidence)
         print(json.dumps(report, indent=2, sort_keys=True))
         if args.expect:
             expected = json.loads(args.expect.read_bytes())

@@ -64,6 +64,12 @@ BODY_EFFECTS = {
         "moddedmc:item_stacks.spawn",
     "net/minecraft/class_1799.method_7956(ILnet/minecraft/class_1309;Ljava/util/function/Consumer;)V":
         "moddedmc:item_stacks.damage",
+    # A caller can interrupt only after checking the actual hand and expected stack.
+    # This is neither releaseUsingItem (which may fire an item) nor a food policy.
+    "net/minecraft/world/entity/player/Player.stopUsingItem()V":
+        "moddedmc:player_use_cancel.cancel_matching",
+    "net/minecraft/server/level/ServerPlayer.stopUsingItem()V":
+        "moddedmc:player_use_cancel.cancel_matching",
 }
 EFFECT_MARKERS = tuple(sorted({call.partition(".")[2].split("(", 1)[0].encode()
                                for call in BODY_EFFECTS}))
@@ -169,14 +175,24 @@ def config(row, name, raw):
             return
         if not symbol(obj["package"]):
             raise ValueError("invalid mixin package")
+        plugin = obj.get("plugin")
+        if plugin is not None and plugin != "" and (not symbol(plugin)
+                or not all(part.replace("$", "_").isidentifier() for part in plugin.split("."))):
+            raise ValueError("invalid mixin plugin")
+        # Stage the whole config before it contributes side or plugin evidence.
+        # A later invalid side must not leave an earlier client-only declaration.
+        declared = []
         for side in ("mixins", "client", "server"):
             values = obj.get(side, [])
             if (not isinstance(values, list) or len(values) > 8192
                     or not all(symbol(value) for value in values)):
                 raise ValueError("unsupported mixin entries")
             for value in values:
-                row["sides"][class_id(obj["package"] + "." + value)].add(side)
-        if obj.get("plugin"):
+                declared.append((class_id(obj["package"] + "." + value), side))
+        for owner, side in declared:
+            row["sides"][owner].add(side)
+            row["mixin_admissions"][owner].add(bool(plugin))
+        if plugin:
             row["review"].append(f"{name}: conditional mixin plugin")
     except ValueError:
         row["review"].append(f"{name}: unreadable mixin configuration")
@@ -370,9 +386,16 @@ def record(row, path, result):
                 targets, owners = mixin_targets(mixin, signature, annotation)
                 if not targets:
                     row["review"].append(f"{owner}.{signature}: unresolved {kind} selector")
-                row["hooks"].append(dict(common, kind="mixin", operation=kind, targets=targets,
-                                         target_classes=owners, annotation=annotation, mixin=mixin,
-                                         client_only=client or bool(owners) and all(map(client_target, owners))))
+                hook = dict(common, kind="mixin", operation=kind, targets=targets,
+                            target_classes=owners, annotation=annotation, mixin=mixin,
+                            client_only=client or bool(owners) and all(map(client_target, owners)))
+                admissions = row["mixin_admissions"].get(owner, set())
+                if True in admissions:
+                    # A configured Mixin companion plugin can veto declared
+                    # targets. Do not infer the behavior of shouldApplyMixin(),
+                    # plugin loading, or additional programmatic declarations.
+                    hook["mixin_admission"] = "conditional" if admissions == {True} else "ambiguous"
+                row["hooks"].append(hook)
             elif annotation["@"].startswith((MIXIN + "injection/", EXTRAS + "injector/")):
                 row["review"].append(f"{owner}.{signature}: unsupported {kind}")
         proven_static = {tuple(item) for item in method.get("listener_effects", [])}
@@ -498,9 +521,8 @@ def _scan_inner(entries, trace=(), *, draft_settings=False, include_members=Fals
     seen = set()
     for index, entry in enumerate(entries):
         batch = batches[index in trace]
-        port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
-        row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
-                   modules={}, config={}, links={}, edges=0)
+        row = _init_row(entry)
+        port = row["port"]
         visit = _RowVisitor(batch, row)
         if draft_settings and not (Path(port) / "settings-rules.json").exists():
             import port_settings
@@ -529,8 +551,8 @@ def _scan_inner(entries, trace=(), *, draft_settings=False, include_members=Fals
 
 def _init_row(entry):
     port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
-    return dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
-                modules={}, config={}, links={}, edges=0)
+    return dict(entry, port=port, sides=defaultdict(set), mixin_admissions=defaultdict(set),
+                hooks=[], registrations=[], review=[], raw=[], modules={}, config={}, links={}, edges=0)
 
 
 def _populate_row_metadata(row, release, *, include_members=False):
@@ -549,7 +571,7 @@ def _finalize_rows(rows):
     for row in rows:
         for path, result in sorted(row.pop("raw")):
             record(row, path, result)
-        del row["sides"], row["owners"], row["edges"], row["effect_shadowed"]
+        del row["sides"], row["mixin_admissions"], row["owners"], row["edges"], row["effect_shadowed"]
     return rows
 
 
@@ -628,6 +650,8 @@ def activity(row, hook):
     if hook.get("phase") == "load":
         # Zeta gates play-bus subscriptions separately from loading.
         return "load"
+    if admission := hook.get("mixin_admission"):
+        return admission
     module = row.get("modules", {}).get(hook["owner"])
     return module_default(module) if hook.get("phase") == "play" else "unknown"
 

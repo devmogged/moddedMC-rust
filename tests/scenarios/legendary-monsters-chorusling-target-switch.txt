@@ -40,7 +40,7 @@ wait 1.6
 cmd data get entity bob Health
 await 3 bob has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f
 cmd legendary chorusling find 1025 100 1025
-await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 87, 67, 1,
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 87, 67, 2,
 cmd gamemode creative bob
 reject (?i)panic|panicked|\[bot\] error:
 botselect alice

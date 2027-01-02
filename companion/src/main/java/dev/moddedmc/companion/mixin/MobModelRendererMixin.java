@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
@@ -47,9 +48,14 @@ abstract class MobModelRendererMixin {
         ((CustomEffectGlows.Holder) state).moddedmc$effectGlow(CustomEffectGlows.color(entity, delta));
         var horizontal = MobPresentation.Horizontal.of(entity, presentation);
         ((MobPresentation.HorizontalHolder) state).moddedmc$horizontal(horizontal);
-        var frame = MobModels.frame(presentation, state, delta);
+        var frame = MobModels.frame(entity, presentation, state, delta);
         ((MobModels.Holder) state).moddedmc$mobFrame(frame);
         MobEquipmentAnchors.extract(equipment, frame, entity);
+        // A model with its own death timer still gets the short hit flash.
+        if (frame != null && frame.definition().customDeathAnimation() && state.deathTime > 0) {
+            state.deathTime = 0;
+            state.hasRedOverlay = entity.hurtTime > 0;
+        }
         if (horizontal != null) {
             state.pose = Pose.STANDING;
             state.bedOrientation = null;
@@ -124,10 +130,18 @@ abstract class MobModelRendererMixin {
         }
         if (!living.isInvisible) {
             frame.definition().materials().forEach((name, material) -> {
-                    collector.submitModel(frame.definition().model(), frame.forMaterial(name), pose,
-                            material.renderType(), light, overlay, color, material.uvMapping(frame), 0);
-                    if (glow != 0) CustomEffectGlows.submit(frame.definition().model(), frame.forMaterial(name), pose,
-                            material.texture(), material.uvMapping(frame), glow);
+                int alpha = material.alpha(frame);
+                if (alpha == 0) return;
+                // Submit glow and ghost layers after the opaque body.
+                boolean additive = material.mode() == MobModels.MaterialMode.ADDITIVE;
+                boolean unlit = additive || material.mode() == MobModels.MaterialMode.TRANSLUCENT_EMISSIVE;
+                var pass = unlit ? collector.order(1) : collector;
+                var layer = frame.forMaterial(name);
+                pass.submitModel(frame.definition().model(), layer, pose,
+                        material.renderType(), light, unlit ? OverlayTexture.NO_OVERLAY : overlay,
+                        (alpha << 24) | 0xffffff, material.uvMapping(frame), additive ? outline : 0);
+                if (glow != 0) CustomEffectGlows.submit(frame.definition().model(), layer, pose,
+                        material.texture(), material.uvMapping(frame), glow);
             });
             MobModels.submitAttachments(frame, pose, collector, light, overlay, outline);
             MobEquipmentAnchors.submit(((MobEquipmentAnchors.Holder) living).moddedmc$equipmentAnchors(),

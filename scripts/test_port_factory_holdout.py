@@ -41,6 +41,33 @@ class FactoryHoldout(unittest.TestCase):
                 self.assertEqual(holdout.main(args), 1)
             self.assertIn("Factory evidence drift: demo", errors.getvalue())
 
+    def test_typed_supplier_preserves_legacy_while_sealing_exact_source_and_payload(self):
+        # Source shape observed in pinned Veggies Delight: garlic's fresh Item Properties.
+        garlic = dict(id="veggiesdelight:garlic", path="veggiesdelight:garlic",
+                      caller="sample/ModItems", factory="lambda$static$49",
+                      descriptor="()Lnet/minecraft/world/item/Item;")
+        other = dict(path="other", payload={"arguments": [1]})
+        self.report["factories"] = [garlic, other]
+        before = holdout.summarize(self.report)
+        no_typed = holdout.summarize(self.report, include_typed=True)["typed_factory_operands"]
+        self.assertEqual(no_typed["rows"], 0)
+        enriched = dict(garlic, arguments=[{"descriptor": "Lnet/minecraft/world/item/Item$Properties;",
+                                             "new": "net/minecraft/world/item/Item$Properties"}])
+        self.report["factories"][0] = enriched
+        self.assertEqual(holdout.summarize(self.report), before)
+        proof = holdout.summarize(self.report, include_typed=True)["typed_factory_operands"]
+        self.assertEqual(proof["rows"], 1)
+        self.assertNotEqual(proof["sha256"], no_typed["sha256"])
+        self.assertEqual(proof["sha256"], holdout.fingerprint([{"source": garlic, "arguments": enriched["arguments"]}]))
+        self.report["factories"][0] = dict(enriched, arguments=[{"new": "sample/Other"}])
+        self.assertEqual(holdout.summarize(self.report), before)
+        self.assertNotEqual(holdout.summarize(self.report, include_typed=True)["typed_factory_operands"], proof)
+        self.report["factories"][0] = dict(enriched, builder_operand={"calls": []})
+        self.assertEqual(holdout.summarize(self.report), before)
+        self.assertNotEqual(holdout.summarize(self.report, include_typed=True)["typed_factory_operands"], proof)
+        self.report["factories"][1] = dict(other, payload={"arguments": [2]})
+        self.assertNotEqual(holdout.summarize(self.report), before)
+
     def test_refuse_unpinned_bytes_duplicate_keys_and_wrong_sizes(self):
         with patch.object(holdout.port_factories, "scan") as scan:
             self.jar.write_bytes(b"forgery")

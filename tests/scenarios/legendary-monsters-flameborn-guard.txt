@@ -4,73 +4,105 @@ mods target\mods\legendary-monsters.mmc
 start
 expect moddedmc: loaded legendary-monsters
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 1028.5 102 1023.5
-wait 3
+await 20 \[bot\] teleported to .*1028\.5.*1023\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1050 100 1020 if loaded 1020 100 1039 if loaded 1050 100 1039
 cmd gamerule minecraft:spawn_mobs false
 cmd fill 1020 101 1020 1050 108 1039 minecraft:air
 cmd fill 1020 100 1020 1050 100 1039 minecraft:stone
+cmd tick freeze
+await 10 The game is frozen
 cmd legendary flameborn-guard spawn 1025 101 1025
 await 3 Flameborn Guard spawned: id=[0-9]+, kind=legendary_monsters:flameborn_guard
 cmd tag @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] add flameborn_guard_probe
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:fall
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:trident
-cmd legendary flameborn-guard find 1025 101 1025
-await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0
-cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f,Tags:["flameborn_guard_target"]}
-await 7 sound: entity.iron_golem.hurt
-cmd data get entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,limit=1] Health
-await 3 Iron Golem has the following entity data: [1-9]?[0-9](?:\.[0-9]+)?f
+await 8 \[bot\] sound: entity[.]shulker[.]teleport
+await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=60[.]0/60[.]0 target=None && legendary flameborn-guard find 1025 101 1025
+# Let the Guard enter its normal alternating goal schedule before it can
+# acquire the golem. Its first AI tick always runs a full goal selection.
+cmd tick step 2t
+await-cmd 8 ^Completed overworld game time 1002: \d+ tick\(s\)$ && tick query completed 1002
+await-cmd 8 health=60[.]0/60[.]0 target=None state=Some\(\[76, 77, 70, 71, 1, 0, 0, 1, 58, && legendary flameborn-guard find 1025 101 1025
+# A projectile dodge chooses a random landing. Restore the melee pair
+# two blocks apart, facing away so the sweep must turn its body.
+cmd tp @e[tag=flameborn_guard_probe,limit=1] 1025.5 101 1025.5 90 0
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=flameborn_guard_probe,distance=..0.01]
+# Use a player-built golem so village defenders cannot replace the target mid-sweep.
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,PlayerCreated:1b,Health:100.0f,Tags:["flameborn_guard_target"]}
+await-cmd 8 following entity data: 1b$ && data get entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,limit=1] PlayerCreated
+await-cmd 8 following entity data: 100f$ && data get entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,limit=1] Health
+cmd tick unfreeze
+await-all 7 \[bot\] sound: legendary_monsters:generic_arm_swing && \[bot\] sound: entity[.]iron_golem[.]hurt
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 8 following entity data: 88f$ && data get entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,limit=1] Health
 cmd kill @e[type=minecraft:iron_golem,tag=flameborn_guard_target]
-wait 4
+cmd tick sprint 80t
+await 30 \[bot\].*commands.tick.sprint.report
+# Keep the Guard in target range without carrying chase velocity into the block.
+cmd attribute @e[tag=flameborn_guard_probe,limit=1] minecraft:movement_speed base set 0
 cmd tp @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 1025.5 101 1025.5
 cmd gamemode creative tester
-cmd tp tester 1044.5 101 1025.5 0 0
-wait 0.5
+# Move due south so body yaw and head yaw agree for the behind-target teleport.
+cmd tp tester 1028.5 101 1037.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*1037\.5
 cmd gamemode survival tester
 cmd effect give tester minecraft:resistance 30 4 true
-wait 0.3
+cmd tick sprint 6t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 health=60[.]0/60[.]0 target=Some\([0-9]+\) state=Some\(\[76, 77, 70, 71, 1, 0, 0, [12], 0, && legendary flameborn-guard find 1025 101 1025
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:player_attack
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:player_attack
-wait 0.6
-cmd data get entity @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,x=1044.5,y=101,z=1021.5,distance=..3,limit=1] Pos
-await 3 Wither Skeleton has the following entity data: \[
-cmd legendary flameborn-guard find 1044 101 1021
-await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 target=.* state=Some\(\[76, 77, 70, 71, 1, 4,
+await 8 \[bot\] sound: item[.]shield[.]block
+# Frame 11 teleports four blocks behind the target.
+cmd tick sprint 10t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Completed overworld game time 1010: \d+ tick\(s\)$ && tick query completed 1010
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=flameborn_guard_probe,distance=..0.01]
+cmd tick sprint 1t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Completed overworld game time 1111: \d+ tick\(s\)$ && tick query completed 1111
+cmd data get entity @e[tag=flameborn_guard_probe,limit=1] Pos
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1028.5 101 1033.5 if entity @e[tag=flameborn_guard_probe,distance=..0.01]
+cmd legendary flameborn-guard find 1028 101 1033
+await 3 Flameborn Guard found 1: id=[0-9]+ health=60[.]0/60[.]0 target=Some\([0-9]+\) state=Some\(\[76, 77, 70, 71, 1, 4, 12,
 cmd gamemode creative tester
-wait 3
-cmd legendary flameborn-guard find 1044 101 1021
-await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 target=.* state=Some\(\[76, 77, 70, 71, 1, 0, 0, [12], (?:[0-9]|1[0-9]),
+# After the 26-frame block the cooldown starts at 60. Save with 14 left.
+cmd tick sprint 61t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 10 Flameborn Guard found 1: id=[0-9]+ health=60[.]0/60[.]0 target=None state=Some\(\[76, 77, 70, 71, 1, 0, 0, [12], 14, && legendary flameborn-guard find 1028 101 1033
 bot quit
 stop
 start
 expect moddedmc: loaded legendary-monsters
+cmd tick freeze
+await 10 The game is frozen
 botstart tester
+await 20 \[bot\] joined as tester
 cmd gamemode creative tester
-cmd tp tester 1044.5 101 1025.5 0 0
-wait 0.2
-cmd legendary flameborn-guard find 1044 101 1021
-await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 target=.* state=Some\(\[76, 77, 70, 71, 1, 0, 0, [12], (?:[0-9]|1[0-9]),
+cmd tp tester 1028.5 101 1037.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*1037\.5
+await-cmd 10 Flameborn Guard found 1: id=[0-9]+ health=60[.]0/60[.]0 target=None state=Some\(\[76, 77, 70, 71, 1, 0, 0, [12], 14, && legendary flameborn-guard find 1028 101 1033
+cmd tick unfreeze
 cmd kill @e[type=minecraft:item]
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 1000 minecraft:generic
-wait 2
-cmd legendary flameborn-guard find 1044 101 1021
-await 3 Flameborn Guard found 0:
-cmd execute positioned 1044 101 1021 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item
-await 3 count: [1-7], id: "legendary_monsters:enderitium_gem"
-cmd execute positioned 1044 101 1021 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:bone"}},limit=1] Item
+await-cmd 8 Flameborn Guard found 0: && legendary flameborn-guard find 1028 101 1033
+await-cmd 8 count: [1-7], id: "legendary_monsters:enderitium_gem" && execute positioned 1028 101 1033 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item
+cmd execute positioned 1028 101 1033 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:bone"}},limit=1] Item
 wait 0.5
 reject id: "minecraft:bone"
-cmd execute positioned 1044 101 1021 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:coal"}},limit=1] Item
+cmd execute positioned 1028 101 1033 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:coal"}},limit=1] Item
 wait 0.5
 reject id: "minecraft:coal"
 # A fresh untargeted guard cannot enter its blocking animation. Magic bypasses
 # armor, so the released 0.75 multiplier must turn 8 damage into exactly 6.
-cmd legendary flameborn-guard spawn 1044 101 1021
+cmd legendary flameborn-guard spawn 1028 101 1033
 await 3 Flameborn Guard spawned: id=[0-9]+, kind=legendary_monsters:flameborn_guard
-cmd damage @e[type=minecraft:wither_skeleton,x=1044.5,y=101,z=1021.5,distance=..3,sort=nearest,limit=1] 8 minecraft:magic
-await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=54.0/60.0 && legendary flameborn-guard find 1044 101 1021
+cmd damage @e[type=minecraft:wither_skeleton,x=1028.5,y=101,z=1033.5,distance=..3,sort=nearest,limit=1] 8 minecraft:magic
+await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=54.0/60.0 && legendary flameborn-guard find 1028 101 1033
 reject (?i)panic|panicked|\[bot\] error:|Unknown item
 bot quit
 stop

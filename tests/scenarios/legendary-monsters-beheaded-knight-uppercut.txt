@@ -1,0 +1,41 @@
+# BeheadedKnightEntity$1, 2.2.4. Use the structure knight and let it choose its own attack.
+mods target\mods\legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-beheaded-knight-duel
+# Slow the windup to save after the frame-15 swing, before the frame-18 hit.
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~3 ~ ~
+cmd tick rate 4
+cmd tick unfreeze
+await 35 \[bot\] sound: legendary_monsters:heavy_swing
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 8 following entity data: 20f$ && data get entity watcher Health
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+expect moddedmc: loaded legendary-monsters
+botstart watcher
+await 20 \[bot\] joined as watcher
+# The release persists only sleep and texture. A resumed frame would hit within three ticks.
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=duelist,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~3 ~ ~
+cmd tick sprint 14t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 20f$ && data get entity watcher Health
+cmd tick unfreeze
+await 25 \[bot\] sound: legendary_monsters:heavy_swing
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 4t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 3f$ && data get entity watcher Health
+# SideAreaAttack clears the victim's hurt immunity on a successful hit.
+cmd damage watcher 1 minecraft:generic
+await-cmd 8 following entity data: 2f$ && data get entity watcher Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

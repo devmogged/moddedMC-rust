@@ -6,8 +6,10 @@ use std::{
 use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
-    entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityView},
+    entities::{ENTITY_ALIVE, ENTITY_BLOCKING, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityView},
+    equipment::Equipment,
     mob_ai::{GoalControl, native_target_predicate},
+    mobs::MobHealth,
 };
 
 use crate::{ENTITIES, MOB_AI, MOBS, ancient_guardian::combat, haunted_guard};
@@ -15,10 +17,34 @@ use crate::{ENTITIES, MOB_AI, MOBS, ancient_guardian::combat, haunted_guard};
 const FOLLOW_RANGE: f64 = 30.0;
 const CACHE_TICKS: u64 = 20 * 60 * 5;
 static RULES: OnceLock<GoalControl> = OnceLock::new();
+static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+static HEALTH: OnceLock<MobHealth> = OnceLock::new();
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = RULES.set(moddedmc_api::mob_ai::require_goal_control()?);
+    let equipment = moddedmc_api::equipment::require()?;
+    equipment.require_disable_active_shield()?;
+    let _ = EQUIPMENT.set(equipment);
+    let health = moddedmc_api::mobs::require_health()?;
+    health.require_death_animation()?;
+    let _ = HEALTH.set(health);
     Ok(())
+}
+
+/// SideAreaAttack disables a raised shield after attempting the hit, even on a block.
+pub fn disable_shield(victim: Entity<'_>, ticks: u32) {
+    if victim.flags() & ENTITY_BLOCKING != 0
+        && let Some(equipment) = EQUIPMENT.get()
+    {
+        equipment.disable_active_shield(victim, ticks);
+    }
+}
+
+pub fn die(world: World<'_>, mob: Entity<'_>, pose: &str, ticks: u8) {
+    show(world, mob, pose, "");
+    if let Some(health) = HEALTH.get() {
+        health.set_death_animation_ticks(mob, ticks);
+    }
 }
 
 pub struct Runtime<T>(Mutex<Option<Cache<T>>>);
@@ -199,6 +225,24 @@ pub fn select_target_in_range(
         state.unseen = 0;
     }
     state
+}
+
+pub fn show(world: World<'_>, mob: Entity<'_>, pose: &str, variant: &str) {
+    if let Some(presentation) = crate::PRESENTATION.get() {
+        presentation.set(world, mob, pose, variant);
+    }
+}
+
+pub fn sleep(phase: u32, world: World<'_>, mob: Entity<'_>, asleep: bool, pose: &str) -> bool {
+    use moddedmc_api::mob_ai::goal_phase;
+
+    if phase == goal_phase::START {
+        show(world, mob, pose, "");
+    }
+    if matches!(phase, goal_phase::START | goal_phase::TICK) {
+        hold(mob);
+    }
+    asleep && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
 }
 
 pub fn hold(mob: Entity<'_>) {

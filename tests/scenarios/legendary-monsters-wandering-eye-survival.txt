@@ -13,21 +13,26 @@ wait 2
 cmd gamemode survival bob
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
 cmd fill 1020 100 1020 1035 108 1035 minecraft:air
 cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
 cmd tp bob 1025.5 100 1027.0
+cmd tick freeze
+await 10 The game is frozen
 cmd legendary eye spawn 1025 100 1025
 await 3 Wandering Eye spawned: id=[0-9]+, kind=legendary_monsters:wandering_eye
-wait 0.65
-# Attack frame should be in its first 55-tick window; stop/save while active.
+# Save during windup, before the dash at frame 19 and hit at frame 22.
+cmd tick sprint 12t
+await 10 \[bot\].*commands.tick.sprint.report
 cmd legendary eye find 1025 100 1025
-await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 69, 89, 1,
+await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 69, 89, 1, 13,
 botselect bob
 bot quit
 botselect alice
 bot quit
 stop
-start
+# Keep the saved windup frozen while both players reconnect.
+start frozen
 botstart alice
 wait 2
 cmd gamemode creative alice
@@ -36,12 +41,22 @@ botstart bob
 wait 2
 cmd gamemode survival bob
 cmd tp bob 1025.5 100 1027.0
-wait 1
+await-cmd 5 following entity data: 20f$ && data get entity bob Health
+await-cmd 5 Wandering Eye found 1: .*state=Some\(\[76, 77, 69, 89, 1, 13, && legendary eye find 1025 100 1025
+# Advance frames 13 through 21, then isolate the frame 22 cleave.
+cmd tick sprint 9t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 20f$ && data get entity bob Health
+cmd tick sprint 1t
+await 10 \[bot\].*commands.tick.sprint.report
 cmd legendary eye find 1025 100 1025
 await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0
 # Surviving a source frontal swing on Normal must reduce the original 20 HP.
 # It must not die instantly, take two attacks in the same 55-tick window, or
 # get an extra hit from recreated transient state immediately upon restore.
+await-cmd 5 following entity data: 8f$ && data get entity bob Health
+cmd tick sprint 33t
+await 10 \[bot\].*commands.tick.sprint.report
 cmd execute if entity @a[name=bob,nbt={Health:8.0f}] run say wandering-eye-bob-12-damage
 await 3 wandering-eye-bob-12-damage
 cmd tp bob 1040.5 100 1040.5

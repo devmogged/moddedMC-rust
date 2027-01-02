@@ -33,6 +33,10 @@ pub(crate) const EGGS: &[Egg] = &[
         id: "legendary_monsters:shulker_mimic_spawn_egg", display_name: "Shulker Mimic Spawn Egg",
         carrier: "minecraft:iron_golem_spawn_egg", model: "minecraft:item/iron_golem_spawn_egg",
     } },
+    Egg { kind: "legendary_monsters:overgrown_colossus", rarity: "common", item: Item {
+        id: "legendary_monsters:overgrown_colossus_spawn_egg", display_name: "Overgrown Colossus Spawn Egg",
+        carrier: "minecraft:iron_golem_spawn_egg", model: "minecraft:item/iron_golem_spawn_egg",
+    } },
     Egg { kind: "legendary_monsters:ancient_guardian", rarity: "common", item: Item {
         id: "legendary_monsters:ancient_guardian_spawn_egg", display_name: "Ancient Guardian Spawn Egg",
         carrier: "minecraft:iron_golem_spawn_egg", model: "minecraft:item/iron_golem_spawn_egg",

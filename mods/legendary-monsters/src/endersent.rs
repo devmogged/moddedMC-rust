@@ -46,6 +46,18 @@ enum Attack {
     Teleport,
 }
 
+impl Attack {
+    const fn clip(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Heavy => "ATTACK4",
+            Self::Light => "ATTACK3",
+            Self::Swipe => "ATTACK2",
+            Self::Teleport => "ATTACKTELEPORT",
+        }
+    }
+}
+
 #[derive(Default)]
 struct State {
     pending: Attack,
@@ -63,7 +75,6 @@ struct State {
 static STATES: Runtime<State> = Runtime::new();
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    arena::require()?;
     let _ = TAGS.set(moddedmc_api::tags::require()?);
     moddedmc_api::mobs::require_policies()?;
     moddedmc_api::mobs::require_health()?.require_death_animation()?;
@@ -72,7 +83,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         .require_extension(moddedmc_api::entities::EntitiesExtension::ProjectileIdentity)
 }
 
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn death(world: World<'_>, mob: Entity<'_>) {
+    arena::show(world, mob, "DEATH", "");
     if let Ok(health) = moddedmc_api::mobs::require_health() {
         health.set_death_animation_ticks(mob, DEATH_TICKS);
     }
@@ -183,11 +195,16 @@ fn wake(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 mobs.set_state(mob, AWAKE);
             }
             STATES.with(mob, |state| state.wake = 0);
+            arena::show(world, mob, "AWAKE", "");
             arena::hold(mob);
             false
         }
         goal_phase::TICK => {
             STATES.with(mob, |state| state.wake = state.wake.saturating_add(1));
+            false
+        }
+        goal_phase::STOP => {
+            arena::show(world, mob, "idle", "");
             false
         }
         _ => false,
@@ -237,11 +254,14 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }) == Some(true)
         }
         goal_phase::START => {
-            STATES.with(mob, |state| {
+            if let Some(attack) = STATES.with(mob, |state| {
                 state.attack = state.pending;
                 state.frame = 0;
                 state.destination = None;
-            });
+                state.attack
+            }) {
+                arena::show(world, mob, attack.clip(), "");
+            }
             false
         }
         goal_phase::TICK => {
@@ -249,6 +269,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
+            arena::show(world, mob, "idle", "");
             STATES.with(mob, |state| {
                 match state.attack {
                     Attack::Heavy => state.heavy = 60,
@@ -371,12 +392,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         WAKE => wake(phase, world, mob),
-        SLEEP => {
-            if matches!(phase, goal_phase::START | goal_phase::TICK) {
-                arena::hold(mob);
-            }
-            sleeping(mob) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
-        }
+        SLEEP => arena::sleep(phase, world, mob, sleeping(mob), "SLEEP"),
         ATTACK => attack(phase, world, mob),
         CHASE => arena::chase(
             phase,

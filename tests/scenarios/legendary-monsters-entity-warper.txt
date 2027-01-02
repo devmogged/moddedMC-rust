@@ -8,7 +8,8 @@ botstart alice
 wait 2
 cmd gamemode survival alice
 cmd gamerule minecraft:spawn_mobs false
-cmd forceload add 1025 1025
+cmd forceload add 1018 1018 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1018 104 1018 if loaded 1018 104 1032 if loaded 1032 104 1018 if loaded 1032 104 1032
 cmd fill 1018 104 1018 1032 104 1032 minecraft:stone
 cmd fill 1018 105 1018 1032 109 1032 minecraft:air
 cmd tp alice 1025.5 105 1025.5
@@ -16,7 +17,7 @@ cmd item replace entity alice hotbar.0 with legendary_monsters:entity_warper
 cmd summon minecraft:cow 1028.5 105 1025.5 {NoAI:1b}
 cmd summon minecraft:pig 1024.5 105 1028.5 {NoAI:1b}
 cmd summon minecraft:armor_stand 1028.5 105 1028.5 {NoGravity:1b}
-cmd summon minecraft:item 1026.5 105 1026.5 {Item:{id:"minecraft:diamond",count:1}}
+cmd summon minecraft:item 1026.5 105 1026.5 {PickupDelay:32767s,Item:{id:"minecraft:diamond",count:1}}
 wait 1
 botselect alice
 bot hotbar 0

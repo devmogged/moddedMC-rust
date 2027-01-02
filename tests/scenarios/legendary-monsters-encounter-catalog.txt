@@ -3,20 +3,23 @@ mods target\mods\legendary-monsters.mmc
 start
 expect registered content block legendary_monsters:skeletosaurus_egg \(3 states\)
 botstart hunter
-wait 3
-expect \[bot\] joined as hunter
-cmd tp hunter 1025.5 105 1025.5
-cmd forceload add 1025 1025
-wait 3
+await 20 \[bot\] joined as hunter
+cmd forceload add 1022 1022 1030 1030
+await-cmd 30 ^Test passed$ && execute if loaded 1022 104 1022 if loaded 1030 104 1022 if loaded 1022 104 1030 if loaded 1030 104 1030
 cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
 cmd fill 1022 105 1022 1030 110 1030 minecraft:air
-cmd gamemode survival hunter
 cmd setblock 1026 105 1025 minecraft:crafting_table
+await-cmd 10 ^Test passed$ && execute if block 1026 105 1025 minecraft:crafting_table if block 1025 104 1025 minecraft:stone
+cmd gamemode survival hunter
+cmd tp hunter 1025.5 105 1025.5
+await 30 \[bot\] teleported to .*1025\.5.*105\.0.*1025\.5
 cmd item replace entity hunter hotbar.0 with minecraft:feather 4
 cmd item replace entity hunter hotbar.1 with minecraft:ender_pearl
-wait 1
+bot expect inventory-within 12 slot 37 minecraft:ender_pearl 1
+await 20 ^\[bot\] expect inventory ok slot 37 ender_pearl 1$
 bot use 1026 105 1025 up
-wait 1
+bot expect inventory-within 12 menu 46
+await 20 ^\[bot\] expect inventory ok menu 46$
 bot inventory-click 37 left
 bot inventory-click 2 right
 bot inventory-click 4 right
@@ -24,19 +27,25 @@ bot inventory-click 6 right
 bot inventory-click 8 right
 bot inventory-click 38 left
 bot inventory-click 5 left
-wait 0.5
+bot expect inventory-within 12 slot 0 legendary_monsters:eye_of_air 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:eye_of_air 1$
 bot inventory-click 0 left
 bot inventory-click 39 left
+bot expect inventory-within 12 slot 39 legendary_monsters:eye_of_air 1
+await 20 ^\[bot\] expect inventory ok slot 39 legendary_monsters:eye_of_air 1$
 bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:eye_of_air 0
 await-cmd 5 ^No items were found on player hunter$ && clear hunter minecraft:feather 0
 await-cmd 5 ^No items were found on player hunter$ && clear hunter minecraft:ender_pearl 0
 cmd item replace entity hunter hotbar.0 with minecraft:basalt 6
 cmd item replace entity hunter hotbar.1 with legendary_monsters:dinosaur_bone 2
 cmd item replace entity hunter hotbar.3 with minecraft:bone_block
-wait 1
+bot expect inventory-within 12 slot 39 minecraft:bone_block 1
+await 20 ^\[bot\] expect inventory ok slot 39 bone_block 1$
 bot use 1026 105 1025 up
-wait 1
+bot expect inventory-within 12 menu 46
+await 20 ^\[bot\] expect inventory ok menu 46$
 bot inventory-click 37 left
 bot inventory-click 1 right
 bot inventory-click 3 right
@@ -49,10 +58,14 @@ bot inventory-click 2 right
 bot inventory-click 8 right
 bot inventory-click 40 left
 bot inventory-click 5 left
-wait 0.5
+bot expect inventory-within 12 slot 0 legendary_monsters:skeletosaurus_egg 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:skeletosaurus_egg 1$
 bot inventory-click 0 left
 bot inventory-click 37 left
+bot expect inventory-within 12 slot 37 legendary_monsters:skeletosaurus_egg 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:skeletosaurus_egg 1$
 bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeletosaurus_egg 0
 bot hotbar 0
 bot use 1025 104 1027 up
@@ -79,5 +92,6 @@ botstart hunter
 wait 3
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:eye_of_air 0
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeletosaurus_egg 0
+reject-log (?i)panicked|failed to register|\[bot\] error:
 bot quit
 stop

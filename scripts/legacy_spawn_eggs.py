@@ -7,12 +7,13 @@ from pathlib import Path
 from zipfile import ZipFile
 
 
-def release_colors(port, namespace, release):
-    """Use the generated palette without requiring Java at pack time."""
+def release_colors_with_digest(port, namespace, release):
+    """Use the generated palette and return the exact verified archive digest."""
     path = Path(__file__).resolve().parents[1] / "mods" / port / "release-egg-colors.json"
     palette = json.loads(path.read_text(encoding="utf-8"))
     with release.open("rb") as jar:
-        if hashlib.file_digest(jar, "sha256").hexdigest() != palette["sha256"]:
+        digest = hashlib.file_digest(jar, "sha256").hexdigest()
+        if digest != palette["sha256"]:
             raise ValueError(f"{port}: jar does not match the generated spawn egg colors")
     result = {}
     for key, colors in palette["colors"].items():
@@ -25,7 +26,12 @@ def release_colors(port, namespace, release):
             result[item] = colors
     if not result:
         raise ValueError(f"{port}: no colors for {namespace}")
-    return result
+    return result, digest
+
+
+def release_colors(port, namespace, release):
+    """Use the generated palette without requiring Java at pack time."""
+    return release_colors_with_digest(port, namespace, release)[0]
 
 
 def egg_assets(namespace, eggs, client, version):

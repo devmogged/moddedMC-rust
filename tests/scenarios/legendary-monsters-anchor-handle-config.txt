@@ -1,6 +1,5 @@
-# Seed RunDir/config/legendary-monsters/anchor_handle.txt with
-# damage_multiplier=2 and speed_multiplier=0.5. Run without -Fresh.
 mods target\mods\legendary-monsters.mmc
+config-file ../fixtures/legendary-monsters/weapon-attributes.txt legendary-monsters/anchor_handle.txt
 start
 expect registered content item legendary_monsters:anchor_handle$
 botstart smith

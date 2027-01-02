@@ -46,7 +46,9 @@ cmd tag @e[tag=guardian180,limit=1] add facing_sample
 cmd data merge entity @e[tag=guardian180,limit=1] {NoAI:1b}
 await-cmd 5 following entity data: 1b$ && data get entity @e[tag=guardian180,limit=1] NoAI
 cmd tp @e[tag=guardian180,limit=1] 1024.5 105 1028.5
+# Step while frozen. Check the independent effect clock only after each tick batch ends.
 cmd tick freeze
+await-cmd 10 ^Completed overworld game time 1: [0-9]+ tick\(s\)$ && tick query completed 1
 cmd summon minecraft:pig 1029.5 105 1029.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Tags:["turn_clock"]}
 cmd effect give @e[tag=turn_clock,limit=1] minecraft:glowing 10 0 true
 await-cmd 8 following entity data: 200$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
@@ -62,17 +64,20 @@ cmd damage @e[tag=frost90,limit=1] 10000 minecraft:out_of_world
 await-cmd 8 following entity data: 0f$ && data get entity @e[tag=frost90,limit=1] Health
 cmd damage @e[tag=guardian180,limit=1] 10000 minecraft:out_of_world
 await-cmd 8 following entity data: 0f$ && data get entity @e[tag=guardian180,limit=1] Health
-cmd tick sprint 1t
+cmd tick step 1t
+await-cmd 10 ^Completed overworld game time 2: [0-9]+ tick\(s\)$ && tick query completed 2
 await-cmd 8 following entity data: 199$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
 await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost180,limit=1] Rotation
 await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost90,limit=1] Rotation
 await-cmd 8 following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=guardian180,limit=1] Rotation
-cmd tick sprint 4t
+cmd tick step 4t
+await-cmd 10 ^Completed overworld game time 3: [0-9]+ tick\(s\)$ && tick query completed 3
 await-cmd 8 following entity data: 195$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
 await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost180,limit=1] Rotation
 await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost90,limit=1] Rotation
 await-cmd 8 following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=guardian180,limit=1] Rotation
-cmd tick sprint 7t
+cmd tick step 7t
+await-cmd 10 ^Completed overworld game time 4: [0-9]+ tick\(s\)$ && tick query completed 4
 await-cmd 8 following entity data: 188$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
 await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost180,limit=1] Rotation
 await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost90,limit=1] Rotation

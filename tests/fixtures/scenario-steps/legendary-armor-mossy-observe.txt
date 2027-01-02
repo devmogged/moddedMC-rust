@@ -1,0 +1,6 @@
+# Sample only after the independent effect clock confirms exactly one world tick.
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,gamemode=survival]
+cmd execute if entity @a[name=smith,gamemode=survival] run scoreboard players add #armor_trials armor_cures 1
+cmd execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}] run scoreboard players add #armor_misses armor_cures 1
+cmd effect clear smith minecraft:poison
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:poison"}]}]

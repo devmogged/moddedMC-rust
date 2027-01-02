@@ -3,56 +3,65 @@
 mods target\mods\legendary-monsters.mmc
 start
 expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
 botstart alice
-wait 2
+await 30 alice joined the game
 cmd gamemode creative alice
 cmd tp alice 1028.5 102 1023.5
+await 15 Teleported alice to 1028\.5, 102, 1023\.5
 botstart bob
-wait 2
+await 30 bob joined the game
 cmd gamemode creative bob
 cmd tp bob 1088.5 102 1083.5
-wait 3
-cmd gamerule minecraft:spawn_mobs false
+await 15 Teleported bob to 1088\.5, 102, 1083\.5
+# Teleport success does not mean the chunks for both platforms are loaded.
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1039 101 1020 if loaded 1020 101 1039 if loaded 1039 101 1039 if loaded 1080 101 1080 if loaded 1099 101 1080 if loaded 1080 101 1099 if loaded 1099 101 1099
 cmd fill 1020 101 1020 1039 107 1039 minecraft:air
 cmd fill 1020 100 1020 1039 100 1039 minecraft:stone
+await 15 ^Successfully filled 400 block\(s\)$
 cmd fill 1080 101 1080 1099 107 1099 minecraft:air
 cmd fill 1080 100 1080 1099 100 1099 minecraft:stone
+await 15 ^Successfully filled 400 block\(s\)$
 cmd legendary guard spawn 1025 101 1025
-await 3 Haunted Guard spawned: id=[0-9]+, kind=legendary_monsters:haunted_guard
+await 15 Haunted Guard spawned: id=[0-9]+, kind=legendary_monsters:haunted_guard
 cmd legendary guard spawn 1085 101 1085
-await 3 Haunted Guard spawned: id=[0-9]+, kind=legendary_monsters:haunted_guard
+await 15 Haunted Guard spawned: id=[0-9]+, kind=legendary_monsters:haunted_guard
 cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f}
+await 15 Summoned new Iron Golem
 cmd summon minecraft:iron_golem 1087.5 101 1085.5 {NoAI:1b,Health:100.0f}
-wait 4
-cmd legendary guard find 1025 101 1025
-await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 71, 3,
-cmd legendary guard find 1085 101 1085
-await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 71, 3,
+await 15 Summoned new Iron Golem
+await-cmd 30 ^Haunted Guard found 1: id=[0-9]+ health=50\.0/50\.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 72, 71, 3, [23], && legendary guard find 1025 101 1025
+cmd execute if entity @e[type=minecraft:iron_golem,x=1087.5,y=101,z=1085.5,distance=..2,nbt={NoAI:1b}]
+await 15 ^Test passed[.] Count: 1$
+await-cmd 30 ^Haunted Guard found 1: id=[0-9]+ health=50\.0/50\.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 72, 71, 3, [23], && legendary guard find 1085 101 1085
 botselect alice
 bot quit
 botselect bob
 bot quit
 stop
-start
+# Inspect saved state before AI can initialize it again or move either guard.
+start frozen
+expect moddedmc: loaded legendary-monsters
 botstart alice
-wait 2
+await 30 alice joined the game
 cmd tp alice 1028.5 102 1023.5
+await 15 Teleported alice to 1028\.5, 102, 1023\.5
 botstart bob
-wait 2
+await 30 bob joined the game
 cmd tp bob 1088.5 102 1083.5
-wait 3
-cmd legendary guard find 1025 101 1025
-await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 71, 3,
-cmd legendary guard find 1085 101 1085
-await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 71, 3,
+await 15 Teleported bob to 1088\.5, 102, 1083\.5
+await-cmd 30 ^Haunted Guard found 1: id=[0-9]+ health=50\.0/50\.0 target=.* state=Some\(\[76, 77, 72, 71, 3, [23], && legendary guard find 1025 101 1025
+await-cmd 30 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone if block 1085 100 1085 minecraft:stone
+await-cmd 30 ^Haunted Guard found 1: id=[0-9]+ health=50\.0/50\.0 target=.* state=Some\(\[76, 77, 72, 71, 3, [23], && legendary guard find 1085 101 1085
+cmd tick unfreeze
+await-cmd 15 ^Haunted Guard found 1: id=[0-9]+ health=50\.0/50\.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 72, 71, 3, && legendary guard find 1025 101 1025
 cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
-wait 2
-cmd legendary guard find 1025 101 1025
-await 3 Haunted Guard found 0:
-cmd legendary guard find 1085 101 1085
-await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0
+await 10 ^Applied 100 damage to Wither Skeleton$
+await-cmd 15 ^Haunted Guard found 0: && legendary guard find 1025 101 1025
+await-cmd 15 ^Haunted Guard found 1: id=[0-9]+ health=50\.0/50\.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 72, 71, 3, && legendary guard find 1085 101 1085
 botselect alice
 bot quit
 botselect bob
 bot quit
 stop
+reject-log (?i)panicked|\[bot\] error:|That position is not loaded

@@ -1,0 +1,31 @@
+# 2.2.4 Ancient_GuardianEntity uses the Colossus death event, even from an egg.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await 15 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1019 104 1019 if loaded 1031 104 1031
+cmd fill 1019 104 1019 1031 104 1031 minecraft:stone
+cmd fill 1019 105 1019 1031 113 1031 minecraft:air
+cmd item replace entity keeper hotbar.0 with legendary_monsters:ancient_guardian_spawn_egg
+bot hotbar 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+bot use 1025 104 1025 up
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
+cmd tag @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}] add guardian_sound
+cmd damage @e[tag=guardian_sound,limit=1] 10 minecraft:magic
+await 8 \[bot\] sound: legendary_monsters:ancient_guardian_hurt
+await-cmd 5 following entity data: 160(?:[.]0)?f$ && data get entity @e[tag=guardian_sound,limit=1] Health
+reject-log \[bot\] sound: legendary_monsters:overgrown_colossus_death
+cmd damage @e[tag=guardian_sound,limit=1] 1000 minecraft:out_of_world
+await 8 \[bot\] sound: legendary_monsters:overgrown_colossus_death
+await-cmd 10 ^Test passed[.]?$ && execute unless entity @e[tag=guardian_sound]
+bot quit
+stop
+reject-log \[bot\] sound: (?:legendary_monsters:ancient_guardian_death|(?:minecraft:)?entity[.]iron_golem[.](?:hurt|death))
+reject-log (?i)panicked|failed to register|\[bot\] error:

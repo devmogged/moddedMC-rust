@@ -67,6 +67,8 @@ pub struct Tracked {
     attributes: Values,
     pose: EntityPose,
     health: f32,
+    // Collision uses a provisional value until the first Java health field arrives.
+    saw_health_metadata: bool,
     attach_face: i32,
     peek_target: f32,
     peek: f32,
@@ -163,6 +165,7 @@ impl Tracked {
                         && field == living_entity::DATA_HEALTH_ID.id.get(&version)
                     {
                         self.health = value;
+                        self.saw_health_metadata = true;
                     }
                 }
                 Meta::BLOCK_STATE if self.kind.id == EntityType::BLOCK_DISPLAY.id => {
@@ -244,6 +247,7 @@ impl Entities {
                             attributes: Values::default(),
                             pose: EntityPose::Standing,
                             health: 1.0,
+                            saw_health_metadata: false,
                             attach_face: 0,
                             peek_target: 0.0,
                             peek: 0.0,
@@ -318,6 +322,7 @@ impl Entities {
         enum Filter<'a> {
             Any,
             State(WireState<'a>),
+            TrackedHealth(f32),
             Detached,
             HeldByPlayer,
             Linked(Nearby),
@@ -341,10 +346,19 @@ impl Entities {
         let filter = match filter {
             [] => Filter::Any,
             ["state", state] => Filter::State(WireState::parse(state)?),
+            ["tracked-health", value] => {
+                let health = value
+                    .parse::<f32>()
+                    .map_err(|_| "expected a finite nonnegative tracked health")?;
+                if !health.is_finite() || health < 0.0 {
+                    return Err("expected a finite nonnegative tracked health".into());
+                }
+                Filter::TrackedHealth(health)
+            }
             ["detached"] => Filter::Detached,
             ["linked-to", "self"] => Filter::HeldByPlayer,
             ["linked-to", target @ ..] => Filter::Linked(Nearby::parse(target)?),
-            _ => return Err("expected state, detached or linked-to after entity location".into()),
+            _ => return Err("unknown entity observation after location".into()),
         };
         let mut nearest: Option<(f64, Vector3<f64>)> = None;
         let mut found = 0;
@@ -359,6 +373,9 @@ impl Entities {
                 Filter::State(state) => entity
                     .block_display_state
                     .is_some_and(|actual| state.matches(actual)),
+                Filter::TrackedHealth(health) => {
+                    entity.saw_health_metadata && entity.health.to_bits() == health.to_bits()
+                }
                 // No packet is different from an explicit detach (0 or -1).
                 Filter::Detached => matches!(self.links.get(id), Some(0 | -1)),
                 Filter::HeldByPlayer => self.links.get(id) == Some(&player),

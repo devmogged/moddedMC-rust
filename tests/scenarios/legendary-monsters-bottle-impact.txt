@@ -13,7 +13,10 @@ cmd fill 1024 199 1024 1039 199 1039 minecraft:smooth_stone
 bot physics manual
 cmd tp tester 1026.5 200.1 1026.5 0 20
 await 15 \[bot\] teleported to .*1026\.5.*1026\.5
+bot expect block-within 15 1026 199 1026 minecraft:smooth_stone
+await 20 ^\[bot\] did: expect block-within 15 1026 199 1026 minecraft:smooth_stone$
 bot physics-tick 10
+await 5 ^\[bot\] did: physics-tick 10$
 cmd gamemode survival tester
 cmd summon minecraft:pillager 1026.5 200 1030.5 {Tags:["direct"],NoAI:1b,PersistenceRequired:1b}
 cmd summon minecraft:pillager 1028.5 200 1030.5 {Tags:["nearby"],NoAI:1b,PersistenceRequired:1b}

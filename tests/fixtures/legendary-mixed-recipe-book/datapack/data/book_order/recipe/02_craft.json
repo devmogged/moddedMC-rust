@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["minecraft:stone", "minecraft:amethyst_shard"],
+  "result": {"id": "minecraft:echo_shard"}
+}

@@ -30,6 +30,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -43,6 +44,7 @@ public final class MobModels {
     private static final int MAX_SCATTER_INSTANCES = 512;
     private static volatile Map<Identifier, Definition> definitions = Map.of();
     private static volatile boolean hasAmbientEmitters;
+    private static volatile boolean hasIdleModels;
 
     public interface Holder {
         Frame moddedmc$mobFrame();
@@ -146,14 +148,41 @@ public final class MobModels {
     private record Keyframe(int ticks, List<Transform> transforms) {}
     private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes, JsonArray faces,
                         Vector3f faceNormal) {}
+    public record HealthVariant(float below, String variant) {}
+
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
+                             List<HealthVariant> healthVariants, boolean customDeathAnimation, Float deathYaw,
                              Map<String, Identifier> overlays,
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden,
                              Set<String> baseParts, Map<String, Material> materials, ScatterModel scatter,
                              Map<String, List<Attachment>> overlayAttachments, Float shadowRadius, MobAmbientEmitter ambientParticles,
                              MaterialMode overlayMode, List<MobEquipmentAnchors.Anchor> equipmentAnchors) {
+        public Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
+                             List<HealthVariant> healthVariants, boolean customDeathAnimation,
+                             Map<String, Identifier> overlays,
+                             float scale, List<String> hidden, Map<String, List<String>> variantHidden,
+                             Set<String> baseParts, Map<String, Material> materials, ScatterModel scatter,
+                             Map<String, List<Attachment>> overlayAttachments, Float shadowRadius, MobAmbientEmitter ambientParticles,
+                             MaterialMode overlayMode, List<MobEquipmentAnchors.Anchor> equipmentAnchors) {
+            this(model, texture, variants, healthVariants, customDeathAnimation, null,
+                    overlays, scale, hidden, variantHidden, baseParts, materials, scatter,
+                    overlayAttachments, shadowRadius, ambientParticles, overlayMode, equipmentAnchors);
+        }
+
         public Definition {
+            healthVariants = List.copyOf(healthVariants);
             equipmentAnchors = List.copyOf(equipmentAnchors);
+        }
+
+        public Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
+                          Map<String, Identifier> overlays, float scale, List<String> hidden,
+                          Map<String, List<String>> variantHidden, Set<String> baseParts,
+                          Map<String, Material> materials, ScatterModel scatter,
+                          Map<String, List<Attachment>> overlayAttachments, Float shadowRadius,
+                          MobAmbientEmitter ambientParticles, MaterialMode overlayMode,
+                          List<MobEquipmentAnchors.Anchor> equipmentAnchors) {
+            this(model, texture, variants, List.of(), false, overlays, scale, hidden, variantHidden, baseParts, materials,
+                    scatter, overlayAttachments, shadowRadius, ambientParticles, overlayMode, equipmentAnchors);
         }
 
         /** Existing definitions have no living-equipment anchors. */
@@ -177,24 +206,47 @@ public final class MobModels {
             this(model, texture, variants, overlays, scale, hidden, variantHidden, baseParts, materials,
                     scatter, overlayAttachments, shadowRadius, ambientParticles, MaterialMode.TRANSLUCENT);
         }
+
+        String variantAt(float fraction, String fallback) {
+            for (var rule : healthVariants) {
+                if (fraction < rule.below()) return rule.variant();
+            }
+            return fallback;
+        }
+
+        private String variant(LivingEntity entity, String fallback) {
+            return healthVariants.isEmpty() ? fallback : variantAt(entity.getHealth() / entity.getMaxHealth(), fallback);
+        }
     }
     public record ScatterModel(String part, String prefix, long first, int limit, float[] frequency, float[] phase) {}
     public enum MaterialMode {
-        TRANSLUCENT, EMISSIVE, CUTOUT;
+        TRANSLUCENT, EMISSIVE, CUTOUT, ADDITIVE, TRANSLUCENT_EMISSIVE;
 
         public net.minecraft.client.renderer.rendertype.RenderType renderType(Identifier texture) {
             return switch (this) {
                 case TRANSLUCENT -> RenderTypes.entityTranslucent(texture);
                 case EMISSIVE -> RenderTypes.eyes(texture);
+                case TRANSLUCENT_EMISSIVE -> RenderTypes.entityTranslucentEmissive(texture);
                 case CUTOUT -> RenderTypes.entityCutout(texture);
+                // Static UVs on the vanilla additive, unlit entity pipeline.
+                case ADDITIVE -> RenderTypes.energySwirl(texture, 0, 0);
             };
         }
     }
     public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart,
-                           MobVertexWave vertexWave) {
-        public net.minecraft.client.renderer.rendertype.RenderType renderType() {
-            return mode.renderType(texture);
+                           MobVertexWave vertexWave, MobOpacity opacity, String variant,
+                           net.minecraft.client.renderer.rendertype.RenderType renderType) {
+        public int alpha(Frame frame) {
+            if (!variant.isEmpty() && !variant.equals(frame.variant())) return 0;
+            return opacity.alpha(frame.pose().isEmpty() ? "idle" : frame.pose(), frame.age());
         }
+
+        public Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart,
+                        MobVertexWave vertexWave) {
+            this(texture, mode, parts, uvScalePart, vertexWave, new MobOpacity(1f, Map.of()), "",
+                    mode.renderType(texture));
+        }
+
         public net.minecraft.client.renderer.texture.UvMapping uvMapping(Frame frame) {
             var part = frame.parts().get(uvScalePart);
             if (part == null) return null;
@@ -231,6 +283,7 @@ public final class MobModels {
             }
         }
         definitions = Map.copyOf(next);
+        hasIdleModels = next.values().stream().anyMatch(MobModels::hasIdle);
         hasAmbientEmitters = next.values().stream().anyMatch(definition -> definition.ambientParticles() != null);
     }
 
@@ -251,15 +304,52 @@ public final class MobModels {
                 count, emitter.width(size));
     }
 
-    public static Frame frame(MobPresentation.State presentation, LivingEntityRenderState state, float delta) {
-        if (presentation == null || !Companion.negotiated()) return null;
+    private static boolean hasIdle(Definition definition) {
+        return definition != null && definition.model().clips != null
+                && definition.model().clips.poses().containsKey("idle");
+    }
+
+    public static boolean replacesAmbientEffects(LivingEntity entity) {
+        if (!hasIdleModels) return false;
+        var kind = MobPresentation.trackedKind(entity);
+        return kind != null && hasIdle(definitions.get(kind));
+    }
+
+    public static Frame frame(LivingEntity entity, MobPresentation.State presentation, LivingEntityRenderState state, float delta) {
+        // A mob with disabled AI may never publish a pose. Only a matching
+        // tracked identity and a loaded idle clip can replace its carrier.
+        if (presentation == null) {
+            if (!hasIdleModels) return null;
+            var kind = MobPresentation.trackedKind(entity);
+            if (kind == null) return null;
+            var definition = definitions.get(kind);
+            if (!hasIdle(definition)) return null;
+            var variant = definition.variant(entity, "");
+            var texture = definition.variants().getOrDefault(variant, definition.texture());
+            return new Frame(definition, texture, null, "idle", state.ageInTicks,
+                    state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby, kind, variant);
+        }
+        if (!Companion.negotiated()) return null;
         var definition = definitions.get(presentation.kind());
         if (definition == null) return null;
-        var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
+        var variant = definition.variant(entity, presentation.variant());
+        return presentedFrame(definition, presentation, state, delta, variant, gameTime(delta));
+    }
+
+    static Frame presentedFrame(Definition definition, MobPresentation.State presentation,
+                                LivingEntityRenderState state, float delta, String variant, float gameTime) {
+        // A carrier can retain its interpolated body heading after the server resets
+        // its look. Resolve the authored heading before capturing the model's head angles.
+        if (definition.deathYaw() != null && "death".equals(presentation.pose())) {
+            state.bodyRot = definition.deathYaw();
+            state.yRot = 0;
+            state.xRot = 0;
+        }
+        var texture = definition.variants().getOrDefault(variant, definition.texture());
         return new Frame(definition, texture, definition.overlays().get(presentation.overlay()),
                 presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
-                presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "", null, gameTime(delta),
+                presentation.kind(), variant, presentation.sampledParts(delta), "", null, gameTime,
                 presentation.sampledScatter(delta), definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()),
                 state.ageInTicks, definition.model().cycleAge(presentation.pose(), presentation.age(), delta));
     }
@@ -343,6 +433,48 @@ public final class MobModels {
             }
         }
         return Map.copyOf(result);
+    }
+
+    private static Float deathYaw(JsonObject json) {
+        var value = json.get("death_yaw");
+        if (value == null) return null;
+        if (!customDeathAnimation(json) || !value.isJsonPrimitive()
+                || !value.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("death_yaw requires a custom death animation and numeric yaw");
+        float yaw = finite(value.getAsFloat());
+        if (Math.abs(yaw) > 180) throw new IllegalArgumentException("death_yaw outside [-180, 180]");
+        return yaw;
+    }
+
+    private static boolean customDeathAnimation(JsonObject json) {
+        var flag = json.get("custom_death_animation");
+        if (flag == null) return false;
+        if (!flag.isJsonPrimitive() || !flag.getAsJsonPrimitive().isBoolean()) {
+            throw new IllegalArgumentException("custom_death_animation must be a boolean");
+        }
+        return flag.getAsBoolean();
+    }
+
+    private static List<HealthVariant> healthVariants(JsonObject json, Map<String, Identifier> variants) {
+        if (!json.has("health_variants")) return List.of();
+        var entries = json.getAsJsonArray("health_variants");
+        if (entries.size() > 16) throw new IllegalArgumentException("health variant count");
+        var rules = new ArrayList<HealthVariant>();
+        float previous = 0;
+        for (var entry : entries) {
+            var rule = entry.getAsJsonObject();
+            var threshold = rule.get("below");
+            if (threshold == null || !threshold.isJsonPrimitive() || !threshold.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("health variant fraction");
+            float below = finite(threshold.getAsFloat());
+            var variant = rule.get("variant");
+            if (below <= previous || below > 1 || variant == null || !variant.isJsonPrimitive()
+                    || !variant.getAsJsonPrimitive().isString() || !variants.containsKey(variant.getAsString()))
+                throw new IllegalArgumentException("invalid health variant");
+            rules.add(new HealthVariant(below, variant.getAsString()));
+            previous = below;
+        }
+        return List.copyOf(rules);
     }
 
     private static String name(String value) {
@@ -516,10 +648,14 @@ public final class MobModels {
         }
         Set<String> baseParts = json.has("base_parts")
                 ? Set.copyOf(readHidden(json.getAsJsonArray("base_parts"), models)) : Set.copyOf(models.keySet());
+        var clips = MobClips.read(json.getAsJsonObject("vanilla_animations"), models);
+        var variants = textureKeys(json, textures, "variant_textures");
         var materials = new LinkedHashMap<String, Material>();
         if (json.has("materials")) {
             var layers = json.getAsJsonObject("materials").entrySet();
             if (layers.size() > 8) throw new IllegalArgumentException("material count");
+            var poses = new HashSet<>(animations.keySet());
+            if (clips != null) poses.addAll(clips.poses().keySet());
             for (var entry : layers) {
                 var layer = entry.getValue().getAsJsonObject();
                 var id = texture(layer.get("texture").getAsString());
@@ -528,6 +664,8 @@ public final class MobModels {
                 var mode = switch (layer.get("mode").getAsString()) {
                     case "translucent" -> MaterialMode.TRANSLUCENT;
                     case "emissive" -> MaterialMode.EMISSIVE;
+                    case "translucent_emissive" -> MaterialMode.TRANSLUCENT_EMISSIVE;
+                    case "additive" -> MaterialMode.ADDITIVE;
                     case "cutout" -> MaterialMode.CUTOUT;
                     default -> throw new IllegalArgumentException("material mode");
                 };
@@ -550,7 +688,11 @@ public final class MobModels {
                     if (Math.abs(speed) > 6000) throw new IllegalArgumentException("wave speed");
                     wave = new MobVertexWave(amplitude, phase, speed, spec.get("absolute_y").getAsBoolean());
                 }
-                materials.put(name(entry.getKey()), new Material(id, mode, selected, uvScalePart, wave));
+                String variant = layer.has("variant") ? name(layer.get("variant").getAsString()) : "";
+                if (!variant.isEmpty() && !variants.containsKey(variant))
+                    throw new IllegalArgumentException("unknown material variant");
+                materials.put(name(entry.getKey()), new Material(id, mode, selected, uvScalePart, wave,
+                        MobOpacity.read(layer, poses), variant, mode.renderType(id)));
             }
         }
         ScatterModel scatter = null;
@@ -622,8 +764,8 @@ public final class MobModels {
         }
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents,
                 BabyBoneScales.parse(json, models, scatter == null ? null : scatter.part()),
-                RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part()), loopDurations), base,
-                textureKeys(json, textures, "variant_textures"), overlays,
+                RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part()), loopDurations, clips), base,
+                variants, healthVariants(json, variants), customDeathAnimation(json), deathYaw(json), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
                 java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient,
                 overlayMode, MobEquipmentAnchors.parse(json, models.keySet()));
@@ -676,6 +818,7 @@ public final class MobModels {
         private final Map<String, Integer> loopDurations;
         private final List<BabyBoneScales> babyBoneScales;
         private final List<RigCycle> cycles;
+        private final MobClips clips;
         private MobVertexWave vertexWave;
         private float waveTime;
         private ScatterModel scatterModel;
@@ -702,6 +845,12 @@ public final class MobModels {
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
                     Set<String> holdFinal, Map<String, String> parents, List<BabyBoneScales> babyBoneScales,
                     List<RigCycle> cycles, Map<String, Integer> loopDurations) {
+            this(root, parts, animations, holdFinal, parents, babyBoneScales, cycles, loopDurations, null);
+        }
+
+        NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
+                    Set<String> holdFinal, Map<String, String> parents, List<BabyBoneScales> babyBoneScales,
+                    List<RigCycle> cycles, Map<String, Integer> loopDurations, MobClips clips) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
@@ -710,6 +859,7 @@ public final class MobModels {
             this.babyBoneScales = List.copyOf(babyBoneScales);
             this.cycles = List.copyOf(cycles);
             this.parents = Map.copyOf(parents);
+            this.clips = clips;
         }
 
         boolean applyBonePose(String bone, PoseStack pose) {
@@ -776,6 +926,7 @@ public final class MobModels {
             for (var id : frame.definition().variantHidden().getOrDefault(frame.variant(), List.of())) {
                 parts.get(id).visible = false;
             }
+            if (clips != null) clips.apply(frame);
             applyAnimation(frame);
             RigCycles.apply(cycles, parts, frame.entityAge(), frame.walk(), frame.speed());
             if (frame.baby()) for (var scale : babyBoneScales) scale.apply();

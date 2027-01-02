@@ -1,6 +1,5 @@
 use std::{num::NonZeroU32, sync::OnceLock};
 
-use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
     effects::SOUND_PLAYERS,
@@ -15,13 +14,6 @@ const USE_DURATION: NonZeroU32 = NonZeroU32::new(72_000).unwrap();
 const MIN_DRAW_TICKS: u32 = 16;
 const COOLDOWN_TICKS: u16 = 130;
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
-
-pub fn cooldown_component() -> Value {
-    crate::equipment::compound([
-        ("seconds", Value::Float(f32::from(COOLDOWN_TICKS) / 20.0)),
-        ("cooldown_group", Value::String(ID.to_owned())),
-    ])
-}
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let stacks = stacks::require()?;
@@ -74,6 +66,8 @@ fn fire(context: &mut ItemUse<'_, ItemUseStagePhase>) {
     {
         context.stack.write(&worn);
     }
+    // HandCannonItem starts the cooldown only after firing. A use_cooldown
+    // component would also trigger on a short draw.
     player.player_item_ready(ID, u32::from(COOLDOWN_TICKS));
     let position = view.position.map(|value| value.floor() + 0.5);
     effects.play_sound(

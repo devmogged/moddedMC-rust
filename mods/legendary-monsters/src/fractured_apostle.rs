@@ -1,17 +1,17 @@
 //! Collapsed Kingdom Fractured Apostle, from the pinned 2.2.4 Java release.
-//! Native melee animation, targeting and spell windup work with the stock
-//! Minecraft client; the original seeking Phantom Dagger projectile needs
-//! a shared collision/impact hook and is explicitly not synthesized here.
+//! A cast creates a persistent arrow at frame 18. Damage requires contact.
 
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, fractured};
+use crate::{EFFECTS, MOB_AI, MOBS, arena, fractured};
+
+pub(crate) mod dagger;
 
 pub const ID: &str = "legendary_monsters:fractured_apostle";
 const TARGET: u64 = 0x4c4d_6001;
@@ -30,10 +30,7 @@ const MELEE_DASH_FRAME: u8 = 10;
 const MELEE_HIT_FRAME: u8 = 13;
 const SPELL_TELEGRAPH_FRAME: u8 = 8;
 const SPELL_RELEASE_FRAME: u8 = 18;
-const SWEEP_RANGE: f64 = 1.75;
-const SWEEP_HEIGHT: f64 = 3.0;
 const SWEEP_DAMAGE: f32 = 14.0;
-// Source reference until the host exposes active-shield disabling.
 const MAGIC: [u8; 5] = *b"LMFA\x02";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -152,60 +149,6 @@ fn animation_sound(world: World<'_>, mob: Entity<'_>, sound: &str, pitch: f32) {
     }
 }
 
-fn sweep(world: World<'_>, mob: Entity<'_>) {
-    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
-        return;
-    };
-    let from = view.position;
-    let low = [
-        from[0] - SWEEP_RANGE,
-        from[1] - SWEEP_HEIGHT,
-        from[2] - SWEEP_RANGE,
-    ];
-    let high = [
-        from[0] + SWEEP_RANGE,
-        from[1] + SWEEP_HEIGHT,
-        from[2] + SWEEP_RANGE,
-    ];
-    let mut found: Vec<_> = entities
-        .entities_matching(
-            world,
-            low,
-            high,
-            mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING
-                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
-                | moddedmc_api::abi::ENTITY_NON_LIVING,
-        )
-        .into_iter()
-        .filter(|id| {
-            entities
-                .with_entity(world, *id, |other| {
-                    let view = other.view()?;
-                    if other.flags() & ENTITY_ALIVE == 0
-                        || view.kind & ENTITY_LIVING == 0
-                        || MOBS
-                            .get()
-                            .and_then(|mobs| mobs.kind(other))
-                            .is_some_and(fractured::allies)
-                    {
-                        return None;
-                    }
-                    fractured::forward_sweep(from, view.position, mob.view()?.body_yaw)
-                        .then_some(())
-                })
-                .flatten()
-                .is_some()
-        })
-        .collect();
-    found.sort_unstable();
-    found.dedup();
-    for id in found {
-        ai.attack(world, mob, id, SWEEP_DAMAGE);
-    }
-    animation_sound(world, mob, "minecraft:entity.zombie.attack_iron_door", 1.0);
-}
-
 fn attack_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let current = state(mob);
@@ -222,9 +165,10 @@ fn attack_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::CONTINUE => current.frame != 0,
         goal_phase::START => {
-            if current.frame == 0
-                && let Some(distance) = distance
-            {
+            let mode = if current.frame == 0 {
+                let Some(distance) = distance else {
+                    return false;
+                };
                 // Goal selection was already accepted at CAN_START. Do
                 // not reroll when starting a tick later: preserve the
                 // source's accepted animation even across scheduler ticks.
@@ -234,7 +178,16 @@ fn attack_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     MELEE_MODE
                 };
                 save(mob, Attack { frame: 1, mode });
-            }
+                mode
+            } else {
+                current.mode
+            };
+            let pose = if mode == SPELL_MODE {
+                "trackingProjectileShoot"
+            } else {
+                "attack"
+            };
+            arena::show(world, mob, pose, "");
             ai.stop(mob);
             false
         }
@@ -264,24 +217,25 @@ fn attack_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 animation_sound(world, mob, "legendary_monsters:generic_arm_swing", 1.25);
             }
             if event.melee {
-                sweep(world, mob);
+                fractured::sweep(world, mob, SWEEP_DAMAGE);
             }
             if event.telegraph {
                 animation_sound(world, mob, "minecraft:entity.villager.work_librarian", 1.0);
             }
             if event.release_dagger {
                 animation_sound(world, mob, "minecraft:block.enchantment_table.use", 1.0);
-                // The Java source spawns ThrownPhantomDaggerEntity with a
-                // return target, 0.75 inertia, 50-tick lifetime and damage4.
-                // A generic registered projectile body/impact hook is not
-                // available in the SDK yet; never directly damage the player
-                // from here, which would bypass line of sight and shields.
+                if let Some((target, _)) = enemy {
+                    dagger::release(world, mob, target);
+                }
             }
             false
         }
         goal_phase::STOP => {
             if current.frame == 0 {
                 save(mob, Attack::default());
+                if mob.flags() & ENTITY_ALIVE != 0 {
+                    arena::show(world, mob, "idle", "");
+                }
             }
             false
         }
@@ -354,9 +308,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn death(world: World<'_>, mob: Entity<'_>) {
+    arena::die(world, mob, "death", 60);
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let invalid = RegistrationError::InvalidDefinition;
     let ai = MOB_AI.get().ok_or(invalid)?;
+    MOBS.get().ok_or(invalid)?.on_death(registry, ID, death)?;
     for (key, priority, controls) in [
         (PERSIST, 0, 0),
         (TARGET, 1, goal_control::TARGET),
