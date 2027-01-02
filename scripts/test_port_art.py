@@ -253,6 +253,61 @@ class ArtTest(unittest.TestCase):
             self.assertIn(reason, report["review"]["demo:otter"])
             self.assertFalse(report["rigs"] or report["ready"] or staged)
 
+    def test_equipment_layer_textures_are_required_in_the_served_pack(self):
+        descriptor = "assets/demo/moddedmc/rigs/otter.json"
+        saddle = "assets/gear/textures/otter/saddle.png"
+        chest = "assets/gear/textures/otter/chest.png"
+        rig = {"geometry": "demo:otter", "animations": "demo:otter", "clip": "idle",
+               "texture": "demo:textures/base.png"}
+        package = self.port / "demo.mmc"
+        files = {"assets/demo/geckolib/models/otter.geo.json":
+                 {"minecraft:geometry": [{"bones": [{"name": "body"}]}]},
+                 "assets/demo/geckolib/animations/otter.animation.json": {"animations": {"idle": {}}},
+                 "assets/demo/textures/base.png": PIXEL,
+                 "assets/demo/items/otter.json": {"model": {"type": "minecraft:model", "model": "minecraft:item/paper"}},
+                 saddle: PIXEL, chest: PIXEL}
+        layers = ["gear:textures/otter/saddle.png", "gear:textures/otter/chest.png",
+                  "textures/entity/boat/oak.png", "gear:textures/otter/saddle.png"]
+
+        def inspect(value, assets, client=None):
+            definition = dict(rig, equipment_layers=value)
+            # The actual native package has both layers even when the server omitted one.
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr(descriptor, json.dumps(definition))
+                archive.writestr(saddle, PIXEL)
+                archive.writestr(chest, PIXEL)
+            self.release(assets | {descriptor: definition})
+            report = self.registered(items={"demo:otter": "minecraft:item/paper"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=["demo:otter"],
+                                  packaged=package, served=True, available=True, client=client)[0]
+
+        self.assertEqual(inspect(layers, files)["ready"], ["demo:otter"])
+        client_path = self.port / "reference-client.jar"
+        with zipfile.ZipFile(client_path, "w") as archive:
+            archive.writestr("version.json", '{"id":"26.3"}')
+            archive.writestr("assets/minecraft/models/item/generated.json", "{}")
+            archive.writestr("assets/minecraft/models/item/paper.json", "{}")
+            archive.writestr("assets/minecraft/items/paper.json", "{}")
+        client = port_art.ClientAssets(client_path)
+        self.assertIn("missing stock texture assets/minecraft/textures/entity/boat/oak.png",
+                      inspect(layers, files, client)["review"]["demo:otter"])
+        with zipfile.ZipFile(client_path, "a") as archive:
+            archive.writestr("assets/minecraft/textures/entity/boat/oak.png", PIXEL)
+        self.assertEqual(inspect(layers, files, port_art.ClientAssets(client_path))["ready"], ["demo:otter"])
+        for value, served, reason in (
+                (layers, {k: v for k, v in files.items() if k != saddle}, saddle),
+                (layers, {k: v for k, v in files.items() if k != chest}
+                 | {"assets/other/textures/otter/chest.png": PIXEL}, chest),
+                (layers, files | {chest: b"bad"}, "invalid PNG"),
+                ("gear:textures/otter/chest.png", files, "invalid rig equipment"),
+                ([None], files, "invalid rig texture"),
+                (["textures/../saddle.png"], files, "invalid rig texture"),
+                (["gear:models/item/otter.json"], files, "invalid rig texture")):
+            with self.subTest(value=value, reason=reason):
+                report = inspect(value, served)
+                self.assertFalse(report["ready"] or report["rigs"])
+                self.assertIn(reason, report["review"]["demo:otter"])
+
     def test_block_rig_states_generate_bounded_frame_checks(self):
         keys = [f"demo:moddedmc/display/roost/{i}" for i in range(33)]
         catalog = port_rig_art.descriptors(f"assets/demo/moddedmc/rigs/{k.split(':')[1]}.json" for k in keys)

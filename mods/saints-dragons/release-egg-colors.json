@@ -1,0 +1,77 @@
+{
+  "sha256": "f215b2da83596f94071dec419804c4969c23c3a09853d55a06bed9bf104d5e43",
+  "colors": {
+    "saintsdragons:atroxiia_spawn_egg": [
+      16777215,
+      8421504
+    ],
+    "saintsdragons:barbed_pagif_spawn_egg": [
+      2648407,
+      11001777
+    ],
+    "saintsdragons:cindervane_spawn_egg": [
+      16285719,
+      4280137
+    ],
+    "saintsdragons:draconian_swarm_spawn_egg": [
+      0,
+      16777215
+    ],
+    "saintsdragons:hakuguma_spawn_egg": [
+      15064786,
+      9859902
+    ],
+    "saintsdragons:ignivorus_spawn_egg": [
+      657930,
+      5921370
+    ],
+    "saintsdragons:ivy_the_merchant_spawn_egg": [
+      7035723,
+      12755578
+    ],
+    "saintsdragons:latcher_spawn_egg": [
+      0,
+      16777215
+    ],
+    "saintsdragons:moop_spawn_egg": [
+      9226184,
+      15918520
+    ],
+    "saintsdragons:mossback_spawn_egg": [
+      5205818,
+      12043370
+    ],
+    "saintsdragons:nulljaw_spawn_egg": [
+      1184024,
+      8293286
+    ],
+    "saintsdragons:raevyx_spawn_egg": [
+      0,
+      9109504
+    ],
+    "saintsdragons:stegonaut_spawn_egg": [
+      10390384,
+      7424172
+    ],
+    "saintsdragons:sylvestria_spawn_egg": [
+      6584898,
+      14865832
+    ],
+    "saintsdragons:varasuchus_spawn_egg": [
+      8690521,
+      15257204
+    ],
+    "saintsdragons:volitans_spawn_egg": [
+      3042170,
+      10146009
+    ],
+    "saintsdragons:whettled_spawn_egg": [
+      0,
+      16777215
+    ],
+    "saintsdragons:winged_spawn_egg": [
+      0,
+      16777215
+    ]
+  }
+}

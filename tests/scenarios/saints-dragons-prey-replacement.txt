@@ -1,0 +1,51 @@
+# Replacement diets must remove the old prey as well as add the new one.
+mods target/mods/saints-dragons.mmc
+datapack tests/scenarios/saints-dragons-fixtures/hunt-tags hunt-tags
+start
+cmd datapack enable "file/hunt-tags" last
+await 10 Loaded datapack 'hunt-tags'
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd tp tester 1030.5 100 1029.5
+cmd forceload add 1013 1013 1037 1037
+await-cmd 45 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Keep this ground hunting fixture below the flight ceiling.
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd cindervane spawn 1025 100 1025
+await 10 cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] add hunter
+await 10 Added tag 'hunter'
+cmd tp @e[tag=hunter,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+cmd data merge entity @e[tag=hunter,limit=1] {data:{"saintsdragons:hunger":{Hunger:60}}}
+await 10 Modified entity data
+cmd summon minecraft:chicken 1025.5 100 1028 {NoAI:1b,Tags:["prey"],attributes:[{id:"minecraft:max_health",base:100d}],Health:100f}
+await 10 Summoned new Chicken
+# Give the hunter two prey scans. Chicken is no longer on the menu.
+cmd tick sprint 175t
+await 30 \[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 5 Chicken has the following entity data: 100f$ && data get entity @e[tag=prey,limit=1] Health
+await-cmd 5 attack=none fire=idle target=none; && cindervane find 1025 100 1025
+cmd kill @e[tag=prey]
+await 5 Killed Chicken
+cmd tp @e[tag=hunter,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
+cmd summon minecraft:pig 1025.5 100 1028 {NoAI:1b,Tags:["added"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+await 10 Summoned new Pig
+await-cmd 22 target=pig; && cindervane find 1025 100 1025
+await-cmd 15 Pig has the following entity data: (?:[0-9]{1,2}|[1-4][0-9]{2}|50[0-9]|51[01])(?:\.\d+)?f$ && data get entity @e[tag=added,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

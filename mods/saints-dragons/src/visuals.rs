@@ -1,5 +1,9 @@
 //! Dragon animation state and stock-client model attached to the living carrier.
 
+mod cindervane_layers;
+mod hunt_clips;
+pub(crate) mod mounted_meters;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -66,6 +70,8 @@ struct Rig {
     dive_hold: Option<u8>,
     bank: Option<[f32; 2]>,
     beaming: bool,
+    beam_energy: Option<crate::combat_raevyx::RiderBeamEnergy>,
+    meters: Option<mounted_meters::Meters>,
 }
 
 struct Pose {
@@ -123,6 +129,10 @@ impl Pose {
             return clip;
         }
         self.transition = None;
+        Self::locomotion(view, autonomous_landing)
+    }
+
+    fn locomotion(view: EntityView, autonomous_landing: Option<bool>) -> &'static str {
         let speed = view.motion[0].hypot(view.motion[2]);
         let vertical = view.motion[1];
         if view.on_ground {
@@ -189,7 +199,10 @@ fn hurt_animation_ticks(kind: &str) -> Option<u64> {
         "saintsdragons:stegonaut" => 25,
         "saintsdragons:raevyx" | "saintsdragons:volitans" => 17,
         "saintsdragons:atroxiia" => 15,
+        "saintsdragons:hakuguma" => 17,
+        "saintsdragons:sylvestria" => 20,
         "saintsdragons:nulljaw" => 13,
+        crate::barbed_pagif::KIND => 6,
         _ => return None,
     })
 }
@@ -212,16 +225,31 @@ pub(crate) fn interaction_eat(world: World<'_>, mob: Entity<'_>, species: &str) 
         .insert(mob.id(), display_tick(world) + ticks);
 }
 
+// 0.9.88 animation.<species>.eat, in 20 Hz ticks rounded up to the
+// end of the clip. A later successful bite restarts this controller.
 fn interaction_eat_ticks(species: &str) -> Option<u64> {
     match species {
         "stegonaut" => Some(21),
         "nulljaw" => Some(51),
-        _ => None,
+        "sylvestria" => Some(28),
+        _ => hunt_clips::ticks(species),
     }
 }
 
-fn eat_clip(until: Option<u64>, now: u64) -> Option<&'static str> {
-    until.filter(|&until| now < until).map(|_| "eat")
+fn interaction_clip(id: i32, species: &str, now: u64) -> Option<&'static str> {
+    if species == "baby_sylvestria" {
+        return crate::baby::sylvestria_eating_clip(id);
+    }
+    if let Some(hurt) = hurt_clip(id, now) {
+        return Some(hurt);
+    }
+    interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species))?;
+    INTERACTION_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .filter(|until| now < **until)
+        .map(|_| "eat")
 }
 
 static STACKS: LazyLock<[Vec<u8>; PARTS]> = LazyLock::new(|| {
@@ -253,6 +281,8 @@ struct RigLink {
     dive_hold: Option<u8>,
     bank: Option<[f32; 2]>,
     beaming: bool,
+    beam_energy: Option<crate::combat_raevyx::RiderBeamEnergy>,
+    meters: Option<mounted_meters::Meters>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -277,6 +307,80 @@ impl From<&'static str> for RigAnimation {
     }
 }
 
+fn sylvestria_bones(baby: bool, appearance: &Appearance) -> HashMap<String, Value> {
+    let (horns, moss) = appearance.grown.unwrap_or((true, true));
+    let mut bones = HashMap::with_capacity(if baby { 4 } else { 19 });
+    let (male, female) = if baby {
+        (
+            ["male_horn_left", "male_horn_right"],
+            ["female_horn_left", "female_horn_right"],
+        )
+    } else {
+        (
+            ["left_male_horn", "right_male_horn"],
+            ["lefthorn", "righthorn"],
+        )
+    };
+    let mut visible = |name: &str, value: bool| {
+        bones.insert(
+            name.to_owned(),
+            Value::Compound(HashMap::from([(
+                "visible".to_owned(),
+                Value::Byte(i8::from(value)),
+            )])),
+        );
+    };
+    for name in male {
+        visible(name, horns && !appearance.female);
+    }
+    for name in female {
+        visible(name, horns && appearance.female);
+    }
+    if !baby {
+        // Keep the embedded space in "male_ foliage_layer" from the release geometry.
+        for name in [
+            "foliage_layer8",
+            "foliage_layer7",
+            "foliage_layer6",
+            "foliage_layer5",
+            "foliage_layer",
+            "foliage_layer12",
+            "foliage_layer2",
+            "male_ foliage_layer",
+            "male_foliage_layer2",
+            "foliage_layer4",
+            "foliage_layer13",
+            "foliage_layer3",
+            "foliage_layer9",
+            "foliage_layer10",
+            "foliage_layer11",
+        ] {
+            visible(name, moss);
+        }
+    }
+    bones
+}
+
+fn display_frame(mut frame: ItemDisplay, species: &str, appearance: &Appearance) -> ItemDisplay {
+    // Juvenile geometry already describes a smaller animal. The logical carrier's
+    // collision scale is independent from the renderer's gender scale.
+    if matches!(species, "sylvestria" | "baby_sylvestria") && !appearance.female {
+        frame.scale *= 0.78;
+    }
+    frame
+}
+
+fn rig_texture(species: &str, appearance: &Appearance) -> Option<String> {
+    // VarasuchusModel.getBabyTexture consults the pending adult variant only for Void-Kissed.
+    if species == "baby_varasuchus"
+        && let Some(key) = appearance.texture("varasuchus")
+        && matches!(key.as_str(), "void_kissed" | "void_kissed_female")
+    {
+        return Some(key);
+    }
+    appearance.texture(species)
+}
+
 fn body_stack(
     species: &str,
     animation: RigAnimation,
@@ -291,7 +395,7 @@ fn body_stack(
         format!("baby_mossback.animation.{clip}")
     } else if matches!(
         name,
-        "latcher" | "winged" | "whettled" | crate::ivy::SPECIES
+        "latcher" | "winged" | "whettled" | "barbed_pagif" | crate::ivy::SPECIES
     ) {
         format!("{name}.animation.{clip}")
     } else {
@@ -317,7 +421,14 @@ fn body_stack(
     if let Some(layers) = layers {
         let clips = [
             ("movement".to_owned(), layers.movement),
-            (format!("{name}Action"), layers.action),
+            (
+                if name == "barbed_pagif" {
+                    "action".to_owned()
+                } else {
+                    format!("{name}Action")
+                },
+                layers.action,
+            ),
             (format!("{name}FastAction"), layers.fast_action),
             ("flight".to_owned(), layers.flight),
             (format!("{name}AirAction"), layers.air_action),
@@ -328,7 +439,11 @@ fn body_stack(
             clip.map(|clip| {
                 (
                     controller,
-                    Value::String(format!("animation.{name}.{clip}")),
+                    Value::String(if name == "barbed_pagif" {
+                        format!("{name}.animation.{clip}")
+                    } else {
+                        format!("animation.{name}.{clip}")
+                    }),
                 )
             })
         })
@@ -359,9 +474,37 @@ fn body_stack(
             "moddedmc:rig_beaming".to_owned(),
             Value::Byte(i8::from(link.beaming)),
         );
+        if species == "raevyx"
+            && !link.dying
+            && link.mount == link.owner
+            && link.mount >= 0
+            && let Some(energy) = link.beam_energy
+        {
+            custom.insert(
+                "saintsdragons:beam_energy".to_owned(),
+                Value::Float(energy.unit()),
+            );
+            custom.insert(
+                "saintsdragons:melee_secondary".to_owned(),
+                Value::Byte(i8::from(energy.secondary())),
+            );
+        }
     }
-    if let Some(texture) = appearance.texture(species) {
+    if !link.dying
+        && link.mount >= 0
+        && link.mount == link.owner
+        && let Some(meters) = link.meters
+    {
+        meters.write(species, &mut custom);
+    }
+    if let Some(texture) = rig_texture(species, appearance) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
+    }
+    if name == "sylvestria" {
+        custom.insert(
+            "moddedmc:rig_bones".to_owned(),
+            Value::Compound(sylvestria_bones(species == "baby_sylvestria", appearance)),
+        );
     }
     if link.sneak_descends {
         custom.insert(
@@ -570,7 +713,30 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     }
                 }
             });
-        layered_interaction("cindervane", clip, None, hurt_clip(mob.id(), now))
+        // Baby Cindervanes have a separate rig and leave ai::tick before this path.
+        // Only the matched original-assets pack declares the additional controllers.
+        let layers = if cfg!(feature = "original-assets")
+            && !view.on_ground
+            && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
+        {
+            cindervane_layers::active(clip, || {
+                let in_flight = crate::combat::cindervane_combat_air(mob)
+                    || crate::flight::released_active(mob.id())
+                    || crate::rider_flight::airborne(mob.id(), tick_count());
+                in_flight.then(|| {
+                    crate::rider_flight::visual_clip(mob.id(), tick_count())
+                        .unwrap_or_else(|| Pose::locomotion(view, landing))
+                })
+            })
+        } else {
+            None
+        };
+        layered_interaction(
+            "cindervane",
+            clip,
+            layers,
+            interaction_clip(mob.id(), "cindervane", now),
+        )
     });
 }
 
@@ -613,6 +779,12 @@ pub(crate) fn tick_species_layered(
     if mob.flags() & ENTITY_ALIVE == 0 {
         return;
     }
+    let (clip, layers) = if matches!(species, "sylvestria" | "baby_sylvestria") && layers.is_none()
+    {
+        crate::rider_flight::sylvestria::display(world, mob, species, clip)
+    } else {
+        (clip, layers)
+    };
     if matches!(species, "raevyx" | "ignivorus" | "volitans") {
         crate::particles::flight_effects(world, mob, view, Some(clip));
     }
@@ -664,20 +836,12 @@ pub(crate) fn tick_species_layered(
     };
     draw(world, mob, species, view, &[description], |_| {
         let now = display_tick(world);
-        let eat =
-            if interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species)).is_some() {
-                eat_clip(
-                    INTERACTION_EAT
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .get(&mob.id())
-                        .copied(),
-                    now,
-                )
-            } else {
-                None
-            };
-        layered_interaction(species, clip, layers, hurt_clip(mob.id(), now).or(eat))
+        layered_interaction(
+            species,
+            clip,
+            layers,
+            interaction_clip(mob.id(), species, now),
+        )
     });
 }
 
@@ -687,11 +851,52 @@ fn layered_interaction(
     layers: Option<AnimationLayers>,
     interaction: Option<&'static str>,
 ) -> RigAnimation {
+    if matches!(species, "sylvestria" | "baby_sylvestria") {
+        let mut tracks = layers.unwrap_or_default();
+        if tracks.movement.is_none() && tracks.flight.is_none() {
+            if species == "sylvestria"
+                && matches!(
+                    clip,
+                    "takeoff"
+                        | "glide_down"
+                        | "fly_idle"
+                        | "flap"
+                        | "sprint_flap"
+                        | "fly_glide"
+                        | "landing"
+                )
+            {
+                tracks.flight = Some(clip);
+            } else {
+                tracks.movement = Some(clip);
+            }
+        }
+        tracks.interaction = interaction.or(tracks.interaction);
+        return RigAnimation {
+            clip: tracks.interaction.unwrap_or(clip),
+            layers: Some(tracks),
+        };
+    }
+    if species == "barbed_pagif" {
+        let mut tracks = layers.unwrap_or_default();
+        tracks.action = tracks.action.or(interaction);
+        return RigAnimation {
+            clip: tracks.action.unwrap_or(clip),
+            layers: Some(tracks),
+        };
+    }
     let layers = layers
         .or_else(|| {
             (matches!(
                 species,
-                "cindervane" | "atroxiia" | "ignivorus" | "nulljaw" | "raevyx" | "stegonaut"
+                "cindervane"
+                    | "atroxiia"
+                    | "ignivorus"
+                    | "nulljaw"
+                    | "raevyx"
+                    | "stegonaut"
+                    | "hakuguma"
+                    | "baby_hakuguma"
             ))
             .then_some(AnimationLayers {
                 movement: Some(clip),
@@ -729,8 +934,10 @@ fn draw(
                 .any(|&id| crate::combat::holding(mob, id))
         });
     let mount_id = if grabbed { -1 } else { mob.id() };
-    let sneak_descends = matches!(species, "cindervane" | "ignivorus" | "raevyx" | "volitans")
-        && !grabbed
+    let sneak_descends = matches!(
+        species,
+        "cindervane" | "ignivorus" | "raevyx" | "volitans" | "sylvestria"
+    ) && !grabbed
         && crate::MOBS
             .get()
             .is_some_and(|mobs| !mobs.passengers(mob).is_empty())
@@ -743,19 +950,50 @@ fn draw(
             } else {
                 crate::rider_flight::airborne(mob.id(), tick_count())
             });
+    let (pitch_key, beaming, beam_energy) = if species == "raevyx" {
+        let (pitch, active, energy) = crate::combat_raevyx::rig_inputs(mob);
+        (Some(pitch), active, energy)
+    } else {
+        (None, false, None)
+    };
     let link = RigLink {
         owner: mob.id(),
         mount: mount_id,
         sneak_descends,
         dying: false,
-        pitch_key: (species == "raevyx").then(|| crate::combat_raevyx::rider_key_pitch(mob)),
+        pitch_key,
         bank: (species == "raevyx").then(|| crate::combat::raevyx_bank_sample(mob)),
-        beaming: species == "raevyx" && crate::combat_raevyx::beaming(mob),
+        beaming,
+        beam_energy,
+        meters: if matches!(species, "ignivorus" | "volitans") {
+            crate::MOBS
+                .get()
+                .and_then(|mobs| mobs.passengers(mob).first().copied())
+                .and_then(|id| {
+                    // No attack input is required for a valid mount to show the full, idle gauge.
+                    let owns = entities.with_entity(world, id, |p| {
+                        p.vehicle() == Some(mob.id()) && crate::taming::is_owner(mob, p)
+                    }) == Some(true);
+                    if !owns {
+                        return None;
+                    }
+                    match species {
+                        "ignivorus" => crate::combat_ignivorus::rig_meters(mob, id),
+                        "volitans" => crate::combat_volitans::rig_meters(mob, id),
+                        _ => None,
+                    }
+                })
+        } else {
+            None
+        },
         dive_hold: (species == "raevyx")
             .then(|| crate::rider_flight::dive_hold(mob.id(), tick_count())),
     };
     let hidden = species == "nulljaw" && crate::combat_nulljaw::cloaked(mob);
-    let equipment = if matches!(species, "cindervane" | "atroxiia" | "stegonaut") {
+    let equipment = if matches!(
+        species,
+        "cindervane" | "atroxiia" | "stegonaut" | "hakuguma"
+    ) {
         crate::taming::visual_equipment(mob)
     } else {
         0
@@ -775,6 +1013,17 @@ fn draw(
                 rig.pose = Pose::new(view);
             }
             let mut animation = select(&mut rig.pose);
+            if species == "sylvestria"
+                && let Some((clip, aerial)) = crate::combat_sylvestria::clip(mob)
+            {
+                animation.clip = clip;
+                let layers = animation.layers.get_or_insert_default();
+                if aerial {
+                    layers.flight = Some(clip);
+                } else {
+                    layers.movement = Some(clip);
+                }
+            }
             crate::audio::tick_clip(world, mob, species, view, animation.clip, tick_count());
             if species == "nulljaw" {
                 animation.clip =
@@ -794,6 +1043,8 @@ fn draw(
                 || rig.dive_hold != link.dive_hold
                 || rig.bank != link.bank
                 || rig.beaming != link.beaming
+                || rig.beam_energy != link.beam_energy
+                || rig.meters != link.meters
                 || rig.hidden != hidden)
                 && displays.set_item(
                     world,
@@ -812,6 +1063,8 @@ fn draw(
                 rig.dive_hold = link.dive_hold;
                 rig.bank = link.bank;
                 rig.beaming = link.beaming;
+                rig.beam_energy = link.beam_energy;
+                rig.meters = link.meters;
             }
             if species_changed {
                 // A juvenile Cindervane has one display; its adult has five.
@@ -824,6 +1077,7 @@ fn draw(
             }
             if species_changed || (now + mob.id() as u64).is_multiple_of(2) {
                 for (i, &description) in descriptions.iter().enumerate() {
+                    let description = display_frame(description, species, &appearance);
                     if rig.ids[i] == 0
                         || species_changed
                         || rig.frames[i].position != description.position
@@ -861,6 +1115,8 @@ fn draw(
                                 rig.dive_hold = link.dive_hold;
                                 rig.bank = link.bank;
                                 rig.beaming = link.beaming;
+                                rig.beam_energy = link.beam_energy;
+                                rig.meters = link.meters;
                             }
                         }
                         rig.frames[i] = description;
@@ -876,6 +1132,17 @@ fn draw(
         } else {
             let mut pose = Pose::new(view);
             let mut animation = select(&mut pose);
+            if species == "sylvestria"
+                && let Some((clip, aerial)) = crate::combat_sylvestria::clip(mob)
+            {
+                animation.clip = clip;
+                let layers = animation.layers.get_or_insert_default();
+                if aerial {
+                    layers.flight = Some(clip);
+                } else {
+                    layers.movement = Some(clip);
+                }
+            }
             crate::audio::tick_clip(world, mob, species, view, animation.clip, tick_count());
             if species == "nulljaw" {
                 animation.clip =
@@ -885,6 +1152,7 @@ fn draw(
             let body = body_stack(species, animation, &appearance, link, hidden, equipment);
             let mut ids = [0; PARTS];
             for (i, description) in descriptions.iter().enumerate() {
+                let description = &display_frame(*description, species, &appearance);
                 if let Some(id) =
                     displays.spawn_item(world, if i == 0 { &body } else { &STACKS[i] }, description)
                 {
@@ -900,7 +1168,13 @@ fn draw(
                 ids,
                 seen: now,
                 last_refresh: now,
-                frames: std::array::from_fn(|i| *descriptions.get(i).unwrap_or(&descriptions[0])),
+                frames: std::array::from_fn(|i| {
+                    display_frame(
+                        *descriptions.get(i).unwrap_or(&descriptions[0]),
+                        species,
+                        &appearance,
+                    )
+                }),
                 pose,
                 animation,
                 species: species.to_owned(),
@@ -913,6 +1187,8 @@ fn draw(
                 dive_hold: link.dive_hold,
                 bank: link.bank,
                 beaming: link.beaming,
+                beam_energy: link.beam_energy,
+                meters: link.meters,
             });
             true
         }
@@ -963,23 +1239,36 @@ pub fn sweep(world: World<'_>, time: u64, _events: &[ContentEvent]) {
         });
 }
 
-/// DragonEntity.tickDeath and IvyTheDragonMerchant.tickDeath, release 0.9.88.
-fn death_animation(species: &str, recruited: bool) -> (&'static str, u8) {
-    match species.strip_prefix("baby_").unwrap_or(species) {
+/// DragonEntity.tickDeath and IvyTheDragonMerchant.tickDeath.
+fn death_animation(species: &str, recruited: bool) -> (RigAnimation, u8) {
+    let (clip, ticks) = match species.strip_prefix("baby_").unwrap_or(species) {
         "cindervane" => ("die", 50),
         "ignivorus" => ("die", 80),
         "varasuchus" => ("die", 56),
         "stegonaut" => ("die", 43),
         "raevyx" => ("die", 62),
         "volitans" => ("die", 55),
-        "atroxiia" => ("die", 40),
+        "atroxiia" | "hakuguma" => ("die", 40),
         "nulljaw" => ("die", 44),
+        "sylvestria" => {
+            // 1.0.0c DieAbility stops locomotion and triggers the interaction controller.
+            // Sylvestria keeps the final frame until the longer death sound finishes.
+            let animation = RigAnimation {
+                clip: "die",
+                layers: Some(AnimationLayers {
+                    interaction: Some("die"),
+                    ..Default::default()
+                }),
+            };
+            return (animation, 51);
+        }
         "latcher" | "winged" | "whettled" => ("die", 20),
         "ivy_oleander" if recruited => ("die", 32),
         "ivy_oleander" => ("actually_die", 76),
         // These released animation files do not contain a death clip.
         _ => ("idle", 20),
-    }
+    };
+    (clip.into(), ticks)
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
@@ -1005,7 +1294,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         } else {
             name.to_owned()
         };
-    let (clip, ticks) = death_animation(&species, crate::taming::is_tamed(mob));
+    let (animation, ticks) = death_animation(&species, crate::taming::is_tamed(mob));
     if let Some(health) = crate::MOB_HEALTH.get() {
         health.set_death_animation_ticks(mob, ticks);
     }
@@ -1027,7 +1316,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 &species,
                 view,
                 &frames(view, display_tick(world), false, 0.0, 0.0),
-                |_| clip.into(),
+                |_| animation,
             );
         } else {
             let description = ItemDisplay {
@@ -1039,7 +1328,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 context: 0,
                 interpolation: 2,
             };
-            draw(world, mob, &species, view, &[description], |_| clip.into());
+            draw(world, mob, &species, view, &[description], |_| animation);
         }
     }
     let mut all = RIGS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1066,6 +1355,8 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         dive_hold: None,
         bank: None,
         beaming: false,
+        beam_energy: None,
+        meters: None,
     };
     let appearance = rig
         .appearance
@@ -1076,14 +1367,14 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         rig.ids[0],
         &body_stack(
             &rig.species,
-            clip.into(),
+            animation,
             &appearance,
             link,
             false,
             rig.equipment,
         ),
     );
-    rig.animation = clip.into();
+    rig.animation = animation;
     rig.hidden = false;
     mob.add_effect(
         "minecraft:invisibility",
@@ -1180,4 +1471,240 @@ pub fn is_display(id: i32) -> bool {
                 .unwrap_or_else(PoisonError::into_inner)
                 .values()
                 .any(|dying| dying.rig.ids.contains(&id)))
+}
+
+#[cfg(test)]
+mod mounted_beam_wire {
+    use super::*;
+    use crate::combat_raevyx::RiderBeamEnergy;
+
+    fn fields(species: &str, link: RigLink) -> HashMap<String, Value> {
+        let bytes = body_stack(
+            species,
+            "idle".into(),
+            &Appearance::default(),
+            link,
+            false,
+            0,
+        );
+        let mut stack: HashMap<String, Value> = fastnbt::from_bytes(&bytes).unwrap();
+        let Some(Value::Compound(mut components)) = stack.remove("components") else {
+            panic!("missing components")
+        };
+        let Some(Value::Compound(data)) = components.remove("minecraft:custom_data") else {
+            panic!("missing custom_data")
+        };
+        data
+    }
+
+    #[test]
+    fn varasuchus_hatchling_uses_pending_void_kissed_and_current_gender() {
+        for (variant, female, expected) in [
+            (0, false, None),
+            (0, true, Some("default_female")),
+            (1, false, Some("void_kissed")),
+            (1, true, Some("void_kissed_female")),
+        ] {
+            let appearance: Appearance = serde_json::from_value(serde_json::json!({
+                "variant": variant, "female": female
+            }))
+            .unwrap();
+            assert_eq!(
+                rig_texture("baby_varasuchus", &appearance).as_deref(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn sylvestria_sex_and_regrowth_select_actual_release_bones() {
+        for female in [false, true] {
+            for horns in [false, true] {
+                for moss in [false, true] {
+                    let mut appearance = Appearance::default();
+                    appearance.female = female;
+                    appearance.grown = Some((horns, moss));
+                    let adult = sylvestria_bones(false, &appearance);
+                    let baby = sylvestria_bones(true, &appearance);
+                    let visible = |bones: &HashMap<String, Value>, key: &str| {
+                        let Value::Compound(row) = &bones[key] else {
+                            panic!("expected bone map")
+                        };
+                        matches!(row["visible"], Value::Byte(1))
+                    };
+                    assert_eq!(adult.len(), 19);
+                    assert_eq!(baby.len(), 4);
+                    assert_eq!(visible(&adult, "lefthorn"), female && horns);
+                    assert_eq!(visible(&adult, "right_male_horn"), !female && horns);
+                    assert_eq!(visible(&baby, "male_horn_left"), !female && horns);
+                    assert_eq!(visible(&baby, "female_horn_right"), female && horns);
+                    assert_eq!(visible(&adult, "male_ foliage_layer"), moss);
+                    assert_eq!(visible(&adult, "foliage_layer13"), moss);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sylvestria_flight_is_separate_from_food_and_hurt() {
+        let tracks = layered_interaction("sylvestria", "flap", None, Some("hurt"))
+            .layers
+            .unwrap();
+        assert_eq!(tracks.flight, Some("flap"));
+        assert_eq!(tracks.movement, None);
+        assert_eq!(tracks.interaction, Some("hurt"));
+        let tracks = layered_interaction("baby_sylvestria", "swim", None, Some("eat"))
+            .layers
+            .unwrap();
+        assert_eq!(tracks.flight, None);
+        assert_eq!(tracks.movement, Some("swim"));
+        assert_eq!(tracks.interaction, Some("eat"));
+    }
+
+    #[test]
+    fn sylvestria_death_holds_the_interaction_alone_through_the_sound() {
+        for species in ["sylvestria", "baby_sylvestria"] {
+            for recruited in [false, true] {
+                let (animation, ticks) = death_animation(species, recruited);
+                assert_eq!(ticks, 51);
+                assert_eq!(animation.clip, "die");
+                assert_eq!(
+                    animation.layers,
+                    Some(AnimationLayers {
+                        interaction: Some("die"),
+                        ..Default::default()
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn species_charge_and_shared_breath_wire_are_typed_and_removed_for_nonmatching_bodies() {
+        use mounted_meters::{Meters, Unit};
+        let gauge = Unit::checked(0.25).unwrap();
+        for bad in [f32::NAN, f32::INFINITY, -0.01, 1.001] {
+            assert!(Unit::checked(bad).is_none());
+        }
+        let link = RigLink {
+            owner: 7,
+            mount: 7,
+            sneak_descends: false,
+            dying: false,
+            pitch_key: None,
+            dive_hold: None,
+            bank: None,
+            beaming: false,
+            beam_energy: None,
+            meters: Some(Meters::Ignivorus {
+                charge: 2,
+                energy: gauge,
+                active: false,
+            }),
+        };
+        let fire = fields("ignivorus", link);
+        assert_eq!(fire["saintsdragons:fireball_charge"], Value::Int(2));
+        assert_eq!(fire["saintsdragons:fire_energy"], Value::Float(0.25));
+        assert_eq!(fire["saintsdragons:fire_active"], Value::Byte(0));
+        assert!(!fire.contains_key("saintsdragons:beam_energy"));
+        for (species, x) in [
+            (
+                "ignivorus",
+                RigLink {
+                    dying: true,
+                    ..link
+                },
+            ),
+            ("ignivorus", RigLink { mount: -1, ..link }),
+            (
+                "ignivorus",
+                RigLink {
+                    meters: None,
+                    ..link
+                },
+            ),
+            ("baby_ignivorus", link),
+            ("volitans", link),
+            ("cindervane", link),
+        ] {
+            assert!(!fields(species, x).contains_key("saintsdragons:fire_energy"));
+        }
+        for mode in [false, true] {
+            let x = RigLink {
+                meters: Some(Meters::Volitans {
+                    energy: gauge,
+                    poison: mode,
+                    active: true,
+                }),
+                ..link
+            };
+            let pool = fields("volitans", x);
+            assert_eq!(pool["saintsdragons:breath_energy"], Value::Float(0.25));
+            assert_eq!(pool["saintsdragons:breath_active"], Value::Byte(1));
+            assert_eq!(
+                pool["saintsdragons:breath_poison"],
+                Value::Byte(i8::from(mode))
+            );
+            assert!(!fields("ignivorus", x).contains_key("saintsdragons:breath_energy"));
+        }
+    }
+
+    #[test]
+    fn only_living_linked_adult_raevyx_forwards_native_float_and_keeps_old_flag() {
+        let link = RigLink {
+            owner: 7,
+            mount: 7,
+            sneak_descends: false,
+            dying: false,
+            pitch_key: None,
+            dive_hold: None,
+            bank: None,
+            beaming: true,
+            meters: None,
+            beam_energy: RiderBeamEnergy::observed(Some(44), Some(44), 0.375),
+        };
+        let actual = fields("raevyx", link);
+        assert_eq!(actual["saintsdragons:beam_energy"], Value::Float(0.375));
+        assert_eq!(actual["saintsdragons:melee_secondary"], Value::Byte(0));
+        assert_eq!(actual["moddedmc:rig_beaming"], Value::Byte(1));
+        for (species, link) in [
+            (
+                "raevyx",
+                RigLink {
+                    beam_energy: None,
+                    ..link
+                },
+            ),
+            ("raevyx", RigLink { mount: -1, ..link }),
+            ("raevyx", RigLink { mount: 19, ..link }),
+            (
+                "raevyx",
+                RigLink {
+                    dying: true,
+                    ..link
+                },
+            ),
+            ("baby_raevyx", link),
+            ("cindervane", link),
+        ] {
+            assert!(!fields(species, link).contains_key("saintsdragons:beam_energy"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod hakuguma_tests {
+    use super::*;
+    #[test]
+    fn hurt_does_not_replace_the_movement_layer() {
+        assert_eq!(hurt_animation_ticks("saintsdragons:hakuguma"), Some(17));
+        for id in ["hakuguma", "baby_hakuguma"] {
+            let (animation, ticks) = death_animation(id, false);
+            assert_eq!((animation.clip, ticks), ("die", 40));
+            assert_eq!(animation.layers, None);
+            let a = layered_interaction(id, "swim", None, Some("hurt"));
+            assert_eq!(a.layers.unwrap().movement, Some("swim"));
+            assert_eq!(a.layers.unwrap().interaction, Some("hurt"));
+        }
+    }
 }

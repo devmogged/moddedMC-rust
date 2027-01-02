@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "H H",
+    "MCM",
+    "MMM"
+  ],
+  "key": {
+    "H": "saintsdragons:sylvestria_horn",
+    "C": "saintsdragons:dragon_binder_core",
+    "M": "saintsdragons:sylvestria_moss"
+  },
+  "result": {
+    "count": 1,
+    "id": "saintsdragons:sylvestria_binder"
+  }
+}

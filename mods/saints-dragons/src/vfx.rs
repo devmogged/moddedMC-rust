@@ -41,7 +41,9 @@ pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), Registr
             registry,
             &Item {
                 id,
-                model: if id == ARC {
+                // The atlas exists only in the original-assets pack. Native-only
+                // builds use the same carrier as the other transient displays.
+                model: if id == ARC && cfg!(feature = "original-assets") {
                     "saintsdragons:item/vfx_textures"
                 } else {
                     "minecraft:item/paper"
@@ -474,41 +476,54 @@ fn ground_decal(
     }
 }
 
-/// Released CindervaneFireImpactParticle parameters (half-size, frames, ticks/frame).
+/// Released CindervaneFireImpactParticle parameters (half-size, steps, ticks/step).
 fn impact_layer(
     world: World<'_>,
     at: [f64; 3],
     texture: &str,
     size: f32,
-    frames: i32,
+    steps: i32,
     ticks_per_frame: f32,
     style: (bool, bool),
 ) {
-    let (flat, orange) = style;
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
     };
-    let duration = (frames as f32 * ticks_per_frame).ceil() as i32;
+    let (data, duration) = impact_stack(texture, size, steps, ticks_per_frame, style);
+    if let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) {
+        track_arc(dimension, id, display_tick(world) + duration);
+    }
+}
+
+fn impact_stack(
+    texture: &str,
+    size: f32,
+    steps: i32,
+    ticks_per_frame: f32,
+    (flat, orange): (bool, bool),
+) -> (Vec<u8>, u64) {
+    // Both crash circles use twelve animation steps over eleven release sprites.
+    // Keep "frames" within the texture set even on companions without step scaling.
+    let sprites = if texture == CIRCLE { 11 } else { steps };
+    let mut impact = HashMap::from([
+        (
+            "texture".to_owned(),
+            Value::String(format!("saintsdragons:textures/particle/{texture}")),
+        ),
+        ("size".to_owned(), Value::Float(size)),
+        ("frames".to_owned(), Value::Int(sprites)),
+        ("ticks_per_frame".to_owned(), Value::Float(ticks_per_frame)),
+        ("flat".to_owned(), Value::Byte(i8::from(flat))),
+        ("orange".to_owned(), Value::Byte(i8::from(orange))),
+    ]);
+    if steps != sprites {
+        impact.insert("animation_steps".to_owned(), Value::Int(steps));
+    }
     let data = stack(
         ARC,
-        HashMap::from([(
-            "moddedmc:impact".to_owned(),
-            Value::Compound(HashMap::from([
-                (
-                    "texture".to_owned(),
-                    Value::String(format!("saintsdragons:textures/particle/{texture}")),
-                ),
-                ("size".to_owned(), Value::Float(size)),
-                ("frames".to_owned(), Value::Int(frames)),
-                ("ticks_per_frame".to_owned(), Value::Float(ticks_per_frame)),
-                ("flat".to_owned(), Value::Byte(i8::from(flat))),
-                ("orange".to_owned(), Value::Byte(i8::from(orange))),
-            ])),
-        )]),
+        HashMap::from([("moddedmc:impact".to_owned(), Value::Compound(impact))]),
     );
-    if let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) {
-        track_arc(dimension, id, display_tick(world) + duration as u64);
-    }
+    (data, (steps as f32 * ticks_per_frame).ceil() as u64)
 }
 
 const FIRE_EXPLOSION: &str = "shared/explosions/fire_explosion/fire_explosion";
@@ -1166,5 +1181,62 @@ pub fn tick(world: World<'_>) {
     }
     if arcs.values().all(Vec::is_empty) {
         HAS_ARCS.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod impact_tests {
+    use super::*;
+
+    fn fields(bytes: &[u8]) -> HashMap<String, Value> {
+        let mut tag: Value = fastnbt::from_bytes(bytes).unwrap();
+        for k in ["components", "minecraft:custom_data", "moddedmc:impact"] {
+            let Value::Compound(mut map) = tag else {
+                panic!("expected compound above {k}")
+            };
+            tag = map.remove(k).unwrap();
+        }
+        let Value::Compound(map) = tag else {
+            panic!("impact must be a compound")
+        };
+        map
+    }
+
+    #[test]
+    fn release_crash_circles_preserve_nine_ticks_and_bound_the_sprite_set() {
+        for size in [13.0, 13.0 * 1.2] {
+            let (bytes, duration) = impact_stack(CIRCLE, size, 12, 0.75, (true, true));
+            let m = fields(&bytes);
+            assert_eq!(duration, 9);
+            assert_eq!(
+                m["texture"],
+                Value::String(
+                    "saintsdragons:textures/particle/shared/rings/circle_thinning/circle_thinning"
+                        .to_owned()
+                )
+            );
+            assert_eq!(m["size"], Value::Float(size));
+            assert_eq!(m["flat"], Value::Byte(1));
+            assert_eq!(m["orange"], Value::Byte(1));
+            assert_eq!(m["frames"], Value::Int(11));
+            assert_eq!(m["animation_steps"], Value::Int(12));
+            assert_eq!(m["ticks_per_frame"], Value::Float(0.75));
+        }
+    }
+
+    #[test]
+    fn ordinary_impact_and_saved_skyfall_keep_their_original_timing() {
+        let (bytes, duration) = impact_stack(GROUND_IMPACT, 12.0, 6, 2.0, (true, false));
+        let impact = fields(&bytes);
+        assert_eq!(duration, 12);
+        assert_eq!(impact["frames"], Value::Int(6));
+        assert_eq!(impact["ticks_per_frame"], Value::Float(2.0));
+        assert!(!impact.contains_key("animation_steps"));
+        let ring = fields(&skyfall_ring_stack(7));
+        assert_eq!(ring["frames"], Value::Int(8));
+        assert_eq!(ring["ticks_per_frame"], Value::Float(2.5));
+        assert_eq!(ring["initial_age"], Value::Int(7));
+        assert_eq!(ring["linear_growth"], Value::Byte(1));
+        assert!(!ring.contains_key("animation_steps"));
     }
 }

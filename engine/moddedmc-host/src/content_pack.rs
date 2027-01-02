@@ -115,8 +115,8 @@ impl ShippedAsset {
 #[derive(Default)]
 struct AssetRoots {
     all: Vec<AssetRoot>,
-    /// Root LICENSE.md from each loaded package, keyed by the validated mod id.
-    notices: BTreeMap<String, ShippedAsset>,
+    /// Explicit distribution notices from each loaded package, keyed by its validated mod id.
+    notices: notices::PackageNotices,
     /// Each namespace's shipped files (`assets/<namespace>/...`) and the first root holding them.
     by_namespace: BTreeMap<String, HashMap<String, usize>>,
 }
@@ -746,6 +746,35 @@ pub fn valid_model(name: &str) -> bool {
                     !piece.is_empty() && piece != "." && piece != ".." && piece.bytes().all(byte)
                 })
         })
+}
+
+fn rig_membrane(id: &str, namespace: &str) -> bool {
+    valid_model(id)
+        && id.split_once(':').is_some_and(|(source, name)| {
+            source == namespace
+                && name
+                    .strip_prefix("membranes/")
+                    .and_then(|file| file.strip_suffix(".json"))
+                    .is_some_and(|stem| !stem.is_empty())
+        })
+}
+
+#[test]
+fn rig_membranes_reference_only_their_own_mesh_data() {
+    assert!(rig_membrane(
+        "example:membranes/entity/sail.json",
+        "example"
+    ));
+    for invalid in [
+        "other:membranes/entity/sail.json",
+        "example:models/entity/sail.json",
+        "example:membranes/../loot.json",
+        "example:membranes/entity/sail.png",
+        "example:membranes/entity/sail.json/other",
+        "membranes/entity/sail.json",
+    ] {
+        assert!(!rig_membrane(invalid, "example"), "{invalid}");
+    }
 }
 
 fn mesh_number(value: &Value, limit: f64) -> bool {
@@ -3180,6 +3209,155 @@ fn display_tree_visits_conditions_and_ranges_without_interpreting_custom_data() 
         &mut 2,
         &mut str::to_owned
     ));
+}
+
+#[cfg(test)]
+mod rig_equipment_tests {
+    use super::*;
+
+    const DESCRIPTOR: &str = "assets/qa_dragon/moddedmc/rigs/body.json";
+    const SADDLE: &str = "assets/qa_gear/textures/entity/saddle.png";
+    const CHEST: &str = "assets/qa_gear/textures/entity/chest.png";
+
+    fn rig_fixture(layers: &Value) -> (Pack, Vec<u8>) {
+        let mut pack = Pack::default();
+        for (path, bytes) in [
+            (
+                "assets/qa_dragon/geckolib/models/body.geo.json",
+                b"model".as_slice(),
+            ),
+            (
+                "assets/qa_dragon/geckolib/animations/body.animation.json",
+                b"motion",
+            ),
+            ("assets/qa_dragon/textures/entity/base.png", b"base"),
+            (SADDLE, b"source saddle"),
+            (CHEST, b"source chest"),
+        ] {
+            pack.prefetched.insert(path.into(), bytes.into());
+        }
+        let descriptor = json!({
+            "geometry": "qa_dragon:body",
+            "animations": "qa_dragon:body",
+            "texture": "qa_dragon:textures/entity/base.png",
+            "equipment_layers": layers,
+        });
+        (pack, descriptor.to_string().into_bytes())
+    }
+
+    #[test]
+    fn membrane_is_delivered_only_from_the_rigs_own_namespace() -> io::Result<()> {
+        for (id, available, expected) in [
+            ("qa_dragon:membranes/entity/wing.json", true, true),
+            ("qa_dragon:membranes/entity/wing.json", false, false),
+            ("qa_gear:membranes/entity/wing.json", true, false),
+            ("qa_dragon:models/entity/wing.json", true, false),
+        ] {
+            let (mut pack, bytes) = rig_fixture(&json!([]));
+            let mut definition: Value = serde_json::from_slice(&bytes)?;
+            definition["membrane"] = json!(id);
+            let key = format!("assets/{}", id.replace(':', "/"));
+            if available {
+                pack.prefetched.insert(key.clone(), b"source wing".to_vec());
+            }
+            pack.rig_bytes(
+                "qa_dragon",
+                DESCRIPTOR.into(),
+                serde_json::to_vec(&definition)?,
+            );
+            assert_eq!(pack.missing, !expected, "{id}");
+            assert_eq!(pack.files.contains_key(DESCRIPTOR), expected, "{id}");
+            assert_eq!(
+                pack.files.get(&key).map(Vec::as_slice),
+                expected.then_some(b"source wing".as_slice()),
+                "{id}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn equipment_layers_reach_the_resource_zip_even_without_texture_aliases() -> io::Result<()> {
+        let (mut pack, bytes) = rig_fixture(&json!([
+            "qa_gear:textures/entity/saddle.png",
+            "qa_gear:textures/entity/chest.png"
+        ]));
+        pack.rig_bytes("qa_dragon", DESCRIPTOR.into(), bytes.clone());
+        assert!(!pack.missing);
+        let mut zip = ZipArchive::new(pack.write_zip(io::Cursor::new(Vec::new()))?)?;
+        for (path, expected) in [
+            (DESCRIPTOR, bytes.as_slice()),
+            (SADDLE, b"source saddle".as_slice()),
+            (CHEST, b"source chest".as_slice()),
+        ] {
+            let mut actual = Vec::new();
+            zip.by_name(path)?.read_to_end(&mut actual)?;
+            assert_eq!(actual, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unresolved_or_malformed_equipment_never_publishes_a_partial_rig() {
+        for layers in [
+            json!("qa_gear:textures/entity/saddle.png"),
+            json!(["qa_gear:textures/entity/saddle.png", 2]),
+            json!([
+                "qa_gear:textures/entity/saddle.png",
+                "qa_gear:textures/entity/missing.png"
+            ]),
+            json!(["qa_gear:models/item/saddle.json"]),
+            json!(["qa_gear:textures/entity/saddle.PNG"]),
+            json!(["textures/../entity/saddle.png"]),
+        ] {
+            let (mut pack, bytes) = rig_fixture(&layers);
+            pack.rig_bytes("qa_dragon", DESCRIPTOR.into(), bytes);
+            assert!(pack.missing);
+            assert!(pack.files.is_empty());
+        }
+    }
+
+    #[test]
+    fn optional_rider_hud_missing_sprite_does_not_hide_a_valid_rig() -> serde_json::Result<()> {
+        for good in [false, true] {
+            let (mut pack, base) = rig_fixture(&json!([]));
+            let mut definition: Value = serde_json::from_slice(&base)?;
+            let pixels = "assets/qa_dragon/textures/gui/mount.png";
+            let hud = if good {
+                json!({"sprites":{"base":"qa_dragon:textures/gui/mount.png"}})
+            } else {
+                json!({"sprites":{"base":"qa_dragon:textures/gui/mount.png","overlay":"invalid"}})
+            };
+            definition["ability_hud"] = hud;
+            pack.prefetched
+                .insert(pixels.to_string(), b"source pixels".to_vec());
+            pack.rig_bytes(
+                "qa_dragon",
+                DESCRIPTOR.into(),
+                serde_json::to_vec(&definition)?,
+            );
+            assert_eq!(pack.missing, !good);
+            assert!(pack.files.contains_key(DESCRIPTOR));
+            assert!(
+                pack.files
+                    .contains_key("assets/qa_dragon/textures/entity/base.png")
+            );
+            assert_eq!(pack.files.contains_key(pixels), good);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_equipment_and_stock_textures_do_not_require_extra_asset_reads() {
+        let (mut pack, bytes) = rig_fixture(&json!([
+            "qa_dragon:textures/entity/base.png",
+            "textures/entity/boat/oak.png"
+        ]));
+        pack.rig_bytes("qa_dragon", DESCRIPTOR.into(), bytes);
+        assert!(!pack.missing);
+        assert_eq!(pack.files.len(), 4);
+        assert!(pack.files.contains_key(DESCRIPTOR));
+    }
 }
 
 #[test]
@@ -5661,11 +5839,15 @@ impl Pack {
             self.missing = true;
             return;
         };
+        self.rig_bytes(namespace, descriptor, bytes);
+    }
+
+    fn rig_bytes(&mut self, namespace: &str, descriptor: String, bytes: Vec<u8>) {
         let Ok(definition) = serde_json::from_slice::<Value>(&bytes) else {
             self.missing = true;
             return;
         };
-        let mut assets = Vec::new();
+        let mut assets = BTreeMap::new();
         let mut resources = vec![
             (definition.get("geometry"), "geckolib/models/", ".geo.json"),
             (
@@ -5678,12 +5860,42 @@ impl Pack {
         if let Some(geometry) = definition.get("preview_geometry") {
             resources.push((Some(geometry), "geckolib/models/", ".geo.json"));
         }
+        if let Some(mesh) = definition.get("membrane") {
+            if !mesh.as_str().is_some_and(|id| rig_membrane(id, namespace)) {
+                self.missing = true;
+                return;
+            }
+            resources.push((Some(mesh), "", ""));
+        }
         if let Some(textures) = definition.get("textures") {
             let Some(textures) = textures.as_object() else {
                 self.missing = true;
                 return;
             };
             resources.extend(textures.values().map(|texture| (Some(texture), "", "")));
+        }
+        // The companion draws saddle and chest as separate layers over the rig.
+        // Keep their direct texture IDs; these are not aliases in the textures map.
+        if let Some(layers) = definition.get("equipment_layers") {
+            let Some(layers) = layers.as_array() else {
+                self.missing = true;
+                return;
+            };
+            for layer in layers {
+                let Some(id) = layer.as_str() else {
+                    self.missing = true;
+                    return;
+                };
+                // The client accepts an unqualified Identifier as a vanilla texture, too.
+                let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+                if !valid_texture_path(namespace, path) {
+                    self.missing = true;
+                    return;
+                }
+                if id.contains(':') {
+                    resources.push((Some(layer), "", ""));
+                }
+            }
         }
         for (resource, prefix, suffix) in resources {
             let Some(id) = resource
@@ -5701,15 +5913,52 @@ impl Pack {
                 continue;
             }
             let key = format!("assets/{namespace}/{prefix}{path}{suffix}");
-            if !self.files.contains_key(&key) {
+            if !self.files.contains_key(&key) && !assets.contains_key(&key) {
                 let Some(data) = self.asset(namespace, &key) else {
                     return;
                 };
-                assets.push((key, data));
+                assets.insert(key, data);
+            }
+        }
+        if let Some(hud) = definition.get("ability_hud") {
+            if let Some(extra) = self.rig_hud_sprites(hud, &assets) {
+                assets.extend(extra);
+            } else {
+                self.missing = true;
             }
         }
         self.files.extend(assets);
         self.files.insert(descriptor, bytes);
+    }
+
+    // A newer pack may declare optional HUD textures. Never discard a valid dragon
+    // body or equipment when that optional declaration is malformed or incomplete.
+    fn rig_hud_sprites(
+        &mut self,
+        hud: &Value,
+        rig: &BTreeMap<String, Vec<u8>>,
+    ) -> Option<BTreeMap<String, Vec<u8>>> {
+        let sprites = hud.get("sprites")?.as_object()?;
+        if sprites.is_empty() || sprites.len() > 10 {
+            return None;
+        }
+        let mut out = BTreeMap::new();
+        for reference in sprites.values() {
+            let (ns, path) = reference.as_str()?.split_once(':')?;
+            if !valid_texture_path(ns, path) {
+                return None;
+            }
+            if ns == "minecraft" {
+                continue;
+            }
+            let key = format!("assets/{ns}/{path}");
+            if !self.files.contains_key(&key) && !rig.contains_key(&key) && !out.contains_key(&key)
+            {
+                let bytes = self.read_asset(ns, &key)?;
+                out.insert(key, bytes);
+            }
+        }
+        Some(out)
     }
 
     fn fluid_assets(

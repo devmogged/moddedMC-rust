@@ -1,0 +1,120 @@
+# Ignivorus 1.0.0c. Survival rider, normal action packets, no combat-state edits.
+# The fixture drains half the breath gauge per emission and prevents regeneration.
+# Inspect combat counters alongside actual target health. Keep the stock package.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-combat-config/infernal-breath.json saints-dragons/server/dragon_attributes/ignivorus.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd time set noon
+cmd forceload add 1000 1000 1050 1069
+await-cmd 60 ^Test passed && execute if loaded 1000 219 1000 if loaded 1050 219 1000 if loaded 1000 219 1069 if loaded 1050 219 1069
+cmd fill 1000 219 1000 1050 219 1069 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1000 220 1000 1050 227 1069 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 220 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*220\.0.*1028\.5
+wait 2.0
+cmd saintsdragons spawn ignivorus 1025 220 1025
+await-all 45 saintsdragons:ignivorus: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] add ig_cast
+await 10 Added tag
+cmd data merge entity @e[tag=ig_cast,limit=1] {NoAI:1b}
+cmd tp @e[tag=ig_cast,limit=1] 1025.5 220 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 220 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+cmd gamemode survival tester
+cmd data merge entity @e[tag=ig_cast,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=ig_cast,limit=1] unless entity @e[tag=ig_cast,nbt={NoAI:1b}]
+bot use-entity ravager 1025.5 220 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+bot input none
+bot look 0 0
+wait 0.5
+
+# Enter phase two and allow the entry lock to expire. The initial swipe is right.
+await-cmd 10 ^Test passed && execute if entity @e[tag=ig_cast,limit=1,nbt={OnGround:1b}]
+bot action moddedmc:double_tap/back pressed
+await-cmd 8 following entity data: 1b$ && data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".phase_two
+wait 1.0
+cmd summon minecraft:ravager 1011.5 220 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ig_wing_front"]}
+await 10 Summoned new Ravager
+cmd summon minecraft:ravager 1025.5 220 1010.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ig_wing_rear"]}
+await 10 Summoned new Ravager
+await-cmd 8 ^Test passed && execute if entity @e[tag=ig_wing_front,nbt={Health:100f}] if entity @e[tag=ig_wing_rear,nbt={Health:100f}]
+cmd tick rate 4
+await 10 Set the target tick rate
+bot action moddedmc:mounted_attack pressed
+await-cmd 12 following entity data: (?:1[6-9]|20)$ && data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".age
+cmd data get entity @e[tag=ig_wing_front,limit=1] Health
+await 5 following entity data: 100(?:\.0)?f$
+await-cmd 12 ^Test passed && execute if entity @e[tag=ig_wing_front] unless entity @e[tag=ig_wing_front,nbt={Health:100f}] if entity @e[tag=ig_wing_rear,nbt={Health:100f}]
+await-cmd 12 following entity data: 34$ && data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".age
+bot action moddedmc:mounted_attack released
+cmd tick rate 20
+await 10 Set the target tick rate
+wait 1.0
+bot expect riding ravager
+await 8 \[bot\] expect riding ok ravager
+
+# With yaw and pitch zero, the stock fallback mouth fires along positive Z.
+# 36 blocks from the body is beyond the wing radius. The control is 17 blocks lateral.
+# Centre both targets on the height of the horizontal breath, clear of the ground.
+cmd setblock 1025 222 1061 minecraft:stone
+await 10 Changed the block
+cmd setblock 1042 222 1061 minecraft:stone
+await 10 Changed the block
+cmd summon minecraft:ravager 1025.5 223 1061.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ig_stream"]}
+await 10 Summoned new Ravager
+cmd summon minecraft:ravager 1042.5 223 1061.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ig_side"]}
+await 10 Summoned new Ravager
+await-cmd 8 ^Test passed && execute if entity @e[tag=ig_stream,nbt={Health:100f}] if entity @e[tag=ig_side,nbt={Health:100f}]
+bot look 0 0
+bot input none
+cmd tick rate 5
+await 10 Set the target tick rate
+bot action saintsdragons:ability_tertiary pressed
+await-cmd 12 following entity data: (?:[3-7])$ && data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".age
+cmd data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".breath_firing_ticks
+await 5 following entity data: 0$
+bot action saintsdragons:ability_tertiary held
+await-cmd 12 following entity data: 1b$ && data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".breath_depleted
+await-cmd 8 following entity data: 11$ && data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".age
+cmd data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".breath_firing_ticks
+await 5 following entity data: 2$
+cmd data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".breath_used
+await 5 following entity data: 240(?:\.0)?f$
+# Already-emitted sections must continue travelling after depletion.
+await-cmd 12 following entity data: (?:89|90)(?:\.0)?f$ && data get entity @e[tag=ig_stream,limit=1] Health
+cmd data get entity @e[tag=ig_side,limit=1] Health
+await 5 following entity data: 100(?:\.0)?f$
+bot action saintsdragons:ability_tertiary released
+cmd tick rate 20
+await 10 Set the target tick rate
+# Beyond the base cooldown, zero regeneration must still prevent a fresh cast.
+wait 2.5
+bot action saintsdragons:ability_tertiary pressed
+wait 0.8
+cmd data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".breath_firing_ticks
+await 5 following entity data: 2$
+cmd data get entity @e[tag=ig_cast,limit=1] data."saintsdragons:ignivorus_combat".breath_depleted
+await 5 following entity data: 1b$
+cmd data get entity @e[tag=ig_side,limit=1] Health
+await 5 following entity data: 100(?:\.0)?f$
+bot action saintsdragons:ability_tertiary released
+bot expect riding ravager
+await 8 \[bot\] expect riding ok ravager
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

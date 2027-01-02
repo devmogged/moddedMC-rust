@@ -15,7 +15,9 @@ const SPECIES: &[&str] = &[
     "volitans",
     "nulljaw",
     "atroxiia",
+    "hakuguma",
     "draconian_swarm",
+    "sylvestria",
 ];
 pub(super) type Profiles = BTreeMap<&'static str, Value>;
 
@@ -331,7 +333,19 @@ pub fn enabled(species: &str, ability: &str) -> bool {
     })
 }
 
+pub(crate) fn sylvestria_ground_speed(running: bool) -> f64 {
+    let (key, fallback) = if running {
+        ("ground_run_speed", 0.35)
+    } else {
+        ("ground_walk_speed", 0.11)
+    };
+    extra("sylvestria", key, fallback).clamp(0.001, 10.0)
+}
+
 pub fn attribute(species: &str, name: &str, fallback: f64) -> f64 {
+    if species == "sylvestria" && name == "minecraft:movement_speed" {
+        return sylvestria_ground_speed(false);
+    }
     if matches!(species, "latcher" | "winged" | "whettled") {
         let value = match name {
             "minecraft:max_health" | "minecraft:armor" => {
@@ -416,6 +430,7 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
                 *key,
                 "minecraft:max_health" | "minecraft:armor" | "minecraft:flying_speed"
             ) || (swarm && *key == "minecraft:attack_damage")
+                || (species == "sylvestria" && *key == "minecraft:movement_speed")
         })
         .map(|(key, fallback)| (*key, attribute(species, key, *fallback), *fallback))
         .collect();

@@ -6,7 +6,9 @@
       "conditions": {
         "items": [
           {
-            "items": "saintsdragons:draconian_flesh"
+            "items": [
+              "saintsdragons:draconian_flesh"
+            ]
           }
         ]
       }
@@ -16,7 +18,9 @@
       "conditions": {
         "items": [
           {
-            "items": "minecraft:ender_pearl"
+            "items": [
+              "minecraft:ender_pearl"
+            ]
           }
         ]
       }

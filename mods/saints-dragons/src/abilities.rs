@@ -2,11 +2,12 @@
 
 pub(crate) mod terrain;
 
+use crate::codex::traits::bonuses;
 use moddedmc_api::{
     content::World,
     entities::{
         ENTITY_ALIVE, ENTITY_HANGING, ENTITY_LIVING, ENTITY_NON_LIVING, ENTITY_PUSH_IGNORED,
-        Entity, EntityChange, SET_MOTION,
+        Entity, EntityBody, EntityChange, EntityView, SET_MOTION,
     },
     tick_count,
 };
@@ -97,6 +98,8 @@ fn slash_ticks() -> (u64, u64, u64) {
     (mount, hit, dismount)
 }
 
+pub(crate) const GROUND_BITE_RANGE: f64 = 4.5;
+
 /// CindervaneGroundCombatBehaviour.CombatSnapshot.
 #[derive(Clone, Copy)]
 pub struct CombatSnapshot {
@@ -115,7 +118,7 @@ impl CombatSnapshot {
             return None;
         }
         Some(match kind {
-            Attack::Bite if gap <= 4.5 => 56.0 + (4.5 - gap) * 3.0,
+            Attack::Bite if gap <= GROUND_BITE_RANGE => 56.0 + (GROUND_BITE_RANGE - gap) * 3.0,
             Attack::DoubleBite if gap <= 4.75 => {
                 92.0 + (4.75 - gap) * 6.0
                     + self.away_speed.max(0.0) * 18.0
@@ -204,27 +207,41 @@ fn crash_probe(motion: [f64; 3], yaw: f32, pitch: f32, width: f64) -> Option<([f
     ))
 }
 
-fn forward_crash(
-    world: World<'_>,
-    mob: Entity<'_>,
-    view: moddedmc_api::entities::EntityView,
+fn forward_crash(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<[f64; 3]> {
+    forward_crash_impact(
+        view,
+        mob.body(),
+        mob.horizontal_collision() == Some(true),
+        |origin, shift| crate::combat_volitans::collider_entry(world, origin, shift),
+        |at, min, max| mob.collision_box_clear(at, min, max),
+    )
+}
+
+// Cindervane.java:1155-1211 uses the native horizontal flag or an ahead
+// obstruction. Vertical contact alone is not the horizontal trigger.
+fn forward_crash_impact(
+    view: EntityView,
+    body: Option<EntityBody>,
+    hit_horizontally: bool,
+    trace: impl FnOnce([f64; 3], [f64; 3]) -> Option<f64>,
+    clear: impl FnOnce([f64; 3], [f64; 3], [f64; 3]) -> Option<bool>,
 ) -> Option<[f64; 3]> {
-    let body = mob.body()?;
+    let body = body?;
     let width = body.max[0] - body.min[0];
-    let (direction, reach) = crash_probe(view.motion, view.yaw, view.pitch, width)?;
+    let Some((direction, reach)) = crash_probe(view.motion, view.yaw, view.pitch, width) else {
+        return hit_horizontally.then_some(view.position);
+    };
     let origin = add(
         view.position,
         [0.0, (body.max[1] - body.min[1]) * 0.55, 0.0],
     );
     let shift = direction.map(|v| v * reach);
-    if let Some(t) = crate::combat_volitans::collider_entry(world, origin, shift) {
+    if let Some(t) = trace(origin, shift) {
         return Some(add(origin, shift.map(|v| v * t)));
     }
     let min = add(add(body.min, shift), [-0.08; 3]);
     let max = add(add(body.max, shift), [0.08; 3]);
-    // The host reports combined horizontal/vertical collision, so use the
-    // forward box probe rather than treating a ceiling collision as a crash.
-    (mob.collision_box_clear(add(view.position, shift), min, max) == Some(false))
+    (hit_horizontally || clear(add(view.position, shift), min, max) == Some(false))
         .then(|| add(view.position, direction.map(|v| v * (width * 0.5 + 0.75))))
 }
 
@@ -371,6 +388,30 @@ impl Abilities {
         .max_by(|(_, a), (_, b)| a.total_cmp(b))
         .map(|(i, _)| i);
         let Some(i) = index else { return false };
+        self.begin_ai_attack(now, target, i)
+    }
+
+    // GroundCombatBehaviour.handleWaterMelee and handleBiteOnlyTarget.
+    // These branches do not roll the weighted attack table or require
+    // facing; the caller checks sight and the decision timer.
+    pub(crate) fn ground_bite(&mut self, now: u64, target: i32, gap: f64) -> bool {
+        let Some(i) = self.ready_ground_bite(now, gap) else {
+            return false;
+        };
+        self.begin_ai_attack(now, target, i)
+    }
+
+    pub(super) fn ready_ground_bite(&self, now: u64, gap: f64) -> Option<usize> {
+        let i = ATTACKS.iter().position(|&attack| attack == Attack::Bite)?;
+        (gap <= GROUND_BITE_RANGE
+            && !self.busy()
+            && now >= self.cadence
+            && now >= self.cooldown[i]
+            && configured_enabled(Attack::Bite))
+        .then_some(i)
+    }
+
+    fn begin_ai_attack(&mut self, now: u64, target: i32, i: usize) -> bool {
         let kind = ATTACKS[i];
         let (_, cadence, cooldown) = kind.timers();
         self.running = Some(Running {
@@ -477,7 +518,7 @@ impl Abilities {
                 ),
             ]
         };
-        let Some((kind, index, _)) = choices
+        let Some((_, index, _)) = choices
             .into_iter()
             .filter_map(|(kind, score)| {
                 let index = ATTACKS.iter().position(|&a| a == kind)?;
@@ -505,23 +546,7 @@ impl Abilities {
         else {
             return false;
         };
-        let (_, cadence, cooldown) = kind.timers();
-        self.running = Some(Running {
-            kind,
-            target,
-            strike_target: None,
-            start: now,
-            held: false,
-            slash_hits: 0,
-            rider: None,
-            first_hits: Vec::new(),
-        });
-        self.cadence = now + cadence;
-        self.cooldown[index] = now + cooldown;
-        self.major_until = self.major_until.max(now + kind.major_cooldown());
-        self.previous = self.last;
-        self.last = Some(kind);
-        true
+        self.begin_ai_attack(now, target, index)
     }
 
     pub fn cancel(&mut self, _world: World<'_>, _mob: Entity<'_>) {
@@ -894,7 +919,7 @@ fn bite_hit(
         world,
         mob,
         id,
-        damage * crate::hunger::melee_multiplier(mob),
+        bonuses(world, mob).melee_hit(target, damage, crate::hunger::melee_multiplier(mob)),
     ) && !repeat
     {
         first_hits.push(id);
@@ -1126,7 +1151,7 @@ fn slash_primary(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             target.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                damage * crate::hunger::melee_multiplier(mob),
+                bonuses(world, mob).melee_hit(target, damage, crate::hunger::melee_multiplier(mob)),
             );
         });
     }
@@ -1245,7 +1270,7 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
             }
             target.hurt(
                 "minecraft:dragon_breath",
-                configured_damage("fire_body", 3.0),
+                bonuses(world, mob).elemental(configured_damage("fire_body", 3.0)),
             );
             mobs.set_on_fire(target, 80);
             if let Some(at) = target.view()
@@ -1291,11 +1316,18 @@ fn fire_aura_bounds(min: [f64; 3], max: [f64; 3], allies: bool) -> ([f64; 3], [f
     (offset(min, inflation), add(max, inflation))
 }
 
-/// DragonEntity.isAlly protects village defenders from targeting and impacts.
+/// DragonEntity.isAlly also includes native teams via companion_ally.
 pub(crate) fn impact_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     crate::allies::is_ally(world, mob, target)
-        || village_defender(target.type_id())
-        || MOBS.get().is_some_and(|mobs| mobs.allied(mob, target))
+        || MOBS.get().is_some_and(|mobs| {
+            let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+            protected_from_dragons(kind, || mobs.active_raid(world, target) == Some(true))
+        })
+}
+
+/// DragonTargetingHelper.isProtectedFromDragons checks the defender's position.
+fn protected_from_dragons(kind: &str, raided: impl FnOnce() -> bool) -> bool {
+    kind == crate::ivy::KIND || (village_defender(kind) && raided())
 }
 
 pub(crate) fn village_defender(kind: &str) -> bool {
@@ -1320,6 +1352,7 @@ pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {
 fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
     let damage = crate::dragon_config::extra("cindervane", "fire_body_explosion_damage", 200.0)
         .max(0.0) as f32;
+    let damage = bonuses(world, mob).elemental(damage);
     let self_damage =
         crate::dragon_config::extra("cindervane", "fire_body_self_damage_on_crash", 40.0).max(0.0)
             as f32;
@@ -1514,7 +1547,7 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             target.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                damage * crate::hunger::melee_multiplier(mob),
+                bonuses(world, mob).melee_hit(target, damage, crate::hunger::melee_multiplier(mob)),
             );
         });
     }
@@ -1533,5 +1566,119 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
     }
     for shot in shots.drain(..) {
         crate::effect_actors::fireball(world, mob, shot.position, shot.motion);
+    }
+}
+
+#[cfg(test)]
+mod targeting_tests {
+    use super::protected_from_dragons;
+
+    #[test]
+    fn only_ivy_has_unconditional_protection_from_dragons() {
+        for defender in [
+            "minecraft:iron_golem",
+            "villager",
+            "minecraft:wandering_trader",
+        ] {
+            assert!(!protected_from_dragons(defender, || false));
+            assert!(protected_from_dragons(defender, || true));
+        }
+        assert!(protected_from_dragons(crate::ivy::KIND, || unreachable!()));
+        assert!(!protected_from_dragons("minecraft:husk", || unreachable!()));
+    }
+}
+
+#[cfg(test)]
+mod bite_tests {
+    use super::{Abilities, Attack};
+
+    #[test]
+    fn prey_and_water_require_the_bite_range_and_respect_the_same_cooldown() {
+        let mut a = Abilities::default();
+        assert!(a.ready_ground_bite(100, 4.51).is_none());
+        assert!(a.ready_ground_bite(100, 4.5).is_some());
+        assert!(!a.ground_bite(100, 7, 4.51));
+        assert!(a.ground_bite(100, 7, 4.5));
+        assert_eq!(a.active(), Some(Attack::Bite));
+        assert!(!a.ground_bite(200, 7, 1.0));
+        a.running = None;
+        assert!(!a.ground_bite(119, 7, 2.0));
+        assert!(a.ready_ground_bite(126, 2.0).is_none());
+        assert!(!a.ground_bite(126, 7, 2.0));
+        assert!(a.ground_bite(127, 7, 2.0));
+        assert_eq!(a.active(), Some(Attack::Bite));
+        assert!(!a.fire_active_at(127));
+    }
+}
+
+#[cfg(test)]
+mod fire_crash_tests {
+    use super::*;
+
+    fn view_and_body() -> (EntityView, EntityBody) {
+        let view = EntityView {
+            position: [20.0, 80.0, 10.0],
+            motion: [0.0, 0.0, 0.25],
+            ..Default::default()
+        };
+        let body = EntityBody {
+            min: [19.0, 80.0, 9.0],
+            max: [21.0, 82.0, 11.0],
+            ..Default::default()
+        };
+        (view, body)
+    }
+
+    #[test]
+    fn native_horizontal_contact_crashes_even_when_the_forward_probe_is_clear() {
+        let (view, body) = view_and_body();
+        let project = |horizontal, box_state| {
+            forward_crash_impact(
+                view,
+                Some(body),
+                horizontal,
+                |_, _| None,
+                |_, _, _| box_state,
+            )
+        };
+        assert_eq!(project(true, Some(true)), Some([20.0, 80.0, 11.75]));
+        assert_eq!(project(false, Some(true)), None);
+        assert_eq!(project(false, None), None);
+        assert_eq!(project(false, Some(false)), Some([20.0, 80.0, 11.75]));
+        assert_eq!(
+            forward_crash_impact(
+                view,
+                None,
+                true,
+                |_, _| panic!("missing body should never raycast"),
+                |_, _, _| panic!("missing body should never probe"),
+            ),
+            None,
+        );
+    }
+
+    #[test]
+    fn horizontal_contact_prefers_the_ray_impact_and_falls_back_without_a_direction() {
+        let (mut view, body) = view_and_body();
+        assert_eq!(
+            forward_crash_impact(
+                view,
+                Some(body),
+                true,
+                |_, _| Some(0.5),
+                |_, _, _| panic!("ray impact should win over the body probe"),
+            ),
+            Some([20.0, 81.1, 11.375]),
+        );
+        view.motion = [0.0; 3];
+        view.pitch = -90.0;
+        assert_eq!(
+            forward_crash_impact(view, Some(body), true, |_, _| None, |_, _, _| None),
+            Some(view.position),
+        );
+        assert_eq!(
+            forward_crash_impact(view, Some(body), false, |_, _| None, |_, _, _| None),
+            None,
+        );
     }
 }

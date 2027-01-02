@@ -93,6 +93,7 @@ pub fn sweep(now: u64) {
     }
     retain_seen(&LOOKS);
     retain_seen(&WANDER_TARGETS);
+    crate::taming::sylvestria::sweep();
 }
 
 /// A random number below `bound` (xorshift; the dragon's own `RandomSource` in Java).
@@ -109,6 +110,12 @@ pub fn random(bound: u64) -> u64 {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if phase != goal_phase::STOP
+        && !matches!(key, AMBIENT | crate::roster::AMBIENT)
+        && crate::combat_sylvestria::stunned(world, mob)
+    {
+        return false;
+    }
     SEEN.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_default()
@@ -149,6 +156,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_volitans::TARGET => crate::combat_volitans::targeting(phase, world, mob),
         crate::combat_volitans::COMBAT => crate::combat_volitans::goal(phase, world, mob),
         crate::combat_stegonaut::TARGET => crate::combat_stegonaut::targeting(phase, world, mob),
+        crate::combat_sylvestria::FIGHT => crate::combat_sylvestria::fight(phase, world, mob),
         crate::combat_stegonaut::FIGHT => crate::combat_stegonaut::fight(phase, world, mob),
         crate::combat_stegonaut::AURA => crate::combat_stegonaut::aura(phase, world, mob),
         crate::combat_stegonaut::PACK => crate::combat_stegonaut::pack_follow(phase, world, mob),
@@ -177,7 +185,14 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::stun::GOAL => crate::stun::goal(phase, world, mob),
         crate::breed::GOAL => crate::breed::goal(phase, world, mob),
         crate::family::GOAL => crate::family::goal(phase, world, mob),
-        crate::wild::GOAL => crate::wild::goal(phase, world, mob),
+        crate::wild::GOAL => {
+            if crate::MOBS.get().and_then(|m| m.kind(mob)) == Some(crate::taming::sylvestria::KIND)
+            {
+                crate::taming::sylvestria::goal(phase, world, mob)
+            } else {
+                crate::wild::goal(phase, world, mob)
+            }
+        }
         crate::ivy::COMBAT => crate::ivy::combat_goal(phase, world, mob),
         crate::ivy::TALK => crate::ivy::talk_goal(phase, world, mob),
         crate::ivy::TRADE_STILL => crate::ivy::trade_still_goal(phase, mob),

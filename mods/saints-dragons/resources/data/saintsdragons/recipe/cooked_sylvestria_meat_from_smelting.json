@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smelting",
+  "category": "food",
+  "ingredient": "saintsdragons:raw_sylvestria_meat",
+  "result": {
+    "id": "saintsdragons:cooked_sylvestria_meat"
+  },
+  "experience": 0.35,
+  "cookingtime": 200
+}

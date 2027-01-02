@@ -7,17 +7,20 @@ cmd op tester
 cmd gamemode creative tester
 await 15 Set tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1025.5 100 1028.5 0 0
-await 15 \[bot\] teleported to Vector3
 cmd forceload add 1013 1013 1037 1037
 await-cmd 60 Test passed && execute if loaded 1025 100 1025
 cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1013 100 1013 1037 112 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
+# Leave room for the rider two blocks below the hovering Nulljaw.
+cmd fill 1023 90 1023 1027 99 1027 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 100 1028.5 0 0
+await 15 \[bot\] teleported to Vector3 .*1025\.5.*100\.0.*1028\.5
 cmd saintsdragons spawn nulljaw 1025 100 1025
-await 30 saintsdragons:nulljaw: spawned
-cmd data merge entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] {NoAI:1b,NoGravity:1b,Tags:["q_nulljaw"]}
+await-all 45 saintsdragons:nulljaw: spawned && \[bot\] entity dimensions spider
+cmd data merge entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] {NoAI:1b,NoGravity:1b,Motion:[0d,0d,0d],Tags:["q_nulljaw"]}
 await 15 Modified entity data
 cmd tp @e[tag=q_nulljaw,limit=1] 1025.5 100 1025.5 0 0
 await 15 Teleported
@@ -27,29 +30,50 @@ bot use-entity spider 1025.5 100 1025.5 off
 await 15 Dragon tamed\.
 cmd item replace entity tester weapon.offhand with minecraft:air
 await 15 Replaced a slot
+# Nulljaw is saddle-free. The held saddle must remain in the player inventory.
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 await 15 Replaced a slot
 cmd gamemode survival tester
 await 15 Set tester
 bot use-entity spider 1025.5 100 1025.5 main
 await 15 \[bot\] did: use-entity
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_nulljaw]
+bot expect slot 36 minecraft:saddle 1
+await 10 \[bot\] expect inventory ok slot 36 saddle 1
 bot expect riding spider
 await 15 \[bot\] expect riding ok spider
-cmd attribute @e[tag=q_nulljaw,limit=1] minecraft:scale base set 4
-await 15 The base value for attribute Scale
+# The ambient goal advances bites and aligns the dragon with its rider.
+cmd data merge entity @e[tag=q_nulljaw,limit=1] {NoAI:0b}
+await-cmd 10 ^Test passed && execute if entity @e[tag=q_nulljaw,limit=1] unless entity @e[tag=q_nulljaw,nbt={NoAI:1b}]
 bot look 0 0
 await 15 \[bot\] did: look 0 0
+cmd tick sprint 15t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if entity @e[tag=q_nulljaw,y_rotation=-1..1,x_rotation=-1..1]
 # At 9.2 blocks forward, the target is beyond the original fixed sweep but
 # intersects the expanded sweep of the scaled dragon (no armor or movement).
-cmd summon minecraft:husk 1025.5 100 1034.7 {NoAI:1b,Tags:["q_nulljaw_bite_target"]}
+cmd execute at @e[tag=q_nulljaw,limit=1] run summon minecraft:husk ~ ~ ~9.2 {NoAI:1b,NoGravity:1b,Tags:["q_nulljaw_bite_target"]}
 await 15 Summoned new Husk
 cmd attribute @e[tag=q_nulljaw_bite_target,limit=1] minecraft:armor base set 0
 await 15 The base value for attribute Armor
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_nulljaw,y_rotation=-1..1] at @s positioned ~ ~ ~9.2 if entity @e[tag=q_nulljaw_bite_target,distance=..0.1,nbt={Health:20.0f}]
+# A normal-sized bite must start but miss this same target.
+bot action moddedmc:mounted_attack pressed
+await 15 \[bot\] entity sound: saintsdragons:nulljaw_bite
+bot action moddedmc:mounted_attack released
+cmd tick sprint 35t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_nulljaw,y_rotation=-1..1] at @s positioned ~ ~ ~9.2 if entity @e[tag=q_nulljaw_bite_target,distance=..0.1,nbt={Health:20.0f}]
+cmd attribute @e[tag=q_nulljaw,limit=1] minecraft:scale base set 4
+await 15 The base value for attribute Scale
+await 15 \[bot\] entity dimensions spider .*: 4\.8000 4\.6000
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_nulljaw,y_rotation=-1..1] at @s positioned ~ ~ ~9.2 if entity @e[tag=q_nulljaw_bite_target,distance=..0.1,nbt={Health:20.0f}]
 bot action moddedmc:mounted_attack pressed
 await 15 \[bot\] did: action moddedmc:mounted_attack pressed
 await-cmd 20 has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=q_nulljaw_bite_target,limit=1] Health
 bot expect riding spider
 await 15 \[bot\] expect riding ok spider
+await-cmd 10 ^Test passed && execute as @e[tag=q_nulljaw_bite_target,limit=1] on attacker if entity @s[tag=q_nulljaw]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

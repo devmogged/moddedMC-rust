@@ -19,10 +19,10 @@ cmd item replace entity tester hotbar.0 with saintsdragons:draconian_pellucida
 wait 0.5
 bot look 0 45
 bot place 1025 104 1027 up
+await 5 \[bot\] sound: block\.slime_block\.place
+bot expect block 1025 105 1027 minecraft:tripwire[attached=true,disarmed=true,east=true,north=true,powered=true,south=false,west=true]
 wait 0.5
-bot expect block 1025 105 1027 minecraft:note_block
-wait 0.5
-expect \[bot\] expect block ok 1025 105 1027 note_block
+expect \[bot\] expect block ok 1025 105 1027 tripwire
 cmd execute if block 1025 105 1027 saintsdragons:draconian_pellucida
 wait 0.5
 expect Test passed

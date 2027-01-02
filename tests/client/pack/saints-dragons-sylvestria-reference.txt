@@ -1,0 +1,33 @@
+seed 3783
+area -16 145 -16 16 166 16
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -16 149 -16 16 149 16 minecraft:stone
+cmd fill -16 150 -16 16 165 16 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,12.5],"yaw":180,"pitch":0}
+cmd summon minecraft:ravager 0.5 150 0.5 {UUID:[I;0,0,0,3783],NoAI:1b,PersistenceRequired:1b,Silent:1b,Rotation:[0f,0f],OnGround:1b,data:{moddedmc:{mob:"saintsdragons:sylvestria"},"saintsdragons:appearance":{female:1b,variant:0b}}}
+tick 2
+cmd tp 00000000-0000-0000-0000-000000000ec7 0.5 150 0.5 0 0
+tick 1
+cmd data get entity 00000000-0000-0000-0000-000000000ec7 data
+client wait_ticks {"ticks":30}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000ec7","expected":{"baby":false},"ranges":{"body_yaw":[-1,1],"head_yaw":[-1,1]}}
+client assert_item_displays {"pos":[0,150,0],"model":"saintsdragons:sylvestria_display","count":1,"display_radius":3,"rig":true}
+client screenshot {"name":"sylvestria-front","hide_hud":true}
+client camera {"pos":[-11.5,150,0.5],"yaw":-90,"pitch":0}
+client wait_ticks {"ticks":30}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000ec7","expected":{"baby":false},"ranges":{"body_yaw":[-1,1],"head_yaw":[-1,1]}}
+client assert_item_displays {"pos":[0,150,0],"model":"saintsdragons:sylvestria_display","count":1,"display_radius":3,"rig":true}
+client screenshot {"name":"sylvestria-side","hide_hud":true}
+# Cross an entire invisibility lease while NoAI remains enabled.
+client-step 90 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,150,0],"model":"saintsdragons:sylvestria_display","count":1,"display_radius":3,"rig":true}
+client assert_no_render_errors
+client disconnect
+stop

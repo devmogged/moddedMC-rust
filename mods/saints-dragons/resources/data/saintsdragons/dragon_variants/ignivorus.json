@@ -9,6 +9,30 @@
       "id": "saintsdragons:crimson",
       "name": "crimson",
       "weight": 5
+    },
+    {
+      "id": "saintsdragons:zero",
+      "name": "zero",
+      "weight": 0,
+      "structure_spawn": {
+        "structure": "saintsdragons:ignivorus_roost",
+        "chance": 0.01
+      },
+      "breeding_chance": 0.01,
+      "breedable": true
+    },
+    {
+      "id": "saintsdragons:ivory",
+      "name": "ivory",
+      "weight": 0,
+      "traits": [
+        "saintsdragons:ancient"
+      ],
+      "structure_spawn": {
+        "structure": "saintsdragons:ignivorus_roost",
+        "chance": 0.005
+      },
+      "breedable": false
     }
   ]
 }

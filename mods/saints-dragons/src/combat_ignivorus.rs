@@ -1,5 +1,6 @@
 //! Ignivorus ground combat and Skyfall phase transition from 0.9.88.
 
+use crate::codex::traits::bonuses;
 use crate::combat_raevyx::learning;
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, abilities, taming};
 use moddedmc_api::{
@@ -66,12 +67,24 @@ impl Attack {
         }
     }
 
+    // DragonAbility.tick runs tickUsing before advancing the section.
+    // Native callers increment age first, so the first active tick is startup + 1.
+    fn melee_impact_age(self) -> Option<i32> {
+        match self {
+            Self::Bite => Some(7),
+            Self::Slam => Some(16),
+            Self::Stomp => Some(21),
+            Self::Wing => Some(25),
+            _ => None,
+        }
+    }
+
     fn duration(self, charge: i32) -> i32 {
         match self {
             Self::Bite => 17,
             Self::Slam => 30,
             Self::Stomp => 29,
-            Self::Wing => 25,
+            Self::Wing => 34,
             Self::Breath => 249,
             Self::Roar => 60,
             Self::Fireball => charge + 15,
@@ -161,7 +174,7 @@ struct State {
     breath_aim_target: Option<i32>,
     breath_ai_ticks: i32,
     breath_firing_ticks: i32,
-    breath_air_target: bool,
+    ai_breath_ready: i64,
     breath_learned_offset: [f64; 3],
     breath_lost_ticks: i32,
     breath_alignment_ticks: i32,
@@ -307,8 +320,27 @@ impl State {
         if self.bulldoze && mounted { 0.0 } else { 1.5 }
     }
 
-    fn can_start_ai_breath(&self) -> bool {
-        !self.breath_depleted && self.breath_used <= 144.0
+    fn can_start_ai_breath(&self, tick: i64) -> bool {
+        tick >= self.ready[Attack::Breath.index()]
+            && tick >= self.ai_breath_ready
+            && !self.breath_depleted
+            && self.breath_used <= 144.0
+    }
+
+    // IgnivorusInfernalBreathAbility.end records AI pacing independently
+    // from the ability cooldown, using the caster's state at startup.
+    fn record_breath_end(&mut self, tick: i64, roll: impl FnOnce(u64) -> u64) {
+        let aerial = self.air_attack.take() == Some(Attack::Breath);
+        let cooldown = if self.breath_firing_ticks == 0 {
+            40
+        } else if aerial {
+            120 + roll(81) as i64
+        } else {
+            400 + roll(201) as i64
+        };
+        self.ready[Attack::Breath.index()] = tick + rider_cooldown(Attack::Breath);
+        self.ai_breath_ready = self.ai_breath_ready.max(tick + cooldown);
+        self.air_cadence_ready = self.air_cadence_ready.max(tick + 10);
     }
 
     fn record_air_attack(&mut self, attack: Attack, tick: i64, favor: bool) {
@@ -359,7 +391,7 @@ impl State {
             + 240.0
                 * crate::dragon_config::extra(
                     "ignivorus",
-                    "fire_breath_drain_per_tick",
+                    "infernal_breath_drain_per_tick",
                     1.0 / 240.0,
                 )
                 .max(0.0) as f32)
@@ -383,8 +415,7 @@ impl State {
             && tick >= self.air_major_ready
             && tick >= self.locked_until
             && self.attack.is_none()
-            && self.ready[Attack::Breath.index()] <= tick
-            && self.can_start_ai_breath()
+            && self.can_start_ai_breath(tick)
     }
 
     fn queue_phase_landing(&mut self, tick: i64) {
@@ -401,7 +432,6 @@ impl State {
     fn reset_breath_trial(&mut self) {
         self.breath_ai_ticks = 80 + crate::ai::random(81) as i32;
         self.breath_firing_ticks = 0;
-        self.breath_air_target = false;
         self.breath_learned_offset = [0.0; 3];
         self.breath_lost_ticks = 0;
         self.breath_alignment_ticks = 0;
@@ -706,17 +736,7 @@ fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: l
     } else {
         learning::finish(mob, outcome);
     }
-    let cooldown = if fired == 0 {
-        40
-    } else if s.breath_air_target {
-        120 + crate::ai::random(81) as i64
-    } else {
-        400 + crate::ai::random(201) as i64
-    };
-    s.ready[Attack::Breath.index()] = now() + cooldown;
-    if s.air_attack.take() == Some(Attack::Breath) {
-        s.air_cadence_ready = s.air_cadence_ready.max(now() + 10);
-    }
+    s.record_breath_end(now(), crate::ai::random);
     s.attack = None;
     s.reset_fire_target();
     s.hit.clear();
@@ -1079,21 +1099,17 @@ fn eligible(mob: Entity<'_>) -> bool {
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
 }
 
+pub(crate) fn ability_active(mob: Entity<'_>) -> bool {
+    State::load(mob).attack.is_some()
+}
+
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
         && !State::load(mob).binding_blocked(now())
 }
 
 fn bite_only_prey(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
-    MOB_AI
-        .get()
-        .and_then(|ai| ai.last_hurt_by(mob))
-        .is_none_or(|(attacker, _)| attacker != target)
-        && ENTITIES.get().and_then(|entities| {
-            entities.with_entity(world, target, |e| {
-                crate::hunt::prey_type("ignivorus", e.type_id())
-            })
-        }) == Some(true)
+    crate::hunt::bite_only(world, mob, target)
 }
 
 /// Taming stun interrupts flight and active abilities and clears phase two.
@@ -1133,6 +1149,7 @@ pub(crate) fn reset_after_failed_taming(mob: Entity<'_>) {
     s.clear_wild_phase_for_taming();
     s.ultimate_used = false;
     s.ready = [0; 9];
+    s.ai_breath_ready = 0;
     s.next_decision = 0;
     s.last = None;
     s.previous = None;
@@ -1306,7 +1323,7 @@ fn choose(
         } else {
             0.0
         } + if speed < 0.18 { 8.0 } else { 0.0 },
-        shots[0] && s.can_start_ai_breath() && (10.0..=24.0).contains(&gap),
+        shots[0] && s.can_start_ai_breath(time) && (10.0..=24.0).contains(&gap),
     );
     consider(
         Attack::Roar,
@@ -1553,6 +1570,7 @@ struct Hit {
     push: f64,
     lift: f64,
     melee: bool,
+    elemental: bool,
     learn: bool,
 }
 fn strike(world: World<'_>, mob: Entity<'_>, id: i32, center: [f64; 3], hit: Hit) -> bool {
@@ -1587,12 +1605,19 @@ fn strike_with_direction(
             let Some(view) = e.view() else {
                 return false;
             };
-            let amount = hit.damage
-                * if hit.melee {
-                    crate::hunger::melee_multiplier(mob)
-                } else {
-                    1.0
-                };
+            let hunger = if hit.melee {
+                crate::hunger::melee_multiplier(mob)
+            } else {
+                1.0
+            };
+            // Flaming Bite uses DragonAttack.hurt even though its source
+            // is mob_attack. Body Slam, Stomp and Wing Swipe use hurtPhysical.
+            let traits = bonuses(world, mob);
+            let amount = if hit.elemental {
+                (traits.elemental(hit.damage) + traits.elemental(5.0)) * hunger
+            } else {
+                traits.melee_hit(e, hit.damage, hunger)
+            };
             let damaged = ai.attack(world, mob, id, amount);
             if hit.learn
                 && let Some(uuid) = mobs.uuid(e)
@@ -1682,7 +1707,7 @@ fn next_swipe_side(s: &mut State) -> bool {
 
 fn start_wing(s: &mut State, tick: i64) {
     s.wing_right = next_swipe_side(s);
-    s.locked_until = tick + 25;
+    s.locked_until = tick + i64::from(Attack::Wing.duration(0));
     s.phase_animation = None;
 }
 
@@ -1690,8 +1715,62 @@ fn start_stomp(s: &mut State) {
     s.right = next_swipe_side(s);
 }
 
+pub(crate) fn display_clips(
+    world: World<'_>,
+    mob: Entity<'_>,
+    wet: bool,
+) -> (Option<&'static str>, Option<&'static str>) {
+    let state = State::load(mob);
+    (
+        combat_clip(&state),
+        mounted_ground_display_clip(world, mob, &state, wet),
+    )
+}
+
+/// 0.9.88 IgnivorusAnimationHandler selects mounted locomotion from rider input
+/// (even against an obstacle). Water supersedes phase two, but not bulldozing.
+fn mounted_ground_display_clip(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &State,
+    wet: bool,
+) -> Option<&'static str> {
+    if (!state.bulldoze && (!state.phase_two || wet))
+        || now() < state.locked_until
+        || collision_flight(mob).aerial
+    {
+        return None;
+    }
+    let rider = state.rider?;
+    if MOBS.get()?.passengers(mob).first() != Some(&rider) {
+        return None;
+    }
+    ENTITIES.get()?.with_entity(world, rider, |rider| {
+        let [strafe, _, forward] = rider.body()?.input;
+        let moving = strafe.abs() > 0.01 || forward.abs() > 0.01;
+        Some(ground_loop(state, moving, state.accelerate))
+    })?
+}
+
+/// The collision track and the displayed rig must select the same ground loop.
+fn ground_loop(state: &State, moving: bool, running: bool) -> &'static str {
+    match (state.bulldoze, state.phase_two, moving, running) {
+        (true, _, true, _) => "bulldozing",
+        (true, _, false, _) => "bulldozer_idle",
+        (_, true, false, _) => "phase2_idle",
+        (_, true, true, false) => "phase2_walk",
+        (_, true, true, true) => "phase2_run",
+        (_, false, false, _) => "idle",
+        (_, false, true, false) => "walk",
+        (_, false, true, true) => "run",
+    }
+}
+
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
-    let s = State::load(mob);
+    combat_clip(&State::load(mob))
+}
+
+fn combat_clip(s: &State) -> Option<&'static str> {
     if now() < s.leap.recovery_until || (s.attack == Some(Attack::Leap) && s.leap.impact) {
         return Some("leap_impact");
     }
@@ -1704,11 +1783,11 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
         return Some(if enter { "phase2_enter" } else { "phase2_exit" });
     }
     if s.attack == Some(Attack::Fireball) {
-        return fireball_animation(&s);
+        return fireball_animation(s);
     }
     s.attack.map(|a| match a {
         Attack::Breath if s.age < 9 => "fire_breath_start",
-        Attack::Skyfall => skyfall::animation(&s),
+        Attack::Skyfall => skyfall::animation(s),
         Attack::Wing if !s.wing_right => "wing_swipe_left",
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),
@@ -1858,21 +1937,8 @@ pub(crate) fn collision_clips(
         }
     } else if wet {
         "swim"
-    } else if s.bulldoze {
-        if moving {
-            "bulldozing"
-        } else {
-            "bulldozer_idle"
-        }
     } else {
-        match (s.phase_two, moving, running) {
-            (true, true, true) => "phase2_run",
-            (true, true, false) => "phase2_walk",
-            (true, false, _) => "phase2_idle",
-            (false, true, true) => "run",
-            (false, true, false) => "walk",
-            _ => "idle",
-        }
+        ground_loop(&s, moving, running)
     };
     (
         base,
@@ -2078,8 +2144,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let breath_ready = !prey
                 && observation.is_some()
                 && now() >= s.air_major_ready
-                && s.can_start_ai_breath()
-                && s.ready[Attack::Breath.index()] <= now();
+                && s.can_start_ai_breath(now());
             let fireball_ready = !prey
                 && observation.is_some()
                 && now() >= s.air_major_ready
@@ -2315,6 +2380,12 @@ fn slam_interrupted(attack: Option<Attack>, flying: impl FnOnce() -> bool) -> bo
     attack == Some(Attack::Slam) && flying()
 }
 
+fn breath_section_tick(age: i32) -> Option<i32> {
+    (10..=Attack::Breath.duration(0))
+        .contains(&age)
+        .then(|| age - 10)
+}
+
 fn tick_attack(
     world: World<'_>,
     mob: Entity<'_>,
@@ -2324,8 +2395,12 @@ fn tick_attack(
     yaw: f32,
 ) {
     let age = s.age;
+    if a.melee_impact_age().is_some_and(|impact| age != impact) {
+        return;
+    }
     let f = forward(yaw);
     let melee = |damage, fire, push, lift| Hit {
+        elemental: a == Attack::Bite,
         damage,
         fire,
         push,
@@ -2334,7 +2409,7 @@ fn tick_attack(
         learn: false,
     };
     match a {
-        Attack::Bite if age == 6 => {
+        Attack::Bite => {
             let Some(view) = mob.view() else { return };
             let (range, push, lift) = bite_profile(
                 s.rider
@@ -2343,7 +2418,7 @@ fn tick_attack(
             );
             let direction = look_direction(view.yaw, view.pitch);
             let hit = melee(
-                crate::dragon_config::damage("ignivorus", "bite", 50.0) + 5.0,
+                crate::dragon_config::damage("ignivorus", "flaming_bite", 50.0),
                 60,
                 push,
                 lift,
@@ -2406,7 +2481,7 @@ fn tick_attack(
                 strike_with_direction(world, mob, id, at, hit, Some(direction));
             }
         }
-        Attack::Slam if age == 15 => {
+        Attack::Slam => {
             let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) else {
                 return;
             };
@@ -2450,7 +2525,7 @@ fn tick_attack(
             }
             slam_terrain(world, at, inflate[0]);
         }
-        Attack::Stomp if age == 20 => {
+        Attack::Stomp => {
             for id in radial_melee_targets(world, mob, at, 18.0, None) {
                 strike(
                     world,
@@ -2467,7 +2542,7 @@ fn tick_attack(
             }
             terrain(world, at, STOMP_BLOCK_RINGS, STOMP_PARTICLE_RINGS, true);
         }
-        Attack::Wing if age == 12 => {
+        Attack::Wing => {
             let height = mob.body().map_or(0.0, |b| b.max[1] - b.min[1]);
             let center = add(at, [0.0, height * 0.5, 0.0]);
             for id in radial_melee_targets(world, mob, center, 22.0, Some((yaw, s.wing_right))) {
@@ -2485,16 +2560,17 @@ fn tick_attack(
                 );
             }
         }
-        Attack::Breath if (9..249).contains(&age) => {
-            if age == 9 {
-                crate::multipart::trigger(world, mob, "fire_breathing");
-            }
-            if age == 9 {
-                dovahkiin_sound(world, mob, at, "toor_shul", 1.0);
-            }
-            if age == 9 && s.rider.is_none() {
+        Attack::Breath if age == 9 => {
+            crate::multipart::trigger(world, mob, "fire_breathing");
+            dovahkiin_sound(world, mob, at, "toor_shul", 1.0);
+            if s.rider.is_none() {
                 learning::release(mob);
             }
+        }
+        Attack::Breath => {
+            let Some(section_tick) = breath_section_tick(age) else {
+                return;
+            };
             if !s.drain_breath() {
                 return;
             }
@@ -2518,7 +2594,7 @@ fn tick_attack(
                 } else {
                     0
                 };
-                breath::emit(world, mob, origin, dir, token, age >= 129);
+                breath::emit(world, mob, origin, dir, token, section_tick >= 120);
                 s.breath_firing_ticks += 1;
                 if !s.breath_opening_emitted {
                     s.breath_opening_emitted = true;
@@ -3322,8 +3398,12 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         if s.breath_used > 0.0 && (s.attack != Some(Attack::Breath) || s.age < 9) {
             s.breath_used = (s.breath_used
                 - 240.0
-                    * crate::dragon_config::extra("ignivorus", "fire_breath_regen_per_tick", 0.0025)
-                        .max(0.0) as f32)
+                    * crate::dragon_config::extra(
+                        "ignivorus",
+                        "infernal_breath_regen_per_tick",
+                        0.0025,
+                    )
+                    .max(0.0) as f32)
                 .max(0.0);
             if s.breath_used <= BREATH_REARM_USED {
                 s.breath_depleted = false;
@@ -3366,7 +3446,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     if s.attack != Some(Attack::Breath) || s.age < 9 {
         s.breath_used = (s.breath_used
             - 240.0
-                * crate::dragon_config::extra("ignivorus", "fire_breath_regen_per_tick", 0.0025)
+                * crate::dragon_config::extra("ignivorus", "infernal_breath_regen_per_tick", 0.0025)
                     .max(0.0) as f32)
             .max(0.0);
         if s.breath_used <= BREATH_REARM_USED {
@@ -3465,7 +3545,10 @@ fn bulldoze_damage(world: World<'_>, mob: Entity<'_>, s: &mut State, f: [f64; 3]
             e.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                crate::dragon_config::damage("ignivorus", "bulldoze", 10.0),
+                bonuses(world, mob).physical(
+                    e,
+                    crate::dragon_config::damage("ignivorus", "bulldoze", 10.0),
+                ),
             );
             let d = sub(target.position, view.position);
             let horizontal = [d[0], 0.0, d[2]];
@@ -3851,4 +3934,210 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
     s.sync_follow_range(mob);
     s.save(mob);
     breath::clear(world, mob);
+}
+
+// Observe the same accepted, held ability state used by tick_rider/tick_attack.
+fn rider_charge(held: bool, ticks: i32) -> u8 {
+    if !held || ticks < 3 {
+        0
+    } else if ticks < 25 {
+        1
+    } else if ticks < 50 {
+        2
+    } else {
+        3
+    }
+}
+
+pub(crate) fn rig_meters(
+    mob: Entity<'_>,
+    owner: i32,
+) -> Option<crate::visuals::mounted_meters::Meters> {
+    use crate::visuals::mounted_meters::{Meters, Unit};
+    let s = State::load(mob);
+    if !(0.0..=BREATH_CAPACITY).contains(&s.breath_used) {
+        return None;
+    }
+    let controlled = s.rider == Some(owner);
+    let held = controlled && s.attack == Some(Attack::Fireball) && !s.releasing;
+    Some(Meters::Ignivorus {
+        charge: rider_charge(held, s.charge),
+        energy: Unit::checked(1.0 - s.breath_used / BREATH_CAPACITY)?,
+        // Source is active from ability section entry, not on every particle or on the startup animation.
+        active: controlled && s.attack == Some(Attack::Breath) && (9..249).contains(&s.age),
+    })
+}
+
+#[cfg(test)]
+mod hud_state_tests {
+    #[test]
+    fn fireball_tier_is_held_and_follows_the_released_charge_boundaries() {
+        for (ticks, want) in [
+            (0, 0),
+            (2, 0),
+            (3, 1),
+            (24, 1),
+            (25, 2),
+            (49, 2),
+            (50, 3),
+            (95, 3),
+        ] {
+            assert_eq!(super::rider_charge(true, ticks), want);
+            assert_eq!(super::rider_charge(false, ticks), 0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod ignivorus_release_timing_tests {
+    use super::*;
+
+    #[test]
+    fn melee_hits_once_on_the_first_active_tick() {
+        for (attack, impact, duration) in [
+            (Attack::Bite, 7, 17),
+            (Attack::Slam, 16, 30),
+            (Attack::Stomp, 21, 29),
+            (Attack::Wing, 25, 34),
+        ] {
+            assert_eq!(attack.duration(0), duration);
+            let hits = (1..=duration)
+                .filter(|&age| attack.melee_impact_age() == Some(age))
+                .collect::<Vec<_>>();
+            assert_eq!(hits, [impact]);
+        }
+        assert_eq!(Attack::Breath.melee_impact_age(), None);
+        assert_eq!(Attack::Fireball.melee_impact_age(), None);
+    }
+
+    #[test]
+    fn wing_lock_and_shared_stomp_side_follow_the_release() {
+        let mut state = State::default();
+        start_wing(&mut state, 100);
+        assert!(state.wing_right);
+        assert_eq!(state.locked_until, 134);
+        assert!(state.binding_blocked(133));
+        assert!(!state.binding_blocked(134));
+        assert_eq!(rider_cooldown(Attack::Wing), 3);
+        assert!(wing_angle_matches(0.0, true));
+        assert!(!wing_angle_matches(std::f64::consts::PI, true));
+        start_stomp(&mut state);
+        assert!(!state.right);
+        start_wing(&mut state, 200);
+        assert!(state.wing_right);
+        assert_eq!(state.locked_until, 234);
+    }
+
+    #[test]
+    fn active_entry_precedes_the_first_breath_emission() {
+        assert_eq!(breath_section_tick(8), None);
+        assert_eq!(breath_section_tick(9), None);
+        assert_eq!(breath_section_tick(10), Some(0));
+        assert_eq!(breath_section_tick(129), Some(119));
+        assert_eq!(breath_section_tick(130), Some(120));
+        assert_eq!(breath_section_tick(249), Some(239));
+        assert_eq!(breath_section_tick(250), None);
+        let ticks = (1..=Attack::Breath.duration(0))
+            .filter_map(breath_section_tick)
+            .collect::<Vec<_>>();
+        assert_eq!(ticks.len(), 240);
+        assert_eq!(ticks.iter().filter(|&&tick| tick >= 120).count(), 120);
+        for burst in [80, 120, 160] {
+            let emissions = (1..=9 + burst).filter_map(breath_section_tick).count();
+            assert_eq!(emissions, burst as usize);
+        }
+    }
+
+    #[test]
+    fn exhausted_section_fires_before_the_next_tick_interrupts() {
+        let mut state = State {
+            breath_used: 239.0,
+            ..State::default()
+        };
+        assert!(state.drain_breath());
+        assert!(state.breath_depleted);
+        assert_eq!(state.breath_used, BREATH_CAPACITY);
+        assert!(!state.drain_breath());
+        assert!(!state.can_start_ai_breath(1000));
+    }
+
+    #[test]
+    fn ai_breath_pacing_uses_the_cast_and_keeps_rider_cooldown_separate() {
+        for (aerial, minimum, maximum) in [(false, 400, 600), (true, 120, 200)] {
+            for upper in [false, true] {
+                let mut state = State {
+                    breath_firing_ticks: 1,
+                    ..State::default()
+                };
+                if aerial {
+                    state.record_air_attack(Attack::Breath, 1, false);
+                }
+                state.record_breath_end(100, |bound| {
+                    assert_eq!(bound, if aerial { 81 } else { 201 });
+                    if upper { bound - 1 } else { 0 }
+                });
+                let deadline = 100 + if upper { maximum } else { minimum };
+                assert_eq!(state.ai_breath_ready, deadline);
+                assert_eq!(state.ready[Attack::Breath.index()], 140);
+                assert_eq!(state.air_cadence_ready, 110);
+                assert_eq!(state.air_attack, None);
+                assert!(!state.can_start_ai_breath(140));
+                assert!(!state.can_start_ai_breath(deadline - 1));
+                assert!(state.can_start_ai_breath(deadline));
+                assert!(!state.ranged_flight_ready(deadline - 1));
+                assert!(state.ranged_flight_ready(deadline));
+                state.breath_used = 145.0;
+                assert!(!state.can_start_ai_breath(deadline));
+                state.breath_used = 144.0;
+                assert!(state.can_start_ai_breath(deadline));
+            }
+        }
+    }
+
+    #[test]
+    fn aborted_start_never_rolls_a_full_breath_cooldown() {
+        for aerial in [false, true] {
+            let mut state = State::default();
+            if aerial {
+                state.record_air_attack(Attack::Breath, 1, false);
+            }
+            state.record_breath_end(100, |_| panic!("an abort must not roll a cooldown"));
+            assert_eq!(state.ai_breath_ready, 140);
+            assert_eq!(state.ready[Attack::Breath.index()], 140);
+            assert!(!state.can_start_ai_breath(139));
+            assert!(state.can_start_ai_breath(140));
+        }
+    }
+
+    #[test]
+    fn ai_breath_pacing_survives_native_state_round_trip() {
+        let mut state = State {
+            breath_firing_ticks: 10,
+            ..State::default()
+        };
+        state.record_breath_end(100, |_| 0);
+        let encoded = fastnbt::to_bytes(&state).unwrap();
+        let restored: State = fastnbt::from_bytes(&encoded).unwrap();
+        assert_eq!(restored.ready[Attack::Breath.index()], 140);
+        assert_eq!(restored.ai_breath_ready, 500);
+        assert!(!restored.can_start_ai_breath(499));
+        assert!(restored.can_start_ai_breath(500));
+    }
+
+    #[test]
+    fn blocked_shot_grace_counts_world_ticks_only_once() {
+        let mut state = State::default();
+        for tick in 1..12 {
+            assert!(state.breath_grace(false, true, tick));
+            assert!(state.breath_grace(false, true, tick));
+        }
+        assert!(!state.breath_grace(false, true, 12));
+        assert!(state.breath_grace(true, false, 13));
+        assert_eq!(state.breath_lost_ticks, 0);
+        assert_eq!(state.breath_blocked_ticks, 0);
+        for tick in 14..33 {
+            assert!(state.breath_grace(false, false, tick));
+        }
+        assert!(!state.breath_grace(false, false, 33));
+    }
 }

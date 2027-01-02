@@ -1,4 +1,5 @@
 //! Atroxiia's 0.9.88 ground and water combat.
+use crate::codex::traits::bonuses;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{BlockUpdate, UPDATE_ALL, World},
@@ -370,6 +371,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) || crate::stun::goal(goal_phase::CAN_START, world, mob) {
+        crate::senses::clear_unseen_defense(mob.id());
         if ai.target(mob).is_some() {
             crate::senses::set_combat_target(ai, world, mob, None);
         }
@@ -380,26 +382,32 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .attribute_value("minecraft:follow_range")
         .unwrap_or(FOLLOW)
         .max(32.0);
-    if ai.target(mob).is_some_and(|id| {
-        !locate(world, mob, id)
+    let in_range = |id| {
+        locate(world, mob, id)
             .is_some_and(|(v, _, _)| length(sub(v.position, view.position)) <= range)
-    }) {
+    };
+    if ai.target(mob).is_some_and(|id| !in_range(id)) {
         crate::senses::set_combat_target(ai, world, mob, None);
     }
     let mut state = State::load(mob);
     let busy = state.active.is_some();
-    if let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
-        crate::senses::choose_ground_target(world, mob, id, 0, true, busy);
+    let defense = if let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
+        Some((id, 0))
     } else if let Some(id) = crate::senses::owner_attack(world, mob, usable) {
-        crate::senses::choose_ground_target(world, mob, id, 1, true, busy);
+        Some((id, 1))
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && stamp != state.last_hurt
         && usable(id)
     {
         state.last_hurt = stamp;
         state.save(mob);
-        crate::senses::choose_ground_target(world, mob, id, 2, true, busy);
-    } else if now() >= state.player_poll {
+        Some((id, 2))
+    } else {
+        None
+    };
+    if !crate::senses::defend_on_sight(world, mob, defense, |id, _| in_range(id), busy)
+        && now() >= state.player_poll
+    {
         state.player_poll = now() + 10;
         state.save(mob);
         if !taming::is_tamed(mob)
@@ -979,7 +987,10 @@ fn slither_contact(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, t: i64
                     world,
                     mob,
                     id,
-                    crate::dragon_config::damage("atroxiia", "slither", 5.0),
+                    bonuses(world, mob).physical(
+                        target,
+                        crate::dragon_config::damage("atroxiia", "slither", 5.0),
+                    ),
                 )
             {
                 if let Some(at) = target.view() {
@@ -1710,7 +1721,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             MOBS.get()
                                 .and_then(|mobs| mobs.uuid(target))
                                 .map(|uuid| uuid.map(|byte| byte as i8)),
-                            target.can_freeze() == Some(true)
+                            can_freeze(target)
                                 && target
                                     .ticks_frozen()
                                     .is_some_and(|ticks| ticks >= FREEZE_THRESHOLD),
@@ -1870,6 +1881,14 @@ fn push(target: Entity<'_>, direction: [f64; 3], strength: f64, lift: f64) {
     }
 }
 
+// Both AtroxiiaFrostImpact and AtroxiiaGroundCombatBehaviour consult
+// LivingEntity.canFreeze. The native check sees the vanilla carrier and
+// equipment. Also honor the loaded pack's immunity for the effective kind.
+fn can_freeze(target: Entity<'_>) -> bool {
+    target.can_freeze() == Some(true)
+        && !crate::roster::has_entity_tag(target, "minecraft:freeze_immune_entity_types")
+}
+
 fn frost_ticks(current: i32, duration: i32) -> i32 {
     current.max(FREEZE_THRESHOLD.saturating_add(duration.max(1).saturating_mul(2)))
 }
@@ -1896,7 +1915,7 @@ fn frost(world: World<'_>, target: Entity<'_>, ticks: i32, particles: bool) {
     let ticks = ticks.max(1);
     target.add_effect("minecraft:slowness", ticks, 6, false, true);
     target.add_effect("minecraft:weakness", ticks, 1, false, true);
-    if target.can_freeze() == Some(true)
+    if can_freeze(target)
         && let Some(current) = target.ticks_frozen()
     {
         target.set_ticks_frozen(frost_ticks(current, ticks));
@@ -2015,8 +2034,11 @@ fn direct_bite(world: World<'_>, mob: Entity<'_>, target: Option<i32>) {
                 world,
                 mob,
                 id,
-                crate::dragon_config::damage("atroxiia", "underwater_bite", spec.damage)
-                    * crate::hunger::melee_multiplier(mob),
+                bonuses(world, mob).melee_hit(
+                    e,
+                    crate::dragon_config::damage("atroxiia", "underwater_bite", spec.damage),
+                    crate::hunger::melee_multiplier(mob),
+                ),
             );
             push(e, look_direction(v), spec.push, spec.lift);
         }
@@ -2032,7 +2054,14 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
         Attack::Swipe => "swipe",
         Attack::Bite => "underwater_bite",
     };
-    spec.damage = crate::dragon_config::damage("atroxiia", key, spec.damage);
+    let traits = bonuses(world, mob);
+    let ice = matches!(attack, Attack::Quake | Attack::Gungnir | Attack::Precise);
+    let base = crate::dragon_config::damage("atroxiia", key, spec.damage);
+    spec.damage = if ice {
+        traits.elemental(base)
+    } else {
+        traits.ability(base)
+    };
     let (Some(entities), Some(ai), Some(v), Some(body)) =
         (ENTITIES.get(), MOB_AI.get(), mob.view(), mob.body())
     else {
@@ -2173,17 +2202,22 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             let damaged = if attack == Attack::Gungnir {
                 target.hurt("minecraft:magic", spec.damage)
             } else {
+                let damage = spec.damage * crate::hunger::melee_multiplier(mob);
                 ai.attack(
                     world,
                     mob,
                     id,
-                    spec.damage * crate::hunger::melee_multiplier(mob),
+                    if ice {
+                        damage
+                    } else {
+                        traits.physical_hit(target, damage)
+                    },
                 )
             };
             if attack == Attack::Quake && !damaged {
                 return;
             }
-            if matches!(attack, Attack::Quake | Attack::Gungnir | Attack::Precise) {
+            if ice {
                 frost(world, target, spec.stun, attack != Attack::Quake);
             }
             if spec.push != 0.0 || spec.lift != 0.0 {

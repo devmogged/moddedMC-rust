@@ -1,0 +1,39 @@
+# Full 1.0.0c assets and MODDEDMC_TESTKIT_RIGS=1. Each pair has the male at lower X.
+# Saved variant 1 is pending during growth. Only Void-Kissed has a distinct baby skin.
+seed 3783
+area -8 145 -10 20 162 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -10 20 149 8 minecraft:smooth_stone
+cmd fill -8 150 -10 20 160 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":10}
+cmd summon minecraft:ravager -1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f],data:{moddedmc:{mob:"saintsdragons:varasuchus"},"saintsdragons:appearance":{female:0b,variant:1b},"saintsdragons:growth":{remaining:24000}}}
+cmd summon minecraft:ravager 2.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f],data:{moddedmc:{mob:"saintsdragons:varasuchus"},"saintsdragons:appearance":{female:1b,variant:1b},"saintsdragons:growth":{remaining:24000}}}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute positioned -1.5 150 0.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"saintsdragons:baby_varasuchus_display",components:{"minecraft:custom_data":{"moddedmc:rig_texture":"void_kissed"}}}}]
+expect ^Test passed
+cmd execute positioned 2.5 150 0.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"saintsdragons:baby_varasuchus_display",components:{"minecraft:custom_data":{"moddedmc:rig_texture":"void_kissed_female"}}}}]
+expect ^Test passed
+client assert_item_displays {"pos":[-2,150,0],"model":"saintsdragons:baby_varasuchus_display","count":1,"rig":true}
+client assert_item_displays {"pos":[2,150,0],"model":"saintsdragons:baby_varasuchus_display","count":1,"rig":true}
+client screenshot {"name":"varasuchus-hatchlings-void-kissed","hide_hud":true}
+client camera {"pos":[12.5,150,-5.5],"yaw":0,"pitch":10}
+cmd summon minecraft:ravager 10.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f],data:{moddedmc:{mob:"saintsdragons:varasuchus"},"saintsdragons:appearance":{female:0b,variant:0b},"saintsdragons:growth":{remaining:24000}}}
+cmd summon minecraft:ravager 14.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f],data:{moddedmc:{mob:"saintsdragons:varasuchus"},"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:growth":{remaining:24000}}}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute positioned 10.5 150 0.5 as @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"saintsdragons:baby_varasuchus_display"}}] unless data entity @s item.components."minecraft:custom_data"."moddedmc:rig_texture"
+expect ^Test passed
+cmd execute positioned 14.5 150 0.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"saintsdragons:baby_varasuchus_display",components:{"minecraft:custom_data":{"moddedmc:rig_texture":"default_female"}}}}]
+expect ^Test passed
+client assert_item_displays {"pos":[10,150,0],"model":"saintsdragons:baby_varasuchus_display","count":1,"rig":true}
+client assert_item_displays {"pos":[14,150,0],"model":"saintsdragons:baby_varasuchus_display","count":1,"rig":true}
+client screenshot {"name":"varasuchus-hatchlings-default","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

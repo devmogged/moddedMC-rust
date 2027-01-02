@@ -1,5 +1,6 @@
-# Companion integration checklist: use a Fabric 26.3 client in the prepared
-# arena. The stock bot cannot send semantic key packets.
+# Use a Fabric client for physical key mapping, sound playback and visuals.
+# p2c-volitans-rider-roar.txt covers the stock bot's mounted primary tap
+# on ground and in water, including target selection, effects and cooldown.
 # Tame an adult Volitans with the Creative Dragon Taming Meal and mount it.
 # Place non-poison-immune, durable targets in front and around the mount.
 # R tap (<180 ms): ground roar, 10 damage/poison III; airborne or wet 7/II.

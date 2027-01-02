@@ -1,4 +1,5 @@
 //! Volitans combat from Saint's Dragons 0.9.88.
+use crate::codex::traits::bonuses;
 use crate::{
     CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS, TAGS,
     abilities::enemy,
@@ -283,7 +284,7 @@ struct Action {
     burrow_progress: u64,
     burrow_particle_pos: Option<[f64; 3]>,
     burrow_chunk_pos: Option<[f64; 3]>,
-    burrow_destination: Option<[f64; 3]>,
+    burrow: BurrowPursuit,
     rider: bool,
     left_claw: bool,
     released: bool,
@@ -306,6 +307,7 @@ struct Shot {
     age: u32,
     display: Option<i32>,
     learning_token: u64,
+    spine_damage: f32,
     breath_stats: Option<crate::dragon_config::VolitansBreathStats>,
     breath_section: Option<breath::Section>,
 }
@@ -322,7 +324,7 @@ struct Runtime {
     last_breath_emission: Option<u64>,
     breath_hits: HashMap<[u8; 16], i64>,
     spine_drop_until: i32,
-    last_hurt: Option<(i32, i32)>,
+    retaliation: crate::senses::Retaliation,
     owner_hurt: Option<(i32, i32)>,
     engagement: u64,
     repath: u64,
@@ -386,6 +388,7 @@ impl Runtime {
             age: 0,
             display: None,
             learning_token,
+            spine_damage: 0.0,
             breath_stats: Some(stats),
             breath_section: Some(section),
         });
@@ -849,6 +852,10 @@ fn binder_blocked(rt: &Runtime, now: u64) -> bool {
         || rt.rider.movement.locked(now)
 }
 
+pub(crate) fn ability_active(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.action.is_some() || rt.rider.action.is_some())
+}
+
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     mob.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
         && crate::flight::landing(mob.id()) != Some(true)
@@ -989,6 +996,60 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
     lock.as_ref()
         .and_then(|all| all.get(&mob.id()))
         .is_some_and(|rt| rt.action.is_some() || rt.rider.action.is_some())
+}
+
+impl Runtime {
+    // DragonBrainProfile keeps FIGHT active through entry and exit recovery.
+    // Only the AI action counts. The rider has a separate action slot.
+    fn committed_burrow(&self) -> bool {
+        self.action
+            .as_ref()
+            .is_some_and(|a| a.kind == Attack::Burrow)
+    }
+}
+
+pub(crate) fn committed_burrow(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.committed_burrow())
+}
+
+#[test]
+fn volitans_burrow_commitment_lasts_through_quiet_and_burst_recovery() {
+    let mut rt = Runtime::default();
+    assert!(!rt.committed_burrow());
+    rt.action = Some(Action {
+        kind: Attack::Burrow,
+        target: 7,
+        start: 0,
+        duration: BURROW_STARTUP + BURROW_ACTIVE_MAX,
+        medium: Medium::Ground,
+        poison: false,
+        hit: HashSet::new(),
+        exit: None,
+        burrow_origin: [0.0; 3],
+        burrow_progress: 0,
+        burrow_particle_pos: None,
+        burrow_chunk_pos: None,
+        burrow: BurrowPursuit::default(),
+        rider: false,
+        left_claw: false,
+        released: false,
+        learning_firing: 0,
+        shot_grace: breath::ShotGrace::default(),
+        learning_outcome: learning::Outcome::Cancelled,
+        breath_extended: false,
+    });
+    assert!(rt.committed_burrow());
+    for burst in [false, true] {
+        rt.action.as_mut().unwrap().exit = Some((100, burst));
+        assert!(rt.committed_burrow());
+        let action = rt.action.as_ref().unwrap();
+        assert_eq!(
+            action.animation_clip(100 + BURROW_RECOVERY - 1, false),
+            "burrow_exit"
+        );
+    }
+    rt.rider.action = rt.action.take();
+    assert!(!rt.committed_burrow());
 }
 
 pub(crate) fn is_burrowing(mob: Entity<'_>) -> bool {
@@ -1207,15 +1268,9 @@ fn target_info(
             v,
             b.max[0] - b.min[0],
             std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5),
-            prey(e),
+            crate::hunt::tagged_prey("volitans", e),
         ))
     })?
-}
-fn prey(e: Entity<'_>) -> bool {
-    matches!(
-        e.type_id(),
-        "minecraft:cod" | "minecraft:pufferfish" | "minecraft:salmon" | "minecraft:tropical_fish"
-    )
 }
 pub(crate) fn poison_immune(e: Entity<'_>) -> bool {
     let kind = MOBS
@@ -1266,6 +1321,17 @@ fn stun_motion(on_ground: bool) -> [f64; 3] {
         [0.0, -0.42, 0.0]
     }
 }
+
+#[test]
+fn volitans_retaliation_consumes_only_fresh_hits_once() {
+    let mut rt = Runtime::default();
+    assert_eq!(rt.retaliation.poll(20, 19), None);
+    assert_eq!(rt.retaliation.poll(20, 20), Some(0));
+    assert_eq!(rt.retaliation.poll(20, 21), None);
+    assert_eq!(rt.retaliation.poll(30, 130), Some(100));
+    assert_eq!(rt.retaliation.poll(31, 132), None);
+}
+
 /// VolitansTargetingBehaviour: owner defense, retaliation, aggressive wild players, hungry fish hunting.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
@@ -1307,9 +1373,15 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if let Some(hurt) = ai.last_hurt_by(mob)
         && valid(hurt.0)
-        && with_runtime(mob, |s| s.last_hurt.replace(hurt) != Some(hurt))
+        && let Some(tick) = mob.age()
+        && let Some(age) = with_runtime(mob, |s| s.retaliation.poll(hurt.1, tick))
     {
-        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
+        if let Some(attacker) = crate::senses::retaliation_attacker(world, mob, hurt) {
+            let previous = ai.target(mob);
+            if crate::senses::set_combat_target(ai, world, mob, Some(attacker)) {
+                crate::senses::remember_retaliation(world, mob, previous, age);
+            }
+        }
         return false;
     }
     if ai.target(mob).is_some_and(valid) {
@@ -1319,12 +1391,19 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !(tick_count() + mob.id() as u64).is_multiple_of(10) {
         return false;
     }
-    let wild = owner.is_none() && !crate::taming::is_tamed(mob);
-    let hungry = crate::hunger::level(mob) < 50;
-    if !wild && !hungry {
+    // VolitansTargetingBehaviour polls DragonVision.nearest before hunting.
+    if owner.is_none()
+        && !crate::taming::is_tamed(mob)
+        && crate::dragon_config::aggressive_wild("volitans")
+        && let Some(id) = crate::senses::recognized_player(world, mob, valid)
+    {
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
-    let mut best = None;
+    if !(tick_count() / 10).is_multiple_of(8) || !crate::hunt::can_acquire(mob) {
+        return false;
+    }
+    let mut best: Option<(i32, f64)> = None;
     for id in entities.entities_matching(
         world,
         add(view.position, [-64.0; 3]),
@@ -1332,18 +1411,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         mob.id(),
         moddedmc_api::entities::ENTITY_HANGING
             | moddedmc_api::entities::ENTITY_PUSH_IGNORED
-            | moddedmc_api::entities::ENTITY_NON_LIVING,
+            | moddedmc_api::entities::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
-        let Some((v, _, center, is_prey)) = target_info(world, mob, id) else {
+        let Some((v, _, center, true)) = target_info(world, mob, id) else {
             continue;
         };
-        if !(wild
-            && crate::dragon_config::aggressive_wild("volitans")
-            && v.kind & ENTITY_PLAYER != 0
-            || hungry && is_prey)
-        {
-            continue;
-        }
         let d = distance(view.position, v.position);
         if d <= 64.0
             && best.is_none_or(|(_, old)| d < old)
@@ -1352,8 +1425,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             best = Some((id, d));
         }
     }
-    if let Some((id, _)) = best {
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+    if let Some((id, _)) = best
+        && crate::senses::set_combat_target(ai, world, mob, Some(id))
+    {
+        crate::hunt::mark_selected(world, mob, id);
     }
     false
 }
@@ -1749,28 +1824,121 @@ fn burrow_retreat_ticks(previous: u64, away_speed: f64) -> u64 {
     }
 }
 
-// Return (burst exit, quiet exit). A hidden target can be pursued only
-// toward its last visible ground anchor.
-fn burrow_pursuit_exit(
-    visible: bool,
-    wet: bool,
-    height_delta: f64,
-    gap: f64,
-    destination_distance_sq: Option<f64>,
-    stalled_ticks: u64,
-) -> (bool, bool) {
-    let reachable = visible && !wet && height_delta.abs() < 6.0;
-    if reachable && gap <= 4.75 {
-        (true, false)
-    } else {
-        (
-            false,
-            destination_distance_sq.is_none()
-                || stalled_ticks >= 50
-                || (!visible && destination_distance_sq.is_some_and(|d| d < 9.0))
-                || (visible && !reachable),
+fn burrow_has_sight(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
+        return false;
+    };
+    entities.with_entity(world, id, |target| {
+        burrow_contact(
+            crate::senses::visible(world, mob, target),
+            || {
+                let (Some(hurt), Some(tick)) = (ai.last_hurt_by(mob), mob.age()) else {
+                    return false;
+                };
+                crate::senses::volitans_melee_contact(mob.id(), id, hurt, tick, || {
+                    mob.body().zip(target.body())
+                })
+            },
+            || ai.can_see(mob, target),
         )
+    }) == Some(true)
+}
+
+// Ground combat checks sensing LOS even on the tick the attacker was felt.
+fn burrow_contact(
+    visual: bool,
+    felt: impl FnOnce() -> bool,
+    can_see: impl FnOnce() -> bool,
+) -> bool {
+    (visual || felt()) && can_see()
+}
+
+#[test]
+fn volitans_burrow_felt_attacker_bypasses_the_cone_but_never_a_wall() {
+    let contact = |visual, felt, clear| burrow_contact(visual, || felt, || clear);
+    assert!(contact(false, true, true));
+    assert!(contact(true, false, true));
+    assert!(!contact(false, false, true));
+    assert!(!contact(false, true, false));
+    assert!(!contact(true, false, false));
+}
+
+#[derive(Default)]
+struct BurrowPursuit {
+    last_anchor: Option<([f64; 3], bool)>,
+    lost_sight_at: Option<i64>,
+}
+
+impl BurrowPursuit {
+    // VolitansGroundCombatBehaviour remembers the root vehicle during entry,
+    // but starts the 80-tick sight timeout only once underground.
+    fn observe(&mut self, anchor: Option<([f64; 3], bool)>, active: bool, time: i64) {
+        if let Some(anchor) = anchor {
+            self.last_anchor = Some(anchor);
+            self.lost_sight_at = None;
+        } else if active {
+            self.lost_sight_at.get_or_insert(time);
+        }
     }
+
+    // Return (burst exit, quiet exit). Hidden targets cannot trigger a burst.
+    fn exit(
+        &self,
+        position: [f64; 3],
+        arrival: f64,
+        gap: f64,
+        stalled_ticks: u64,
+        time: i64,
+    ) -> (bool, bool) {
+        let Some((destination, wet)) = self.last_anchor else {
+            return (false, true);
+        };
+        if let Some(lost) = self.lost_sight_at {
+            let arrived = length_squared(offset(destination, position)) <= arrival * arrival;
+            return (
+                false,
+                arrived || stalled_ticks >= 50 || time.saturating_sub(lost) >= 80,
+            );
+        }
+        let reachable = !wet && (destination[1] - position[1]).abs() < 6.0;
+        if reachable && gap <= 4.75 {
+            (true, false)
+        } else {
+            (false, !reachable || stalled_ticks >= 50)
+        }
+    }
+}
+
+#[test]
+fn volitans_burrow_holds_the_last_anchor_for_eighty_active_ticks_without_sight() {
+    let mut pursuit = BurrowPursuit::default();
+    let seen = ([30.0, 0.0, 0.0], false);
+    pursuit.observe(Some(seen), false, 100);
+    pursuit.observe(None, false, 101);
+    // Sight was lost during entry. Even a close hidden target cannot trigger the burst.
+    for time in [114, 122, 193] {
+        pursuit.observe(None, true, time);
+        assert_eq!(pursuit.last_anchor, Some(seen));
+        assert_eq!(pursuit.exit([0.0; 3], 1.5, 1.0, 0, time), (false, false));
+    }
+    pursuit.observe(None, true, 194);
+    let (burst, quiet) = pursuit.exit([0.0; 3], 1.5, 1.0, 0, 194);
+    assert_eq!(burrow_exit_burst(burst, quiet, false), Some(false));
+}
+
+#[test]
+fn volitans_burrow_reacquisition_resets_loss_and_only_visible_reach_can_burst() {
+    let mut pursuit = BurrowPursuit::default();
+    pursuit.observe(Some(([20.0, 0.0, 0.0], false)), true, 10);
+    pursuit.observe(None, true, 11);
+    pursuit.observe(Some(([4.0, 0.0, 0.0], false)), true, 90);
+    assert_eq!(pursuit.exit([0.0; 3], 1.5, 4.75, 50, 90), (true, false));
+    pursuit.observe(None, true, 91);
+    let arrival = burrow_arrival_radius(2.0);
+    let exit = |x, stalled| pursuit.exit([x, 0.0, 0.0], arrival, 0.0, stalled, 92);
+    assert_eq!(exit(2.49, 49), (false, false));
+    assert_eq!(exit(2.5, 49), (false, true));
+    assert_eq!(exit(2.49, 50), (false, true));
 }
 
 fn burrow_exit_burst(reached: bool, aborted: bool, timed_out: bool) -> Option<bool> {
@@ -1832,7 +2000,7 @@ fn choose(
     retreat: bool,
     time: i64,
     poison_allowed: bool,
-    burrow_target_grounded: bool,
+    can_burrow: impl FnOnce() -> bool,
     burrow_pressured: bool,
     burrow_route_stalled: bool,
 ) -> Option<Attack> {
@@ -1847,11 +2015,11 @@ fn choose(
         return None;
     }
     if m == Medium::Ground
-        && burrow_target_grounded
         && (8.0..=40.0).contains(&gap)
         && tick_count() >= rt.next_burrow
         && ready(Attack::Burrow)
         && time >= s.rider_ready[Attack::Burrow as usize]
+        && can_burrow()
     {
         rt.next_burrow = tick_count() + 20;
         if crate::ai::random(100)
@@ -1988,9 +2156,14 @@ fn start(
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
-        burrow_destination: (kind == Attack::Burrow)
-            .then(|| water::anchor(world, id).map(|a| a.position))
-            .flatten(),
+        burrow: if kind == Attack::Burrow {
+            BurrowPursuit {
+                last_anchor: water::anchor(world, id).map(|a| (a.position, a.wet)),
+                lost_sight_at: None,
+            }
+        } else {
+            BurrowPursuit::default()
+        },
         rider: false,
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
@@ -2183,9 +2356,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
         return false;
     };
-    let target = ai
-        .target(mob)
-        .and_then(|id| target_info(world, mob, id).map(|info| (id, info)));
+    let target = ai.target(mob).and_then(|id| {
+        let (view, width, center, _) = target_info(world, mob, id)?;
+        Some((
+            id,
+            (view, width, center, crate::hunt::bite_only(world, mob, id)),
+        ))
+    });
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
             eligible(mob)
@@ -2279,7 +2456,7 @@ fn tick_combat(
     if !exiting && m != Medium::Water {
         rt.water = water::Course::default();
     }
-    let burrowing = rt.action.as_ref().is_some_and(|a| a.kind == Attack::Burrow);
+    let burrowing = rt.committed_burrow();
     if !bursting
         && !burrowing
         && !exiting
@@ -2300,7 +2477,20 @@ fn tick_combat(
             m = Medium::Air;
         }
     }
-    let observation = target
+    // Keep the binding for validity and follow range only. Neither turning
+    // nor learning should follow a hidden opponent during Earthbreach.
+    let observed_target = target.filter(|(id, _)| !burrowing || burrow_has_sight(world, mob, *id));
+    if let Some(action) = rt.action.as_mut()
+        && action.kind == Attack::Burrow
+        && action.exit.is_none()
+    {
+        let anchor = observed_target
+            .and_then(|(id, _)| water::anchor(world, id))
+            .map(|a| (a.position, a.wet));
+        let active = tick_count().saturating_sub(action.start) >= BURROW_STARTUP;
+        action.burrow.observe(anchor, active, now(world));
+    }
+    let observation = observed_target
         .and_then(|(id, _)| {
             ENTITIES
                 .get()?
@@ -2309,11 +2499,11 @@ fn tick_combat(
         })
         .filter(|o| clear_line(world, aim(mob, view), o.center));
     let expectation = learning::observe(mob, observation, m == Medium::Air);
-    let gap = target.map_or(f64::INFINITY, |(_, (v, w, _, _))| {
+    let gap = observed_target.map_or(f64::INFINITY, |(_, (v, w, _, _))| {
         let own = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
         (distance(view.position, v.position) - (own + w) * 0.5).max(0.0)
     });
-    if let Some((id, (v, _, center, _))) = target {
+    if let Some((id, (v, _, center, _))) = observed_target {
         if rt.last_target != Some(id) {
             rt.last_target = Some(id);
             rt.engagement = tick_count();
@@ -2425,15 +2615,18 @@ fn tick_combat(
         .get()
         .and_then(|m| m.last_hurt_by_mob(mob))
         .is_some_and(|(_, stamp)| (0..40).contains(&time.saturating_sub(stamp)));
-    let burrow_target_grounded = view.on_ground
-        && !mob
-            .water_contact()
-            .is_some_and(|(wet, eyes, _)| wet || eyes)
-        && burrow_approach_grounded(
-            anchor.on_ground,
-            water::anchor(world, id).map_or_else(|| wet(world, anchor.position), |a| a.wet),
-            v.position[1] - view.position[1],
-        );
+    let can_burrow = || {
+        view.on_ground
+            && !mob
+                .water_contact()
+                .is_some_and(|(wet, eyes, _)| wet || eyes)
+            && burrow_approach_grounded(
+                anchor.on_ground,
+                water::anchor(world, id).map_or_else(|| wet(world, anchor.position), |a| a.wet),
+                v.position[1] - view.position[1],
+            )
+            && burrow_has_sight(world, mob, id)
+    };
     let swim_target = (m == Medium::Water).then(|| {
         rt.water.destination(
             world,
@@ -2463,7 +2656,7 @@ fn tick_combat(
                 retreat,
                 now(world),
                 poison_allowed,
-                burrow_target_grounded,
+                can_burrow,
                 pressured,
                 route_stalled,
             )
@@ -2545,7 +2738,7 @@ fn run_action(
 ) -> bool {
     let age = tick_count().saturating_sub(a.start);
     if !a.rider
-        && (a.kind != Attack::Burrow || age < 14 || a.exit.is_some())
+        && (a.kind != Attack::Burrow || age < BURROW_STARTUP || a.exit.is_some())
         && let Some(ai) = MOB_AI.get()
     {
         ai.stop(mob);
@@ -2743,7 +2936,7 @@ fn run_action(
                         direction,
                         a.poison,
                         learning::token(mob),
-                        crate::dragon_config::volitans_breath_stats(a.poison),
+                        breath_stats(world, mob, a.poison),
                     );
                 }
             }
@@ -2760,6 +2953,7 @@ fn run_action(
             }
             if (begin..end).contains(&age) {
                 let (damage, duration, amplifier) = roar_stats(ground);
+                let damage = bonuses(world, mob).elemental(damage);
                 let poison_active = !venom_neutralized(mob);
                 for_near(
                     world,
@@ -2797,32 +2991,22 @@ fn run_action(
             }
         }
         Attack::Burrow => {
-            // Ground combat remembers visible anchors even during the entry animation.
-            if !a.rider
-                && a.exit.is_none()
-                && let Some((id, (tv, _, center, _))) = target
-                && clear_line(world, aim(mob, v), center)
-            {
-                a.burrow_destination =
-                    Some(crate::combat::air::movement_view(world, id, tv).position);
-            }
             if age == 13
                 && let Some((center, state)) = burrow_ground(world, mob, v.position)
             {
                 burrow_visuals::mound(world, state, center, v.body_yaw);
             }
-            if age >= 14 && a.exit.is_none() {
+            if age >= BURROW_STARTUP && a.exit.is_none() {
                 if a.burrow_particle_pos.is_none() || distance(v.position, a.burrow_origin) > 1.5 {
                     a.burrow_origin = v.position;
                     a.burrow_progress = tick_count();
                 }
+                let arrival = mob
+                    .body()
+                    .map_or(1.5, |b| burrow_arrival_radius(b.max[0] - b.min[0]));
                 let (reached, target_aborted) = if a.rider {
                     (a.released, false)
-                } else if let Some((id, (tv, _, center, _))) = target {
-                    let visible = clear_line(world, aim(mob, v), center);
-                    let anchor = crate::combat::air::movement_view(world, id, tv);
-                    let target_wet = water::anchor(world, id)
-                        .map_or_else(|| wet(world, anchor.position), |a| a.wet);
+                } else if let Some((_, (tv, _, _, _))) = target {
                     let follow_range = mob
                         .attribute_value("minecraft:follow_range")
                         .filter(|range| *range > 0.0)
@@ -2830,14 +3014,12 @@ fn run_action(
                     if distance(v.position, tv.position) > follow_range {
                         (false, true)
                     } else {
-                        burrow_pursuit_exit(
-                            visible,
-                            target_wet,
-                            anchor.position[1] - v.position[1],
+                        a.burrow.exit(
+                            v.position,
+                            arrival,
                             gap,
-                            a.burrow_destination
-                                .map(|p| length_squared(offset(p, v.position))),
                             tick_count().saturating_sub(a.burrow_progress),
+                            now(world),
                         )
                     }
                 } else {
@@ -2882,11 +3064,8 @@ fn run_action(
                         .max(tick_count() + BURROW_RECOVERY + BURROW_TAKEOFF_BUFFER);
                     sound(world, mob, "burrow_exit", 2.0);
                 } else if !a.rider
-                    && let Some(destination) = a.burrow_destination
+                    && let Some((destination, _)) = a.burrow.last_anchor
                 {
-                    let arrival = mob
-                        .body()
-                        .map_or(1.5, |b| burrow_arrival_radius(b.max[0] - b.min[0]));
                     chase(
                         world,
                         mob,
@@ -2913,7 +3092,8 @@ fn run_action(
                         if t.is_attackable() != Some(true) {
                             return;
                         }
-                        let damage = crate::dragon_config::damage("volitans", "burrow", 30.0);
+                        let damage = bonuses(world, mob)
+                            .physical(t, crate::dragon_config::damage("volitans", "burrow", 30.0));
                         if t.hurt_by(mob.id(), "minecraft:mob_attack", damage)
                             .is_none()
                         {
@@ -2982,8 +3162,11 @@ fn apply_melee(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, kind: Attack, v
         world,
         mob,
         t,
-        crate::dragon_config::damage("volitans", kind.name(), base)
-            * crate::hunger::melee_multiplier(mob),
+        bonuses(world, mob).melee_hit(
+            t,
+            crate::dragon_config::damage("volitans", kind.name(), base),
+            crate::hunger::melee_multiplier(mob),
+        ),
     );
     if let Some(tv) = t.view() {
         match kind {
@@ -3301,7 +3484,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
-        burrow_destination: None,
+        burrow: BurrowPursuit::default(),
         rider: true,
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
@@ -3559,7 +3742,7 @@ fn update_dash(
         let center = add(center, look_dir(v.yaw, v.pitch).map(|x| x * width * 0.75));
         for_near(world, mob, center, 8.0, false, |t| {
             if t.is_attackable() == Some(true) {
-                hit(world, mob, t, 16.0);
+                hit(world, mob, t, bonuses(world, mob).physical(t, 16.0));
             }
         });
     } else if dash.direction == 1 && age == BACK_DASH_TICKS {
@@ -3573,6 +3756,7 @@ fn update_dash(
             };
             rt.shots.push(Shot {
                 kind: ShotKind::DashSpine,
+                spine_damage: bonuses(world, mob).ability(5.0),
                 pos: position,
                 velocity: direction.map(|x| (x + jitter()) * 2.9),
                 age: 0,
@@ -3745,7 +3929,7 @@ fn run_rider_action(
                         look_dir(look.yaw, look.pitch),
                         a.poison,
                         0,
-                        crate::dragon_config::volitans_breath_stats(a.poison),
+                        breath_stats(world, mob, a.poison),
                     );
                 }
             }
@@ -3783,7 +3967,7 @@ fn run_rider_action(
                 for_near(world, mob, v.position, 20.0, true, |t| {
                     let poison_active = !venom_neutralized(mob);
                     if t.is_attackable() == Some(true) && (!poison_active || !poison_immune(t)) {
-                        hit(world, mob, t, 24.0);
+                        hit(world, mob, t, bonuses(world, mob).elemental(24.0));
                         if poison_active {
                             t.add_effect("minecraft:poison", 600, 1, false, true);
                         }
@@ -3999,6 +4183,16 @@ fn for_near(
         }
     }
 }
+fn breath_stats(
+    world: World<'_>,
+    mob: Entity<'_>,
+    poison: bool,
+) -> crate::dragon_config::VolitansBreathStats {
+    let mut stats = crate::dragon_config::volitans_breath_stats(poison);
+    stats.damage = bonuses(world, mob).elemental(stats.damage);
+    stats
+}
+
 fn roar_stats(ground: bool) -> (f32, i32, i32) {
     let (key, duration_key, level_key, damage, duration, level) = if ground {
         (
@@ -4136,6 +4330,7 @@ fn spine_ring(rt: &mut Runtime, mob: Entity<'_>, v: EntityView, ring: SpineRing)
         let speed = ring.speed + jitter() * ring.speed_jitter;
         rt.shots.push(Shot {
             kind: ShotKind::Spine,
+            spine_damage: 0.0,
             pos: add(p, horizontal.map(|x| x * r)),
             velocity: direction.map(|x| x * speed),
             age: 0,
@@ -4331,7 +4526,11 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
             let consumed = entities
                 .with_entity(world, id, |target| {
                     if shot.kind == ShotKind::DashSpine {
-                        target.hurt_by(mob.id(), "minecraft:mob_attack", 5.0);
+                        target.hurt_by(
+                            mob.id(),
+                            "minecraft:mob_attack",
+                            bonuses(world, mob).physical_hit(target, shot.spine_damage),
+                        );
                         if poison_active {
                             target.add_effect("minecraft:poison", 100, 0, false, true);
                         }
@@ -4760,4 +4959,31 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
         rt.breath_hits = hits;
     });
     animation
+}
+
+pub(crate) fn rig_meters(
+    mob: Entity<'_>,
+    owner: i32,
+) -> Option<crate::visuals::mounted_meters::Meters> {
+    use crate::visuals::mounted_meters::{Meters, Unit};
+    let s = saved(mob);
+    let now = tick_count();
+    // Observing the HUD does not create, alter or extend an ability or its runtime.
+    let active = RUNTIME
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .filter(|rt| rt.rider.id == Some(owner))
+        .and_then(|rt| rt.rider.action.as_ref())
+        .is_some_and(|a| {
+            a.kind == Attack::Breath
+                && a.rider
+                && (BREATH_STARTUP..a.duration).contains(&now.saturating_sub(a.start))
+        });
+    Some(Meters::Volitans {
+        energy: Unit::checked(s.energy)?,
+        poison: s.breath_poison,
+        active,
+    })
 }

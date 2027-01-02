@@ -1,4 +1,5 @@
 //! IgnivorusMagmaPillarEntity and StegonautAmethystPillarEntity, 0.9.88.
+use crate::codex::traits::bonuses;
 use crate::{EFFECTS, ENTITIES, MOBS, effect_actors, taming, vfx};
 use moddedmc_api::{
     abi::heightmap,
@@ -138,6 +139,9 @@ pub fn magma_wave(
     forward: [f64; 3],
     stage: u32,
 ) {
+    let damage = bonuses(world, dragon).elemental(
+        crate::dragon_config::damage("ignivorus", "magma_pillar", 18.0) + stage as f32 * 4.0,
+    );
     for lane in -1..=1 {
         let distance = 20.0 + f64::from(stage) * 6.0;
         let lateral = f64::from(lane) * 5.0;
@@ -156,7 +160,7 @@ pub fn magma_wave(
             [x, f64::from(y), z],
             yaw(forward),
             Kind::Magma(stage),
-            crate::dragon_config::damage("ignivorus", "magma_pillar", 18.0) + stage as f32 * 4.0,
+            damage,
             0.9 + f64::from(stage) * 0.2,
         );
     }
@@ -346,7 +350,16 @@ impl Pillar {
                     } else {
                         "minecraft:mob_attack"
                     };
-                    target.hurt_by(owner, source, self.damage);
+                    let damage = if matches!(self.kind, Kind::Amethyst) {
+                        entities
+                            .with_entity(world, owner, |dragon| {
+                                bonuses(world, dragon).physical_hit(target, self.damage)
+                            })
+                            .unwrap_or(self.damage)
+                    } else {
+                        self.damage
+                    };
+                    target.hurt_by(owner, source, damage);
                 } else {
                     let source = if matches!(self.kind, Kind::Magma(_)) {
                         "minecraft:hot_floor"

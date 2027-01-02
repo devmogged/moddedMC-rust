@@ -1,0 +1,84 @@
+# Use mods/saints-dragons/tools/check-recipe-memory.ps1. It disables the default
+# whole-book broadcast in a NEW isolated world. This checks authoritative per-player
+# recipe state, not merely the advancement flag or a client's rendered book.
+mods target/mods/saints-dragons.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 30 \[bot\] joined as crafter
+bot physics manual
+botstart witness
+await 30 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival @a
+cmd scoreboard objectives add sd_recipe dummy
+await 10 Created new objective
+cmd tp crafter 4.5 152 2.5 0 0
+cmd tp witness 12.5 152 12.5 0 0
+await-cmd 45 ^Test passed && execute if loaded 4 152 2
+cmd fill 3 151 1 13 151 13 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd clear @a
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"saintsdragons:worldroot_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 20 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/worldroot_tools=true}]
+await-cmd 20 ^Test passed && execute if entity @a[name=witness,advancements={saintsdragons:recipes/worldroot_tools=false}]
+cmd execute store success score #removed sd_recipe run recipe take crafter saintsdragons:worldroot_axe
+await-cmd 10 ^Test passed && execute if score #removed sd_recipe matches 1
+botselect crafter
+bot quit
+botselect witness
+bot quit
+stop
+start
+botstart crafter
+await 30 \[bot\] joined as crafter
+botstart witness
+await 30 \[bot\] joined as witness
+await-cmd 20 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:recipes/worldroot_tools=true}]
+await-cmd 20 ^Test passed && execute if entity @a[name=witness,advancements={saintsdragons:recipes/worldroot_tools=false}]
+cmd scoreboard players set #c0 sd_recipe -1
+cmd execute store success score #c0 sd_recipe run recipe take crafter saintsdragons:worldroot_sword
+await-cmd 10 ^Test passed && execute if score #c0 sd_recipe matches 1
+cmd scoreboard players set #w0 sd_recipe -1
+cmd execute store success score #w0 sd_recipe run recipe take witness saintsdragons:worldroot_sword
+await-cmd 10 ^Test passed && execute if score #w0 sd_recipe matches 0
+cmd scoreboard players set #c1 sd_recipe -1
+cmd execute store success score #c1 sd_recipe run recipe take crafter saintsdragons:worldroot_pickaxe
+await-cmd 10 ^Test passed && execute if score #c1 sd_recipe matches 1
+cmd scoreboard players set #w1 sd_recipe -1
+cmd execute store success score #w1 sd_recipe run recipe take witness saintsdragons:worldroot_pickaxe
+await-cmd 10 ^Test passed && execute if score #w1 sd_recipe matches 0
+cmd scoreboard players set #c2 sd_recipe -1
+cmd execute store success score #c2 sd_recipe run recipe take crafter saintsdragons:worldroot_axe
+await-cmd 10 ^Test passed && execute if score #c2 sd_recipe matches 0
+cmd scoreboard players set #w2 sd_recipe -1
+cmd execute store success score #w2 sd_recipe run recipe take witness saintsdragons:worldroot_axe
+await-cmd 10 ^Test passed && execute if score #w2 sd_recipe matches 0
+cmd scoreboard players set #c3 sd_recipe -1
+cmd execute store success score #c3 sd_recipe run recipe take crafter saintsdragons:worldroot_shovel
+await-cmd 10 ^Test passed && execute if score #c3 sd_recipe matches 1
+cmd scoreboard players set #w3 sd_recipe -1
+cmd execute store success score #w3 sd_recipe run recipe take witness saintsdragons:worldroot_shovel
+await-cmd 10 ^Test passed && execute if score #w3 sd_recipe matches 0
+cmd scoreboard players set #c4 sd_recipe -1
+cmd execute store success score #c4 sd_recipe run recipe take crafter saintsdragons:worldroot_hoe
+await-cmd 10 ^Test passed && execute if score #c4 sd_recipe matches 1
+cmd scoreboard players set #w4 sd_recipe -1
+cmd execute store success score #w4 sd_recipe run recipe take witness saintsdragons:worldroot_hoe
+await-cmd 10 ^Test passed && execute if score #w4 sd_recipe matches 0
+# Positive/duplicate/refusal controls guard against a command that simply
+# claims success for every existing recipe ID regardless of player knowledge.
+cmd execute store success score #give sd_recipe run recipe give witness saintsdragons:worldroot_sword
+await-cmd 10 ^Test passed && execute if score #give sd_recipe matches 1
+cmd execute store success score #duplicate sd_recipe run recipe give witness saintsdragons:worldroot_sword
+await-cmd 10 ^Test passed && execute if score #duplicate sd_recipe matches 0
+cmd execute store success score #take sd_recipe run recipe take witness saintsdragons:worldroot_sword
+await-cmd 10 ^Test passed && execute if score #take sd_recipe matches 1
+cmd execute store success score #repeat sd_recipe run recipe take witness saintsdragons:worldroot_sword
+await-cmd 10 ^Test passed && execute if score #repeat sd_recipe matches 0
+botselect crafter
+bot quit
+botselect witness
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

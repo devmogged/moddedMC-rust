@@ -1,26 +1,76 @@
-# Requires the GeckoLib and Fabric API jars in MODDEDMC_TESTKIT_EXTRA_MODS.
-# Exercise a live Ivy changing from idle to a combat recovery animation.
+# Saint's Dragons 1.0.0c, original assets, MODDEDMC_TESTKIT_RIGS=1 and
+# GeckoLib and Fabric API jars in MODDEDMC_TESTKIT_EXTRA_MODS.
 seed 1512
-area -8 145 -8 12 158 8
+area -8 145 -8 8 158 12
 properties gamemode=creative
+gamerules deterministic
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd difficulty normal
 cmd time set noon
-cmd fill -6 150 -8 10 155 6 minecraft:air
-cmd fill -6 149 -8 10 149 6 minecraft:stone
+cmd weather clear
+cmd fill -6 150 -6 6 155 10 minecraft:air
+cmd fill -6 149 -6 6 149 10 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":4}
+client camera {"pos":[0.5,150,4.0],"yaw":180,"pitch":10}
 cmd saintsdragons spawn ivy_oleander 0 150 0
-cmd tag @e[type=minecraft:villager,limit=1] add ivy_sound_live
-client-step 8 wait_ticks {"ticks":6}
-client screenshot {"name":"ivy-before-retreat","hide_hud":true}
-cmd tp @e[tag=ivy_sound_live,limit=1] 0.5 150 0.5 -90 0
+expect saintsdragons:ivy_oleander: spawned \d+
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] add ivy_sound_live
+expect Added tag
+cmd tp @e[tag=ivy_sound_live,limit=1] 0.5 150 0.5 0 0
+expect Teleported Villager
+
+# A wild merchant at 8/20 HP has food but no combat target yet.
 cmd data merge entity @e[tag=ivy_sound_live,limit=1] {Health:8f}
-cmd summon minecraft:pillager 8.5 150 0.5 {NoAI:1b,Tags:["ivy_retreat_target"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+expect Modified entity data of Villager
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if entity @e[tag=ivy_sound_live,nbt={OnGround:1b,Health:8f}]
+expect ^Test passed
+cmd tag @e[type=minecraft:item_display,nbt={item:{id:"saintsdragons:ivy_oleander_display"}},limit=1] add ivy_sound_body
+expect Added tag
+cmd data get entity @e[tag=ivy_sound_body,limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clip"
+expect following entity data: ["']ivy_oleander\.animation\.idle["']
+client assert_item_displays {"pos":[0,150,0],"display_radius":3,"model":"saintsdragons:ivy_oleander_display","count":1,"rig":true}
+client screenshot {"name":"ivy-before-retreat","hide_hud":true}
+
+# Ivy blocks pillagers outside recovery. dodgeBlockedHit enters stance without
+# taking damage. The target is in front of Ivy, beyond the 5.25-block safe distance.
+cmd summon minecraft:pillager 0.5 150 8.5 {NoAI:1b,Tags:["ivy_retreat_target"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+expect Summoned new Pillager
 cmd damage @e[tag=ivy_sound_live,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_retreat_target,limit=1]
-client-step 28 wait_ticks {"ticks":22}
-client-step 15 assert_sound {"id":"saintsdragons:ivy_orthodox_retreat_to_eat","since_tick":0,"timeout_ms":20000}
+expect ^Target is invulnerable to the given damage type$
+client-step 5 wait_ticks {"ticks":5}
+cmd data get entity @e[tag=ivy_sound_body,limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clip"
+expect following entity data: ["']ivy_oleander\.animation\.to_orthodox["']
+cmd data get entity @e[tag=ivy_sound_live,limit=1] Health
+expect following entity data: 8(?:\.0)?f$
+
+# Start a fresh observation window while frozen in stance entry. Only the
+# orthodox food clip has this sound keyframe, at 0.0 seconds.
+client wait_ticks {"ticks":2}
+client-step 16 assert_sound {"id":"saintsdragons:ivy_orthodox_retreat_to_eat","timeout_ms":20000}
+cmd data get entity @e[tag=ivy_sound_body,limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clip"
+expect following entity data: ["']ivy_oleander\.animation\.orthodox_retreat_to_eat["']
+client assert_item_displays {"pos":[0,150,0],"display_radius":3,"model":"saintsdragons:ivy_oleander_display","count":1,"rig":true}
+client screenshot {"name":"ivy-retreat-to-eat","hide_hud":true}
+
+# Consumption is 42 ticks into recovery, not 42 ticks after the blocked hit.
+client-step 25 wait_ticks {"ticks":25}
+cmd data get entity @e[tag=ivy_sound_live,limit=1] Health
+expect following entity data: 8(?:\.0)?f$
+# The hit at game tick 8 starts ten ticks of stance entry. Recovery starts
+# at 18, so age 41 must still show 8 HP and age 42 must show 16 HP.
+client-step 5 wait_ticks {"ticks":5}
+cmd data get entity @e[tag=ivy_sound_live,limit=1] Health
+expect following entity data: 8(?:\.0)?f$
+client-step 1 wait_ticks {"ticks":1}
+cmd data get entity @e[tag=ivy_sound_live,limit=1] Health
+expect following entity data: 16(?:\.0)?f$
+client-step 9 wait_ticks {"ticks":9}
+cmd data get entity @e[tag=ivy_sound_live,limit=1] Health
+expect following entity data: 16(?:\.0)?f$
+client assert_sound {"id":"saintsdragons:ivy_orthodox_retreat_to_eat","since_tick":0,"timeout_ms":20000}
+client assert_result {"pointer":"/count","equals":1}
 client assert_no_render_errors
 stop

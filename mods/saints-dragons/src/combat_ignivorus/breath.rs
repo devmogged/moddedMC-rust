@@ -1,5 +1,6 @@
 //! Traveling fire sections from Java ExpandingBreathSection/SweptBreathStream.
 use super::{add, length, scale, sub, unit};
+use crate::codex::traits::bonuses;
 use crate::{ENTITIES, MOB_AI, MOBS, abilities, combat_raevyx::learning};
 use moddedmc_api::{
     abi::{CollisionBox, Pos},
@@ -297,8 +298,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         let mut breaking = Vec::new();
         let mut break_seen = HashSet::new();
         let mut ignition = Vec::new();
-        let damage =
-            (crate::dragon_config::damage("ignivorus", "fire_breath", 80.0) * 0.5).max(0.0);
+        let damage = (bonuses(world, mob).elemental(crate::dragon_config::damage(
+            "ignivorus",
+            "infernal_breath",
+            80.0,
+        )) * 0.5)
+            .max(0.0);
         for section in &mut stream.sections {
             if section.finished() {
                 continue;

@@ -60,20 +60,27 @@ cmd kill @e[type=minecraft:iron_golem]
 wait 2
 
 # A full Draconian set pacifies the swarm until its wearer attacks.
+cmd gamerule minecraft:natural_health_regeneration false
 cmd item replace entity tester armor.head with saintsdragons:draconian_helmet
 cmd item replace entity tester armor.chest with saintsdragons:draconian_chestplate
 cmd item replace entity tester armor.legs with saintsdragons:draconian_leggings
 cmd item replace entity tester armor.feet with saintsdragons:draconian_boots
 cmd tp tester 1025.5 120 1028.5
+# LatcherPursuitGoal predicts from player velocity. Keep the bot grounded
+# so the chase waypoint stays above the floor.
+bot physics on
+await 10 \[bot\] did: physics on
 cmd gamemode survival tester
 cmd effect give tester minecraft:instant_health 1 10
-wait 1
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
 cmd saintsdragons spawn latcher 1025 120 1025
 wait 5
 cmd data get entity tester Health
 await 10 tester has the following entity data: 20(?:\.0)?f$
 cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:latcher"}}},limit=1] 1 minecraft:player_attack by tester
 wait 5
+expect Applied 1 damage to Spider
+expect \[bot\] sound: saintsdragons:latcher_bite
 cmd data get entity tester Health
 await 10 tester has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$
 reject (?i)panic|panicked|\[bot\] error

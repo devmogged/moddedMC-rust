@@ -1,0 +1,5 @@
+{
+  "max_health": 203.0,
+  "abilities": { "lightning_beam": { "damage": 13.0 } },
+  "extra": { "beam_drain_per_tick": 0.6, "beam_regen_per_tick": 0.0 }
+}

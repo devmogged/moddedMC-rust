@@ -20,11 +20,11 @@ bot dig start 12 100 14 north
 wait 0.6
 await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:air
 await-cmd 6 Found 1 matching item && clear mineqa saintsdragons:potion_of_tideguard 0
-await-cmd 6 has the following entity data: \{(?!.*"?2:\d+"?:) && data get entity mineqa Statistics
+await-cmd 6 has the following entity data: \{(?=.*"?0:238"?: 1(?=[,}]))(?!.*"?2:\d+"?:) && data get entity mineqa Statistics
 await-cmd 6 ^Test passed && execute unless data entity mineqa active_effects[{id:"minecraft:water_breathing"}]
 bot dig finish
 await 6 \[bot\] did: dig finish
-# Unregistered vanilla control in the same world: both breaks still count as Mined.
+# Like the potion, a vanilla stick has no Tool component. Both breaks count only as Mined.
 cmd setblock 12 100 14 minecraft:torch
 cmd item replace entity mineqa hotbar.1 with minecraft:stick
 bot hotbar 1
@@ -35,7 +35,20 @@ wait 0.6
 await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:air
 await-cmd 6 Found 1 matching item && clear mineqa minecraft:stick 0
 await-cmd 6 Found 1 matching item && clear mineqa saintsdragons:potion_of_tideguard 0
-await-cmd 7 has the following entity data: (?=.*"?0:\d+"?: 2(?=[,}]))(?=.*"?2:\d+"?: 1(?=[,}])) && data get entity mineqa Statistics
+await-cmd 7 has the following entity data: \{(?=.*"?0:238"?: 2(?=[,}]))(?!.*"?2:\d+"?:) && data get entity mineqa Statistics
+bot dig finish
+await 6 \[bot\] did: dig finish
+# 26.4.1 ItemStack.mineBlock awards Used for a tool even on a zero-hardness torch.
+cmd setblock 12 100 14 minecraft:torch
+cmd item replace entity mineqa hotbar.2 with minecraft:wooden_pickaxe
+bot hotbar 2
+wait 0.35
+await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:torch
+bot dig start 12 100 14 north
+wait 0.6
+await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:air
+await-cmd 6 Found 1 matching item && clear mineqa minecraft:wooden_pickaxe 0
+await-cmd 7 has the following entity data: (?=.*"?0:238"?: 3(?=[,}]))(?=.*"?2:1050"?: 1(?=[,}])) && data get entity mineqa Statistics
 bot quit
 stop
 reject-log (?i)panicked|failed to register|\[bot\] error

@@ -1,0 +1,6 @@
+{
+  "extra": {
+    "egg_hatch_time_ticks_normal": 240,
+    "taming_chance_base": 100
+  }
+}

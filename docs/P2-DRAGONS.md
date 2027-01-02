@@ -22,13 +22,66 @@ scripts\pack-saints-dragons.ps1 -Jar 'cache\saintsdragons-0.9.88+fabric-1.20.1.j
 
 Install `target/mods/saints-dragons.mmc` on the updated server. Minecraft downloads the server resource pack when the player accepts it. With the companion, Fabric API and GeckoLib 5.5.7 installed, the pack supplies Leon Saint's original adult geometry, animations and base textures. Ignivorus's animation JSON is compacted to fit the host's asset limit with every JSON token preserved.
 
-## P2b: adult roster
+### Reproduce individual gameplay checks
+
+To test release world generation, use the asset-bearing package above: the stock package does not include the original structure templates. Use a fresh run directory and pass `-Seed 1796137205646843071` and `-ModsDirectory` pointing at the directory containing the baked `saints-dragons.mmc` to `scripts/scenario.ps1`.
+
+* `tests/scenarios/p2ai-saints-dragons-roosts.txt` locates the generated Ivy house and both dragon roosts, opens the generated chest in Survival, checks its three guaranteed drops and both roost residents, and restarts the world. Its sleep assertions check the clips selected by the server, not what the client renders.
+* `tests/scenarios/p2af-saints-dragons-nucleus-worldgen.txt` locates the natural End nucleus. It distinguishes an inactive nucleus near a Creative player from the first encounter wave triggered by switching to Survival.
+* The stock native package is enough for the [Volitans tap](../tests/scenarios/p2c-volitans-rider-roar.txt) and [charged orb](../tests/scenarios/p2c-volitans-rider-orb.txt), [Varasuchus tailguard](../tests/scenarios/p2-varasuchus-rider-tailguard.txt), [Nulljaw air/water riding](../tests/scenarios/saints-dragons-nulljaw-rider-water-transition.txt), and [Stegonaut ground gaits](../tests/scenarios/saints-dragons-stegonaut-rider-ground-gaits.txt) scenarios. They use player inputs and observable outcomes; they do not establish visual parity or complete a species. To check the release's speed ratios against a kept gait log, run `python mods/saints-dragons/tools/verify_stegonaut_gaits.py <scenario.log>`.
+
+* [Generated family and adult attributes](../tests/scenarios/saints-dragons-generated-growth-restart.txt) seeds one pending birth per mother, then follows two mod-generated Cindervane children across three process starts. Only the subject's timer is shortened; the control grows normally. It checks the growing child's identities and adult flying-speed attribute, an untreated juvenile, a customized adult and a vanilla ravager. The upgraded engine can recreate missing registered defaults, but it cannot recover custom modifiers already erased by an older server.
+* [Ivy's merchant screen](../tests/scenarios/saints-dragons-ivy-survival-trade.txt) tests the released four-egg, four-salmon deal through dialogue and actual slot clicks. With three salmon the result stays empty; adding the fourth buys six meals, which survive a restart. [Stegonaut egg placement](../tests/scenarios/q-sd-egg-placer.txt) distinguishes the player's hatch advancement from ownership of the wild hatchling.
+* [Bastion loot to Crucible](../tests/scenarios/saints-dragons-bastion-crucible.txt) opens seeded Bastion-loot chests in Survival, takes their fragments, checks that seven cannot pay for the recipe, and crafts one Crucible with eight. This tests the loot table and real crafting, not natural Bastion placement.
+
+For a two-mod integration check, put only the natively packaged Create and Saints archives in one directory and run [Create and Saints across restart](../tests/scenarios/saints-dragons-with-create-restart.txt) with that directory as `-ModsDirectory`, `-RequiredMmcCount 2` and a fresh run directory. The player cases and reopens a working 64-RPM shaft and tames a Cindervane whose UUID persists. This is not an all-mod compatibility or rendering test.
+
+Two of these behaviors were also checked on a dedicated Fabric 1.20.1 server running the released 0.9.88 JAR (SHA-256 `1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532`):
+
+* On Java seed `12220988`, locate an Ivy house near X=-624, Z=912. Its chest at (-627, 80, 906) had the unopened Ivy-house loot table. A Survival player opened it through the normal chest menu; the server recorded one draconic codex, one bleeding-bolt music disc and one undamaged dragon brush. The neighboring barrel was still unopened. The generated native chest test above produced the same three items on the native seed; this is not a claim about matching coordinates, slots or RNG.
+* On the same original server a player tamed, saddled and mounted Stegonaut. While still mounted, the server recorded neutral, forward, accelerating forward, reverse and neutral input; only acceleration entered the running state. The headless reference client did not simulate vehicle movement, so this comparison covers input and running state, not original distance or speed. The native gait test measures actual displacements separately.
+
+For a recipe **data** audit, `scripts/port_recipe_archive_check.py` compares the official source JAR with the sealed native package. Pass both paths, namespace `saintsdragons`, their complete SHA-256 digests, and `--unchanged-type` for `saintsdragons:draconic_crucible` and `saintsdragons:draconic_crucible_smelting`. The 0.9.88 release contains 35 shaped, six cooking and 14 custom Crucible recipes. A matching definition does not prove the station consumes inputs or delivers the result. The two extra native potion definitions are listed separately.
+
+### Cindervane taming and saddling
+
+Run `saints-dragons-cindervane-tame-hands.txt` with a Saints-only package. It checks that Survival refuses the Creative Taming Meal without granting the award or taming the dragon. In Creative, the client uses either hand on separate wild adults and checks ownership on a second click. It then spends one saddle in Survival, mounts the correct dragon, and checks the advancement and both saddle states after restarting the world. The protocol client sends explicit hand interactions. This test does **not** prove that a physical mouse click in Fabric follows the same path.
+
+### Check the 101 Creative-tab item identities
+
+The original 0.9.88 tab declares 101 entries. Its registered item IDs match the sealed Saints catalog in order. The stock-client `/saintsdragons items` helper offers a command for each of those 101 items and one extra, `saintsdragons:mossback` (the captured creature). The helper is not the Creative tab and does not grant anything. This is separate from unlocking, using or rendering the items. To check each registered item **on the wire**, run this in PowerShell after building the package:
+
+```powershell
+$mods = "target/saints-registry-only"
+New-Item -ItemType Directory -Path $mods
+Copy-Item "target/mods/saints-dragons.mmc" $mods
+$pkg = Join-Path $mods "saints-dragons.mmc"
+$hash = (Get-FileHash $pkg -Algorithm SHA256).Hash
+python scripts/port_catalog.py --mmc $pkg --sha256 $hash --namespace saintsdragons --output tests/scenarios/local-saints-registry.txt
+pwsh -File scripts/scenario.ps1 -Scenario tests/scenarios/local-saints-registry.txt -RunDir run/saints-registry -ModsDirectory $mods -RequiredMmcCount 1 -Keep
+```
+
+Use a directory containing only the Saints package as `-ModsDirectory`, a fresh run directory and a new output filename. The bot receives one item at a time and checks the client model ID as well as the server's registered ID. This does not open the graphical Creative tab. The same opt-in generator works with other native packages whose catalog uses plain identifiers; component variants require a separate fixture.
+
+### Grounded Atroxiia and raised powder snow
+
+Run `saints-dragons-atroxiia-follow-stone`, `saints-dragons-atroxiia-follow-one-high`, and `saints-dragons-atroxiia-follow-two-high` as separate fresh-world scenarios. Each tames an adult, places its owner 30 blocks away, releases normal AI, and checks the dragon's position after 400 and 800 ticks. In the original 0.9.88 reference and the native port, it follows on dry stone but stops at both raised powder banks. The native adult currently stops about 2.39 blocks earlier; these tests do not claim identical path selection, freezing behavior or handling of every snow layout.
+
+### Optional Starcatcher integration
+
+The port supplies the ordinary `starcatcher:common_fishes` item tag for raw Moop. There is no native Starcatcher fish-registry provider here. The 0.9.88 release's optional `saintsdragons:moop_fish` registry entry and its `starcatcher:common_entries` fish tag are not part of this integration. This does not affect standalone Moop gameplay.
+
+## Historical P2b/P2c implementation notes
+
+The following two snapshots describe those early milestones, **not the current backlog**. For example, Ivy's generated house and its three chest rewards have since been checked on both runtimes, the native port now supports the species controls tested above, and a Bastion chest can lead a Survival player to crafting a Crucible. For current coverage, use the reproducible checks above and the [open port checklist](https://github.com/devmogged/moddedMC-rust/pull/3783). A passing species, recipe or resource-pack check does not imply full release parity.
+
+### P2b: adult roster
 
 Use `/saintsdragons spawn <species> <x> <y> <z>` or a `saintsdragons:<species>_spawn_egg` on a block. All ten creatures have distinct saved types and their original adult rigs. The new types use the shared ground AI and autonomous flight where applicable. Moop uses the cod's swimming controller. Their movement selects clips from each species' animation file. Stock clients see the Cindervane fallback or a single display marker for the newer types. The port packages eight released entity loot tables and registers the six custom drops they use. Raw Mossback currently inherits the vanilla raw rabbit's food behavior.
 
 The other nine creatures still need their release-specific attacks, AI, taming, riding, breeding and variants where applicable. Ivy, the Draconian Swarm, progression, world generation, equipment and complete loot and crafting also remain pending.
 
-## P2c: stock item access and sound cues
+### P2c: stock item access and sound cues
 
 Run `/saintsdragons items` as an operator on a stock Java 26.3 client. The dialog lists 61 registered items, including the ten spawn eggs. Select an item to see the `/give` command. The original 0.9.88 creative tab lists 101 entries. The full tab requires client-side UI and the remaining item mechanics.
 
@@ -38,9 +91,9 @@ Build the Windows preview with `scripts\pack-mod.ps1 -Crate saints-dragons -OutD
 
 The material group includes the seven scales, Volitans Spine, Draconian Flesh, and eight progression ingredients. The 0.9.88 Searing Coal recipe uses Cindervane Scale and coal. The six storage and ore blocks include released loot and compaction recipes where applicable. They use vanilla physical templates. Natural ore generation, exact tool tiers, and the remaining acquisition routes are tracked separately.
 
-The Creative Dragon Taming Meal binds an unowned dragon to the player and starts owner following. It is reusable and requires Creative mode. Moop and Mossback are outside the dragon class. The taming advancement and each species? full owner behavior remain pending.
+The Creative Dragon Taming Meal binds an unowned dragon to the player and starts owner following. It is reusable and requires Creative mode. Moop and Mossback are outside the dragon class. The taming advancement and each species' full owner behavior remain pending.
 
-The normal and golden brushes shed 1?5 or 6?10 scales, respectively, from the seven tamed species with grooming loot. Brushes have 256 uses in Survival. The five-minute regrowth timer advances while the dragon is loaded, in one-second steps, and saves with the dragon. Once per cycle the owner can use the Scale Plucker to take three scales after brushing, at a cost of five health, 40 happiness, and one of 64 tool uses. Either brush can restore happiness during regrowth. A successful brush use starts a ten-tick cooldown shared by both brushes on that dragon. Sleep and hurt animation reactions and codex updates remain pending. The asset preview requires a server with the `moddedmc:mob_health` v1 interface.
+The normal and golden brushes shed 1 to 5 or 6 to 10 scales, respectively, from the seven tamed species with grooming loot. Brushes have 256 uses in Survival. The five-minute regrowth timer advances while the dragon is loaded, in one-second steps, and saves with the dragon. Once per cycle the owner can use the Scale Plucker to take three scales after brushing, at a cost of five health, 40 happiness, and one of 64 tool uses. Either brush can restore happiness during regrowth. A successful brush use starts a ten-tick cooldown shared by both brushes on that dragon. Sleep and hurt animation reactions and codex updates remain pending. The asset preview requires a server with the `moddedmc:mob_health` v1 interface.
 
 The five Worldroot tools use the original 1,950 durability, default combat stats, diamond-tier mining rules and recipes. The host sends their custom defaults to stock clients. The Crucible processes Raw Worldroot into ingots. Worldroot damage bonuses against dragons and the config overrides remain pending. The tools require the `moddedmc:item_defaults` v1 interface.
 
@@ -48,7 +101,7 @@ All twelve Draconian, Blood Tempest and Dragonlord armor pieces use upstream bas
 
 The Blood Tempest Katana and Dragonlord Sword use the released damage, speed, reach, durability, enchantability and repair materials. Their original inventory models are included. The Katana's critical bonus and active ability and the Dragonlord Sword's on-hit fire and active ability remain pending.
 
-Craft the Draconic Crucible with eight Ancient Dragonite Fragments around a blast furnace. With the companion installed, use the top as a 3?3 grid with the first row toward north. Right-click a cell with ingredients to deposit a stack, or with an empty hand to retrieve it. Use a side with fuel to load it. Use a side with an empty hand to start the next job or collect its output. Use the underside with an empty hand to retrieve queued fuel. Batches continue while the chunk stays loaded and resume after reload. The level-three recipes include the placeable Ignivorus Incubator. Ignivorus egg hatching, the Fabric screen and the two-block Crucible model remain pending.
+Craft the Draconic Crucible with eight Ancient Dragonite Fragments around a blast furnace. With the companion installed, use the top as a 3-by-3 grid with the first row toward north. Right-click a cell with ingredients to deposit a stack, or with an empty hand to retrieve it. Use a side with fuel to load it. Use a side with an empty hand to start the next job or collect its output. Use the underside with an empty hand to retrieve queued fuel. Batches continue while the chunk stays loaded and resume after reload. The level-three recipes include the placeable Ignivorus Incubator. Ignivorus egg hatching, the Fabric screen and the two-block Crucible model remain pending.
 
 Raw and cooked Moop and Mossback use the original food values and furnace, smoker and campfire recipes. Raw Mossback applies Poison, Nausea and Blindness for ten seconds. Moop drops cooked meat when killed while burning. Hearty Dragon Meal uses the released food values and stacks to 16.
 

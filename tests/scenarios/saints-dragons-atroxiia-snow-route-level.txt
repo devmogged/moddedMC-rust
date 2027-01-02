@@ -1,0 +1,59 @@
+# Actual tamed Atroxiia owner-follow on a level surface.
+mods target/mods/saints-dragons.mmc
+start
+steps saints-atroxiia-follow-arena
+cmd op navowner
+cmd gamerule minecraft:advance_time false
+cmd fill 1050 199 1044 1067 199 1050 minecraft:powder_snow
+await 20 Successfully filled
+await-cmd 10 ^Test passed && execute if block 1050 199 1047 minecraft:powder_snow if block 1064 199 1047 minecraft:powder_snow
+# Hold only for taming/setup; release normal AI with the actual owner 30 blocks away.
+cmd tp navowner 1041.5 200 1049.5 0 0
+await 30 \[bot\] teleported to .*1041\.5.*200\.0.*1049\.5
+cmd time set noon
+cmd saintsdragons spawn atroxiia 1041 200 1047
+await-all 40 saintsdragons:atroxiia: spawned && \[bot\] entity dimensions ravager [^:]+: 3\.2000 4\.7500
+cmd tag @e[type=saintsdragons:atroxiia,limit=1] add qpathfollow
+await 15 Added tag
+cmd data merge entity @e[tag=qpathfollow,limit=1] {NoAI:1b}
+cmd tp @e[tag=qpathfollow,limit=1] 1041.5 200 1047.5 90 0
+cmd item replace entity navowner weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1041.5 200 1047.5 off
+await 15 Dragon tamed
+cmd item replace entity navowner weapon.offhand with air
+cmd tp navowner 1071.5 200 1047.5 90 0
+await 20 \[bot\] teleported to .*1071\.5.*200\.0.*1047\.5
+cmd tick freeze
+await 15 frozen|froze
+await-cmd 10 ^Test passed && execute if entity @e[tag=qpathfollow,type=saintsdragons:atroxiia,limit=1]
+cmd data get entity @e[tag=qpathfollow,limit=1] Pos
+await 12 following entity data: \[1041\.5d, 200(?:\.0+)?d,
+cmd data merge entity @e[tag=qpathfollow,limit=1] {NoAI:0b}
+await-cmd 10 ^Test passed && execute if entity @e[tag=qpathfollow,limit=1] unless entity @e[tag=qpathfollow,nbt={NoAI:1b}]
+cmd tick sprint 400t
+await 15 The game is sprinting
+await 120 commands\.tick\.sprint\.report
+await-cmd 12 ^Test passed && execute if entity @e[tag=qpathfollow,type=saintsdragons:atroxiia,limit=1] unless entity @e[tag=qpathfollow,nbt={NoAI:1b}]
+cmd data get entity @e[tag=qpathfollow,limit=1] Pos
+await 15 following entity data: \[106[2-6](?:\.\d+)?d, 200(?:\.0+)?d,
+await-cmd 12 ^Test passed && execute as @e[tag=qpathfollow,limit=1] at @s if block ~ ~-1 ~ minecraft:powder_snow
+cmd data get entity @e[tag=qpathfollow,limit=1] OnGround
+await 12 following entity data: 1b$
+cmd data get entity @e[tag=qpathfollow,limit=1] TicksFrozen
+await 12 Found no elements matching TicksFrozen|following entity data: 0$
+cmd tick sprint 400t
+await 15 The game is sprinting
+await 120 commands\.tick\.sprint\.report
+await-cmd 12 ^Test passed && execute if entity @e[tag=qpathfollow,type=saintsdragons:atroxiia,limit=1] unless entity @e[tag=qpathfollow,nbt={NoAI:1b}]
+cmd data get entity @e[tag=qpathfollow,limit=1] Pos
+await 15 following entity data: \[106[2-6](?:\.\d+)?d, 200(?:\.0+)?d,
+await-cmd 12 ^Test passed && execute as @e[tag=qpathfollow,limit=1] at @s if block ~ ~-1 ~ minecraft:powder_snow
+cmd data get entity @e[tag=qpathfollow,limit=1] OnGround
+await 12 following entity data: 1b$
+cmd data get entity @e[tag=qpathfollow,limit=1] TicksFrozen
+await 12 Found no elements matching TicksFrozen|following entity data: 0$
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -137,6 +137,34 @@ const SPECIES: &[Species] = &[
         adult: (180.0, 8.0),
         attack: None,
     },
+    Species {
+        name: "hakuguma",
+        path: "hakuguma_egg",
+        display: "Hakuguma Egg",
+        map_color: "ice",
+        ticks: 18_000,
+        shape: ShapeBox {
+            min: [5, 0, 5],
+            max: [11, 8, 11],
+        },
+        juvenile: (70.0, 0.0, 1.0),
+        adult: (100.0, 0.0),
+        attack: None,
+    },
+    Species {
+        name: "sylvestria",
+        path: "sylvestria_egg",
+        display: "Sylvestria Egg",
+        map_color: "color_green",
+        ticks: 18_000,
+        shape: ShapeBox {
+            min: [5, 0, 5],
+            max: [11, 7, 11],
+        },
+        juvenile: (112.0, 0.0, 0.5),
+        adult: (160.0, 4.0),
+        attack: None,
+    },
 ];
 
 struct EggStates {
@@ -157,6 +185,12 @@ struct Egg {
     #[serde(rename = "OwnerUUID", skip_serializing_if = "Option::is_none")]
     owner: Option<IntArray>,
     #[serde(
+        rename = "MotherUUID",
+        skip_deserializing,
+        skip_serializing_if = "Option::is_none"
+    )]
+    mother: Option<IntArray>,
+    #[serde(
         rename = "HatchAdvancementOwnerUUID",
         skip_serializing_if = "Option::is_none"
     )]
@@ -168,7 +202,13 @@ struct Egg {
 
 fn read_egg(bytes: &[u8]) -> Option<Egg> {
     let mut egg: Egg = fastnbt::from_bytes(bytes).ok()?;
-    let tag: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(bytes).ok()?;
+    let mut tag: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(bytes).ok()?;
+    // CompoundTag.hasUUID accepts only an int array of exactly four words.
+    if let Some(fastnbt::Value::IntArray(uuid)) = tag.remove("MotherUUID")
+        && uuid.len() == 4
+    {
+        egg.mother = Some(uuid);
+    }
     if !tag.contains_key("HatchProgress")
         && let Some(fastnbt::Value::Int(ticks)) = tag.get("HatchProgressTicks")
     {
@@ -425,6 +465,7 @@ fn juvenile_scale(hitbox_scale: f64) -> f64 {
 // configured flying speed as a baby. The other flyers restore it at age zero.
 fn flight_speed(species: &str, juvenile: bool) -> Option<f64> {
     let fallback = match species {
+        "sylvestria" => 0.75,
         "cindervane" => 0.60,
         "raevyx" => 0.50,
         "ignivorus" => 0.35,
@@ -447,10 +488,45 @@ fn flight_attribute(mob: Entity<'_>, species: &str, juvenile: bool) -> bool {
     })
 }
 
+fn juvenile_health(species: &Species) -> f32 {
+    if species.name == "sylvestria" {
+        return sylvestria_baby_max(crate::dragon_config::attribute(
+            species.name,
+            "minecraft:max_health",
+            species.adult.0,
+        )) as f32;
+    }
+    if species.name == "hakuguma" {
+        // Hakuguma.applyConfiguredAttributes uses 70% of the adult profile.
+        (crate::dragon_config::attribute("hakuguma", "minecraft:max_health", species.adult.0) * 0.7)
+            as f32
+    } else {
+        species.juvenile.0
+    }
+}
+
+fn bounded_hatch_ticks(name: &str, ticks: f64) -> f64 {
+    if name == "sylvestria" {
+        ticks.min(18_000.0)
+    } else {
+        ticks
+    }
+}
+
+fn sylvestria_baby_max(adult: f64) -> f64 {
+    adult * 0.7
+}
+
+pub(crate) fn sylvestria_scale(female: bool, juvenile: bool) -> f64 {
+    let gender = if female { 1.0 } else { 0.85 };
+    let age = if juvenile { juvenile_scale(0.5) } else { 1.0 };
+    gender * age
+}
+
 fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
     let (max, armor, scale) = if juvenile {
         (
-            f64::from(species.juvenile.0),
+            f64::from(juvenile_health(species)),
             species.juvenile.1,
             juvenile_scale(species.juvenile.2),
         )
@@ -461,8 +537,22 @@ fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
             1.0,
         )
     };
+    let scale = if species.name == "sylvestria" {
+        sylvestria_scale(Appearance::is_female(mob), juvenile)
+    } else {
+        scale
+    };
     growth_attributes(mob, max, armor, scale)
         && flight_attribute(mob, species.name, juvenile)
+        // A hatchling can inherit the carrier's movement base. Apply the
+        // configured walk speed at both age transitions, as Sylvestria does.
+        && (species.name != "sylvestria" || MOB_HEALTH.get().is_some_and(|health| {
+            health.set_attribute(
+                mob,
+                "minecraft:movement_speed",
+                crate::dragon_config::sylvestria_ground_speed(false),
+            )
+        }))
         && species.attack.is_none_or(|attack| {
             MOB_HEALTH.get().is_some_and(|health| {
                 health.set_attribute(
@@ -513,7 +603,8 @@ pub fn birth_nulljaw(
             mob.discard();
             return false;
         }
-        if !Appearance::initialize_baby(world, mob, "nulljaw", random(2) == 1, None) {
+        let variant = crate::dragon_variants::breeding_variant("nulljaw");
+        if !Appearance::initialize_baby(world, mob, "nulljaw", random(2) == 1, variant.as_deref()) {
             mob.discard();
             return false;
         }
@@ -599,7 +690,7 @@ pub(crate) fn init_family_baby(
         return false;
     };
     if !attributes(mob, species, true)
-        || !health.set(mob, species.juvenile.0)
+        || !health.set(mob, juvenile_health(species))
         || !save_growth(
             mob,
             &Growth {
@@ -623,14 +714,13 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
         || mobs.uuid(mob).is_some_and(|id| id[15] & 1 != 0),
         |gender| gender == 1,
     );
-    let variant_override = if species.name == "cindervane"
-        && cindervane_piebald(female, crate::ai::random(100))
-    {
-        Some("saintsdragons:piebald")
-    } else if species.name == "varasuchus" && world.dimension_id() == Some("minecraft:the_end") {
-        Some("saintsdragons:void_kissed")
-    } else {
-        None
+    let variant_override = match species.name {
+        "cindervane" => cindervane_piebald(female, crate::ai::random(100))
+            .then(|| "saintsdragons:piebald".to_owned()),
+        "varasuchus" => (world.dimension_id() == Some("minecraft:the_end"))
+            .then(|| "saintsdragons:void_kissed".to_owned()),
+        "raevyx" => None,
+        name => crate::dragon_variants::breeding_variant(name),
     };
     let Ok(age) = fastnbt::to_bytes(&Growth {
         remaining: GROW_TICKS,
@@ -641,16 +731,33 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
         return false;
     };
     if !attributes(mob, species, true)
-        || !health.set(mob, species.juvenile.0)
+        || !health.set(mob, juvenile_health(species))
         || !mob.set_data(AGE, &age)
-        || !Appearance::initialize_baby(world, mob, species.name, female, variant_override)
+        || !Appearance::initialize_baby(
+            world,
+            mob,
+            species.name,
+            female,
+            variant_override.as_deref(),
+        )
     {
         return false;
+    }
+    if let Some(mother) = mother_uuid(egg) {
+        use crate::cindervane_wild::{PARENT, link, save_link};
+        save_link(mob, PARENT, Some(mother));
+        if link(mob, PARENT) != Some(mother) {
+            return false;
+        }
     }
     if let Some(uuid) = owner_uuid(egg) {
         taming::inherit_owner(mob, uuid);
     }
     true
+}
+
+fn mother_uuid(egg: &Egg) -> Option<[u8; 16]> {
+    decode_uuid(egg.mother.as_ref()?)
 }
 
 fn owner_uuid(egg: &Egg) -> Option<[u8; 16]> {
@@ -919,6 +1026,7 @@ fn mature(world: World<'_>, mob: Entity<'_>, name: &str, growth: &Growth) -> boo
     {
         return false;
     }
+    crate::cindervane_wild::save_link(mob, crate::cindervane_wild::PARENT, None);
     crate::visuals::invalidate_appearance(mob.id());
     taming::feed_particles(world, mob, true);
     if taming::owner(mob).is_some() {
@@ -1032,6 +1140,24 @@ fn hatch_ticks(normal: f64, thunder: Option<f64>) -> f64 {
     thunder.map_or(normal, |ticks| ticks.round().clamp(1.0, normal))
 }
 
+/// AbstractColdDragonEggBlock checks the seeded block biome only in the Overworld.
+/// Missing terrain is not evidence that the saved egg should change state.
+fn cold_incubation(
+    dimension: Option<&str>,
+    biome: impl FnOnce(&str) -> Option<bool>,
+) -> Option<bool> {
+    if dimension? != "minecraft:overworld" {
+        return Some(false);
+    }
+    biome("#saintsdragons:cold_dragon_breeding_biomes")
+}
+
+pub(crate) fn cold_overworld(world: World<'_>, pos: Pos) -> Option<bool> {
+    cold_incubation(world.dimension_id(), |tag| {
+        world.in_seeded_biome_or_raw(pos, tag)
+    })
+}
+
 fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     let below = Pos {
         y: pos.y - 1,
@@ -1086,6 +1212,10 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     let paused = match species.name {
         "ignivorus" => states[1] != ids.incubator,
         "volitans" => !waterlogged,
+        "atroxiia" | "hakuguma" => match cold_overworld(world, pos) {
+            Some(cold) => !cold,
+            None => return true,
+        },
         _ => false,
     };
     if paused {
@@ -1109,6 +1239,7 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
             crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
         }),
     );
+    let ticks = bounded_hatch_ticks(species.name, ticks);
     let next_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
     let current_stage = stages
         .iter()
@@ -1198,7 +1329,12 @@ fn land_floor(
 }
 
 /// `findNearestEggPosition`: the closest open ground within 4 blocks of `center`.
-fn egg_spot(world: World<'_>, center: Pos, air: u32) -> Option<Pos> {
+fn egg_spot(
+    center: Pos,
+    species: &str,
+    floor: impl Fn(Pos) -> Option<Pos>,
+    cold: impl Fn(Pos) -> Option<bool>,
+) -> Option<Pos> {
     let mut best: Option<(i32, Pos)> = None;
     for radius in 0_i32..=4 {
         for x in -radius..=radius {
@@ -1211,13 +1347,15 @@ fn egg_spot(world: World<'_>, center: Pos, air: u32) -> Option<Pos> {
                     z: center.z + z,
                     ..center
                 };
-                let Some(ground) = ground_below(world, column, air) else {
+                let Some(ground) = floor(column) else {
                     continue;
                 };
                 let distance = (ground.x - center.x).pow(2)
                     + (ground.y - center.y).pow(2)
                     + (ground.z - center.z).pow(2);
-                if best.is_none_or(|(closest, _)| distance < closest) {
+                if best.is_none_or(|(closest, _)| distance < closest)
+                    && crate::breed::allows_site(species, || cold(ground))
+                {
                     best = Some((distance, ground));
                 }
             }
@@ -1274,9 +1412,20 @@ fn nearest_underwater_spot(
     best.map(|(_, pos)| pos)
 }
 
-/// `DragonBreedBehaviour.breed`: lays `species`' egg near the first center with room, owned by
-/// the mother's owner and with a random baby gender.
-pub fn lay(world: World<'_>, centers: [Pos; 2], species: &str, owner: Option<[u8; 16]>) -> bool {
+fn bred_egg(mother: [u8; 16], owner: Option<[u8; 16]>, gender: i8) -> Egg {
+    Egg {
+        mother: Some(encode_uuid(mother)),
+        owner: owner.map(encode_uuid),
+        baby_gender: Some(gender),
+        ..Egg::default()
+    }
+}
+
+/// The laying female supplies both her own identity and the hatchling's player owner.
+pub fn lay(world: World<'_>, centers: [Pos; 2], species: &str, mother: Entity<'_>) -> bool {
+    let Some(mother_id) = MOBS.get().and_then(|mobs| mobs.uuid(mother)) else {
+        return false;
+    };
     let (Some(ids), Some(index)) = (ids(), SPECIES.iter().position(|s| s.name == species)) else {
         return false;
     };
@@ -1284,7 +1433,12 @@ pub fn lay(world: World<'_>, centers: [Pos; 2], species: &str, owner: Option<[u8
         if species == "volitans" {
             underwater_spot(world, center)
         } else {
-            egg_spot(world, center, ids.air)
+            egg_spot(
+                center,
+                species,
+                |column| ground_below(world, column, ids.air),
+                |pos| cold_overworld(world, pos),
+            )
         }
     }) else {
         return false;
@@ -1298,16 +1452,8 @@ pub fn lay(world: World<'_>, centers: [Pos; 2], species: &str, owner: Option<[u8
     {
         return false;
     }
-    let owner = owner.map(encode_uuid);
-    save(
-        world,
-        pos,
-        &Egg {
-            owner,
-            baby_gender: Some(random(2) as i8),
-            ..Egg::default()
-        },
-    );
+    let egg = bred_egg(mother_id, taming::owner(mother), random(2) as i8);
+    save(world, pos, &egg);
     sound(world, pos, "minecraft:entity.turtle.lay_egg");
     true
 }
@@ -1352,4 +1498,198 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 
 fn cindervane_piebald(female: bool, roll: u64) -> bool {
     roll < if female { 8 } else { 15 }
+}
+
+#[cfg(test)]
+mod maternal_inheritance_tests {
+    use super::*;
+
+    #[test]
+    fn incubation_and_clutch_placement_keep_three_distinct_identities() {
+        let mother = [0x80, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0xff];
+        let owner = [0x44; 16];
+        let placer = [0x77; 16];
+        for gender in [0, 1] {
+            let egg = bred_egg(mother, Some(owner), gender);
+            let bytes = fastnbt::to_bytes(&egg).unwrap();
+            let raw: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(&bytes).unwrap();
+            assert_eq!(
+                raw.get("MotherUUID"),
+                Some(&fastnbt::Value::IntArray(IntArray::new(vec![
+                    0x8001_0203_u32 as i32,
+                    0x0405_0607,
+                    0x0809_0a0b,
+                    0x0c0d_0eff,
+                ])))
+            );
+            let mut egg = read_egg(&bytes).unwrap();
+            assert_eq!(advancement_owner(&egg), Some(owner));
+            egg.hatch_progress = 0.75;
+            record_placer(&mut egg, placer);
+            let restored = read_egg(&fastnbt::to_bytes(&egg).unwrap()).unwrap();
+            assert_eq!(mother_uuid(&restored), Some(mother));
+            assert_eq!(owner_uuid(&restored), Some(owner));
+            assert_eq!(advancement_owner(&restored), Some(placer));
+            assert_eq!(restored.baby_gender, Some(gender));
+            assert_eq!(restored.hatch_progress.to_bits(), 0.75_f64.to_bits());
+        }
+    }
+
+    #[test]
+    fn absent_or_malformed_mother_does_not_adopt_the_owner_or_placer() {
+        use fastnbt::Value;
+
+        let owner = [0x33; 16];
+        let placer = [0x55; 16];
+        for invalid in [
+            None,
+            Some(Value::IntArray(IntArray::new(vec![1, 2, 3]))),
+            Some(Value::IntArray(IntArray::new(vec![1, 2, 3, 4, 5]))),
+            Some(Value::String("not-a-uuid".to_owned())),
+        ] {
+            let mut raw = HashMap::from([
+                ("OwnerUUID", Value::IntArray(encode_uuid(owner))),
+                ("HatchProgressTicks", Value::Int(9_000)),
+            ]);
+            if let Some(value) = invalid {
+                raw.insert("MotherUUID", value);
+            }
+            let mut egg = read_egg(&fastnbt::to_bytes(&raw).unwrap()).unwrap();
+            record_placer(&mut egg, placer);
+            let restored = read_egg(&fastnbt::to_bytes(&egg).unwrap()).unwrap();
+            assert_eq!(mother_uuid(&restored), None);
+            assert_eq!(owner_uuid(&restored), Some(owner));
+            assert_eq!(advancement_owner(&restored), Some(placer));
+            assert_eq!(restored.hatch_progress.to_bits(), 0.5_f64.to_bits());
+            assert_eq!(restored.baby_gender, None);
+        }
+    }
+
+    #[test]
+    fn maternal_identity_alone_neither_tames_nor_grants_player_credit() {
+        let mother = [0xa5; 16];
+        let egg = bred_egg(mother, None, 1);
+        let restored = read_egg(&fastnbt::to_bytes(&egg).unwrap()).unwrap();
+        assert_eq!(mother_uuid(&restored), Some(mother));
+        assert_eq!(owner_uuid(&restored), None);
+        assert_eq!(advancement_owner(&restored), None);
+    }
+}
+
+#[cfg(test)]
+mod cold_incubation_tests {
+    use super::cold_incubation;
+
+    #[test]
+    fn only_a_loaded_overworld_match_allows_incubation() {
+        for answer in [Some(true), Some(false), None] {
+            assert_eq!(
+                cold_incubation(Some("minecraft:overworld"), |tag| {
+                    assert_eq!(tag, "#saintsdragons:cold_dragon_breeding_biomes");
+                    answer
+                }),
+                answer
+            );
+        }
+        for dimension in [
+            "minecraft:the_end",
+            "minecraft:the_nether",
+            "custom:overworld",
+        ] {
+            assert_eq!(
+                cold_incubation(Some(dimension), |_| unreachable!()),
+                Some(false)
+            );
+        }
+        assert_eq!(cold_incubation(None, |_| unreachable!()), None);
+    }
+}
+
+#[cfg(test)]
+mod breeding_site_tests {
+    use super::{Pos, egg_spot};
+
+    #[test]
+    fn nearest_permitted_site_checks_the_actual_egg_height() {
+        let center = Pos { x: 5, y: 80, z: -5 };
+        let floor = |p: Pos| Some(Pos { y: 81, ..p });
+        let near = Pos { x: 6, y: 81, z: -5 };
+        let far = Pos { x: 2, ..near };
+        let chosen = egg_spot(center, "atroxiia", floor, |egg| {
+            if egg.x == 5 {
+                return None;
+            }
+            Some(egg == far || egg == near)
+        });
+        assert_eq!(chosen, Some(near));
+        assert_eq!(egg_spot(center, "atroxiia", floor, |_| Some(false)), None);
+        assert_eq!(egg_spot(center, "atroxiia", floor, |_| None), None);
+        assert_eq!(
+            egg_spot(center, "raevyx", floor, |_| unreachable!()),
+            floor(center)
+        );
+    }
+}
+
+#[cfg(test)]
+mod hakuguma_tests {
+    use super::*;
+    #[test]
+    fn cold_egg_clock_and_growth() {
+        let p = SPECIES.iter().find(|s| s.name == "hakuguma").unwrap();
+        assert_eq!(p.ticks, 18000);
+        assert_eq!(juvenile_health(p), 70.0);
+        assert_eq!(juvenile_scale(p.juvenile.2), 0.5);
+        assert_eq!(p.shape.max, [11, 8, 11]);
+        let t = 1.0 / f64::from(p.ticks);
+        assert_eq!(
+            hatch_step(0.666615, 0.666615 + t, 1, false),
+            HatchStep::Crack(2)
+        );
+        assert_eq!(
+            hatch_step(0.99999, 1.0, 2, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+    }
+}
+
+#[test]
+fn sylvestria_egg_growth_and_dimensions() {
+    let egg = SPECIES.iter().find(|s| s.name == "sylvestria").unwrap();
+    assert_eq!(egg.path, "sylvestria_egg");
+    assert_eq!(egg.map_color, "color_green");
+    assert_eq!(egg.shape.min, [5, 0, 5]);
+    assert_eq!(egg.shape.max, [11, 7, 11]);
+    assert_eq!(properties(egg), STATES.map(str::to_owned).to_vec());
+    assert_eq!(egg.ticks, 18_000);
+    assert_eq!(
+        bounded_hatch_ticks(egg.name, hatch_ticks(50_000.0, None)),
+        18_000.0
+    );
+    assert_eq!(bounded_hatch_ticks(egg.name, hatch_ticks(15.6, None)), 16.0);
+    assert_eq!(bounded_hatch_ticks(egg.name, hatch_ticks(0.0, None)), 1.0);
+    assert_eq!(bounded_hatch_ticks("stegonaut", 30_000.0), 30_000.0);
+    assert_eq!(juvenile_health(egg), 112.0);
+    assert_eq!(sylvestria_baby_max(200.0), 140.0);
+    assert_eq!(flight_speed(egg.name, true), Some(0.0));
+    assert_eq!(flight_speed(egg.name, false), Some(0.75));
+    for (female, juvenile, expected) in [
+        (true, false, 1.0),
+        (false, false, 0.85),
+        (true, true, 0.25),
+        (false, true, 0.2125),
+    ] {
+        assert!((sylvestria_scale(female, juvenile) - expected).abs() < 1e-9);
+    }
+    let mut growth = Growth {
+        remaining: GROW_TICKS,
+        piebald_on_maturity: false,
+        void_kissed_on_maturity: false,
+        stunted: false,
+    };
+    assert!(!growth.advance(23_999));
+    assert!(growth.advance(1));
+    growth.stunt();
+    assert!(!growth.advance(48_000));
+    assert_eq!(growth.remaining, 24_000);
 }

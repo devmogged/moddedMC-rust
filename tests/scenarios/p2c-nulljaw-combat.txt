@@ -2,28 +2,45 @@ mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 # Nulljaw retaliates against a stationary target, flies an attack run and bites.
 start
 botstart tester
-wait 3
+await 45 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1029.5 121 1033.5
 cmd forceload add 1007 1007 1051 1057
-wait 12
+await-cmd 60 ^Test passed && execute if loaded 1007 120 1007 if loaded 1051 120 1007 if loaded 1007 120 1057 if loaded 1051 120 1057
 cmd fill 1007 119 1007 1051 119 1057 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1007 120 1007 1051 127 1057 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd fill 1007 128 1007 1051 135 1057 minecraft:air
 await 30 Successfully filled|No blocks were filled
+# Let both actors initialize, then face the attacker before the hit.
+cmd tick freeze
+await 10 frozen
 cmd time set midnight
+# Keep the dragon from starting an idle flight during the ten setup ticks.
+# NulljawTemptBehaviour stops within five blocks of the chorus fruit.
+cmd tp tester 1025.5 120 1030.0
+cmd item replace entity tester weapon.mainhand with minecraft:chorus_fruit
+await 10 Replaced a slot on tester with \[Chorus Fruit\]
 cmd saintsdragons spawn nulljaw 1025 120 1025
+await 10 saintsdragons:nulljaw: spawned
 cmd summon minecraft:iron_golem 1025.5 120 1028.5 {NoAI:1b,Tags:["nulljaw_target"]}
-wait 1
+await 10 Summoned new Iron Golem
+cmd tick step 10
+await-cmd 10 ^Timeline minecraft:day is at 18010 tick\(s\)$ && time query daytime
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 10 Replaced a slot on tester with \[Air\]
+cmd tp tester 1029.5 121 1033.5
+cmd tp @e[type=saintsdragons:nulljaw,limit=1] 1025.5 120 1025.5 0 0
+await 10 Teleported Spider
 cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_target,limit=1]
-wait 8
-cmd data get entity @e[tag=nulljaw_target,limit=1] Health
-wait 0.5
-expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
+await 10 Applied 1 damage to Spider
+cmd tick unfreeze
+await-cmd 8 ^Test passed && execute as @e[type=saintsdragons:nulljaw,limit=1] on target if entity @s[tag=nulljaw_target]
+# A first unarmored hit from NulljawBiteAbility deals eight damage.
+await-cmd 8 Iron Golem has the following entity data: 92(?:\.0+)?f$ && data get entity @e[tag=nulljaw_target,limit=1] Health
 # Seed the saved cloak after its rider has dismounted: a headless bot cannot
 # send companion key actions. The rider's long invisibility must disappear early.
 cmd kill @e[tag=nulljaw_target]
@@ -46,11 +63,13 @@ cmd kill @e[tag=cloak_probe]
 cmd difficulty normal
 cmd tp tester 1025.5 120 1028.5
 cmd saintsdragons spawn nulljaw 1025 120 1025
+await 10 saintsdragons:nulljaw: spawned
+cmd tag @e[type=saintsdragons:nulljaw,tag=!cloak_probe,limit=1] add orphan_guard
+await 10 Added tag 'orphan_guard'
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
-wait 0.5
+await 10 Replaced a slot on tester
 bot use-entity spider 1025.5 120 1025.5 off
-wait 0.5
-expect Dragon tamed
+await 10 Dragon tamed
 cmd summon minecraft:shulker_bullet 1025.5 126 1028.5 {Tags:["orphan_bullet"]}
 wait 0.4
 cmd execute if entity @e[type=minecraft:shulker_bullet,tag=orphan_bullet]
@@ -58,6 +77,9 @@ wait 0.5
 expect Test passed
 # The adult owner mounts without a saddle.
 cmd kill @e[tag=orphan_bullet]
+# The guard can fly out of interaction range while the bullet falls.
+cmd tp @e[tag=orphan_guard,limit=1] 1025.5 120 1025.5
+await 10 Teleported Spider
 bot use-entity spider 1025.5 120 1025.5 main
 wait 0.75
 bot expect riding spider

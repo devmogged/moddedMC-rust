@@ -1,12 +1,13 @@
 //! VolitansWaterCombatMovement (0.9.88). Course decisions are transient.
-use super::{aim, clear_line, distance, learning, motion, unit, wet};
+use super::{aim, distance, learning, motion, unit, wet};
 use crate::{
     ENTITIES, MOB_AI, MOBS,
     ai::random,
     flight::{add, cell, length_squared, offset},
 };
 use moddedmc_api::{
-    content::World,
+    Pos,
+    content::{UNLOADED_STATE, World},
     entities::{ENTITY_PLAYER, Entity, EntityView},
 };
 
@@ -326,7 +327,8 @@ impl Course {
         let mut preferred = None;
         let mut best = None;
         let mouth = offset(aim(mob, view), view.position);
-        let range = 0.9 * 1.6 * (1.0 - 0.997_f64.powi(27)) / (1.0 - 0.997);
+        let range = firing_range();
+        let min_y = world.min_y();
         for attempt in 0..6 {
             let vertical = if attempt < 2 {
                 (random(10_000) as f64 / 10_000.0 - 0.5) * 4.0
@@ -341,17 +343,21 @@ impl Course {
                 continue;
             }
             let origin = add(candidate, mouth);
-            if distance(origin, center) > range {
+            let Some(bonus) = sight_bonus(
+                origin,
+                center,
+                range,
+                min_y,
+                |columns, states| world.read(columns, states),
+                || world.clip_colliders(origin, center).map(|trace| trace.hit),
+            ) else {
                 continue;
-            }
+            };
             let dir = offset(center, origin);
             let yaw = (-dir[0]).atan2(dir[2]).to_degrees();
             let turn = ((yaw - f64::from(view.body_yaw) + 180.0).rem_euclid(360.0) - 180.0).abs();
-            let score = if clear_line(world, origin, center) {
-                30.0
-            } else {
-                0.0
-            } - distance(candidate, preferred) * 0.8
+            let score = bonus
+                - distance(candidate, preferred) * 0.8
                 - distance(view.position, candidate) * 0.15
                 - turn * 0.025;
             // shortcut: DragonCombatDecisionSupport position failure penalties are not exposed.
@@ -374,6 +380,50 @@ impl Course {
         self.destination = Some(dest);
         dest
     }
+}
+
+fn firing_range() -> f64 {
+    // 0.9.88 VolitansBreathCombatComponent.FIRING_RANGE and VolitansBreathMotion.RANGE.
+    let full_range = 1.6 * (1.0 - 0.997_f64.powi(27)) / (1.0 - 0.997);
+    full_range * 0.9
+}
+
+/// DragonCombatPositioning.score rejects unloaded bounds, not just an
+/// unloaded ray. A known obstruction remains a valid, lower-ranked course.
+fn sight_bonus(
+    origin: Point,
+    focus: Point,
+    range: f64,
+    min_y: Option<i32>,
+    read: impl FnOnce(&[Pos], &mut [u32]) -> bool,
+    collider_hit: impl FnOnce() -> Option<bool>,
+) -> Option<f64> {
+    let distance_sq = length_squared(offset(focus, origin));
+    if !distance_sq.is_finite() || distance_sq > range * range {
+        return None;
+    }
+    // clip_colliders alone treats missing blocks as air. Check one column
+    // per chunk first, at a valid Y even when the sight origin is out of bounds.
+    // The released range is below 38 blocks: at most four chunks per axis.
+    let y = min_y?;
+    let (a, b) = (cell(origin), cell(focus));
+    let mut columns = [Pos::default(); 16];
+    let mut count = 0;
+    for x in a.x.min(b.x) >> 4..=a.x.max(b.x) >> 4 {
+        for z in a.z.min(b.z) >> 4..=a.z.max(b.z) >> 4 {
+            *columns.get_mut(count)? = Pos {
+                x: x << 4,
+                y,
+                z: z << 4,
+            };
+            count += 1;
+        }
+    }
+    let mut states = [UNLOADED_STATE; 16];
+    if !read(&columns[..count], &mut states[..count]) || states[..count].contains(&UNLOADED_STATE) {
+        return None;
+    }
+    Some(if collider_hit()? { 0.0 } else { 30.0 })
 }
 
 fn candidate(
@@ -498,4 +548,66 @@ fn swim(world: World<'_>, mob: Entity<'_>, view: EntityView, dest: Point, speed:
     crate::flight_route::blocked(mob.id());
     motion(mob, [0.0; 3]);
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Pos, firing_range, sight_bonus};
+
+    fn loaded(_: &[Pos], states: &mut [u32]) -> bool {
+        states.fill(0);
+        true
+    }
+
+    #[test]
+    fn an_unloaded_off_ray_chunk_rejects_both_diagonal_directions() {
+        let a = [-0.25, 2.0, -0.25];
+        let b = [16.0, 2.0, 16.0];
+        for (from, to) in [(a, b), (b, a)] {
+            let result = sight_bonus(
+                from,
+                to,
+                firing_range(),
+                Some(-64),
+                |chunks, states| {
+                    assert_eq!(chunks.len(), 9);
+                    for (chunk, state) in chunks.iter().zip(states) {
+                        assert_eq!(chunk.y, -64);
+                        if (chunk.x, chunk.z) != (-16, 16) {
+                            *state = 0;
+                        }
+                    }
+                    true
+                },
+                || panic!("must reject before tracing"),
+            );
+            assert_eq!(result, None);
+        }
+    }
+
+    #[test]
+    fn a_known_collider_loses_the_bonus_but_missing_evidence_rejects() {
+        let range = firing_range();
+        assert!((37.4..37.401).contains(&range));
+        let a = [0.0; 3];
+        let b = [range, 0.0, 0.0];
+        let score = |hit| sight_bonus(a, b, range, Some(0), loaded, || hit);
+        assert_eq!(score(Some(false)), Some(30.0));
+        assert_eq!(score(Some(true)), Some(0.0));
+        assert_eq!(score(None), None);
+        assert_eq!(
+            sight_bonus(a, b, range, None, |_, _| panic!(), || panic!()),
+            None
+        );
+        assert_eq!(
+            sight_bonus(a, b, range, Some(0), |_, _| false, || panic!()),
+            None
+        );
+        for to in [[range + 0.001, 0.0, 0.0], [0.0, f64::NAN, 0.0]] {
+            assert_eq!(
+                sight_bonus(a, to, range, Some(0), |_, _| panic!(), || panic!()),
+                None
+            );
+        }
+    }
 }

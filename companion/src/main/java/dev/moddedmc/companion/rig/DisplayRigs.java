@@ -88,6 +88,8 @@ public final class DisplayRigs {
     private static BakedModelCache modelCache;
     private static BakedAnimationCache animationCache;
     private static Map<Identifier, RigRenderer> rigs = Map.of();
+    private static final MountedBodyCache<MountedAbilityHud.Tracked> HUD_BODY = new MountedBodyCache<>();
+    private static Set<String> hudToggles = Set.of();
     private static Set<Identifier> hiddenParts = Set.of();
 
     private DisplayRigs() {}
@@ -274,6 +276,12 @@ public final class DisplayRigs {
             modelCache = models;
             animationCache = animations;
             rigs = load(Minecraft.getInstance().getResourceManager(), models, animations);
+            var toggles = new HashSet<String>();
+            for (var renderer : rigs.values()) {
+                if (renderer.abilityHud != null) toggles.add(renderer.abilityHud.toggle());
+            }
+            hudToggles = Set.copyOf(toggles);
+            clearHudBody();
             INSTANCES.clear();
             RiderSeats.clear();
             RigLocators.clear();
@@ -281,10 +289,64 @@ public final class DisplayRigs {
 
     }
 
-    /** A mounted inventory is declared by the rig associated with the actual vehicle. */
+    static Set<String> mountedHudToggles() {
+        refresh();
+        return hudToggles;
+    }
+
+    static void clearHudBody() {
+        HUD_BODY.clear();
+    }
+
+    /** Resolve one linked body; never carry its state between ticks or to another mount. */
+    static MountedAbilityHud.Tracked mountedHud(Entity vehicle) {
+        var client = Minecraft.getInstance();
+        var level = client.level;
+        var rider = client.player;
+        if (level == null || rider == null || vehicle == null || vehicle.level() != level
+                || rider.getVehicle() != vehicle || !MountedHudState.eligibleSeat(vehicle.getFirstPassenger() == rider,
+                    vehicle.isAlive(), rider.isAlive(), rider.isSpectator())) {
+            clearHudBody();
+            return null;
+        }
+        refresh();
+        if (hudToggles.isEmpty()) return null;
+        return HUD_BODY.find(level, vehicle.getUUID(), level.getGameTime(), body -> {
+            var live = level.getEntity(body.id());
+            if (!(live instanceof ItemDisplay display) || !body.uuid().equals(live.getUUID())) return null;
+            return trackedHud(display, vehicle);
+        }, () -> {
+            for (Entity entity : level.entitiesForRendering()) {
+                if (!(entity instanceof ItemDisplay display)) continue;
+                var result = trackedHud(display, vehicle);
+                if (result != null) return new MountedBodyCache.Found<>(
+                        new MountedBodyCache.Body(display.getId(), display.getUUID()), result);
+            }
+            return null;
+        });
+    }
+
+    private static MountedAbilityHud.Tracked trackedHud(ItemDisplay display, Entity vehicle) {
+        if (display.isRemoved() || display.level() != vehicle.level() || display.itemRenderState() == null) return null;
+        var stack = display.itemRenderState().itemStack();
+        var model = stack.get(DataComponents.ITEM_MODEL);
+        var renderer = model == null ? null : rigs.get(model);
+        if (renderer == null || renderer.abilityHud == null) return null;
+        var custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (custom == null) return null;
+        var tag = custom.copyTag();
+        if (!MountedHudState.linkedTo(vehicle.getId(), tag.getIntOr("moddedmc:rig_owner", -1),
+                tag.getIntOr("moddedmc:rig_mount", -1))) return null;
+        return new MountedAbilityHud.Tracked(renderer.abilityHud, tag);
+    }
+
     public static boolean hasMountedInventory(Entity vehicle) {
+        return mountedInventoryDisplay(vehicle) != null;
+    }
+
+    private static ItemDisplay mountedInventoryDisplay(Entity vehicle) {
         var level = Minecraft.getInstance().level;
-        if (level == null || vehicle == null) return false;
+        if (level == null || vehicle == null || vehicle.level() != level) return null;
         refresh();
         for (Entity entity : level.entitiesForRendering()) {
             if (!(entity instanceof ItemDisplay display) || display.itemRenderState() == null) continue;
@@ -293,9 +355,10 @@ public final class DisplayRigs {
             var renderer = model == null ? null : rigs.get(model);
             if (renderer == null || !renderer.definition.mountedInventory()) continue;
             var data = stack.get(DataComponents.CUSTOM_DATA);
-            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == vehicle.getId()) return true;
+            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == vehicle.getId())
+                return display;
         }
-        return false;
+        return null;
     }
 
     /** A screen owns its preview animation cache; never touches a world's animation instance or seats. */
@@ -311,7 +374,20 @@ public final class DisplayRigs {
             refresh();
             RigRenderer renderer = rigs.get(model);
             if (renderer == null) return null;
-            ItemDisplay live = findDisplay(model, id);
+            return extractFrame(renderer, findDisplay(model, id), texture, id, delta, light);
+        }
+
+        public RigFrame extractMounted(Entity vehicle, float delta) {
+            var live = mountedInventoryDisplay(vehicle);
+            if (live == null || live.itemRenderState() == null) return null;
+            var model = live.itemRenderState().itemStack().get(DataComponents.ITEM_MODEL);
+            var renderer = model == null ? null : rigs.get(model);
+            if (renderer == null || !renderer.definition.mountedInventory()) return null;
+            return extractFrame(renderer, live, "", vehicle.getUUID().toString(), delta, 0xf000f0);
+        }
+
+        private RigFrame extractFrame(RigRenderer renderer, ItemDisplay live, String texture,
+                                      String id, float delta, int light) {
             boolean still = live == null;
             if (rig == null || rig.renderer != renderer || rig.still != still || !id.equals(entityId)
                     || rig.owner.get() != live) {
@@ -389,8 +465,8 @@ public final class DisplayRigs {
                     LOGGER.warn("Ignoring rig {} with missing geometry, clip, or texture", file);
                     return;
                 }
-                var playback = new HashMap<String, RawAnimation>();
-                clips.animations().keySet().forEach(name -> playback.put(name, RawAnimation.begin().thenPlay(name)));
+                var playback = RigClips.compile(clips.animations().keySet(),
+                        json.getAsJsonObject().get("clip_modes"));
                 var textures = new HashMap<String, Identifier>();
                 definition.textures().forEach((name, id) -> {
                     if (resources.getResource(id).isPresent()) textures.put(name, id);
@@ -398,7 +474,11 @@ public final class DisplayRigs {
                 var itemDisplay = itemTransforms(json.getAsJsonObject().get("item_display"));
                 var itemYaw = json.getAsJsonObject().has("item_yaw") ? json.getAsJsonObject().get("item_yaw").getAsFloat() : 0f;
                 if (!Float.isFinite(itemYaw) || Math.abs(itemYaw) > 360) throw new IllegalArgumentException("Invalid item yaw");
-                loaded.put(FILES.fileToId(file), new RigRenderer(definition, Map.copyOf(playback), Map.copyOf(textures), itemDisplay, itemYaw));
+                var membrane = RigMembraneRenderer.load(json.getAsJsonObject().get("membrane"),
+                        resources, file, models.cache().get(definition.geometry()));
+                loaded.put(FILES.fileToId(file), new RigRenderer(definition, Map.copyOf(playback),
+                        Map.copyOf(textures), itemDisplay, itemYaw,
+                        MountedAbilityHud.read(json.getAsJsonObject(), resources, file.getNamespace()), membrane));
                 hidden.addAll(definition.hideParts());
             } catch (IOException | RuntimeException error) {
                 LOGGER.warn("Ignoring invalid rig {}: {}", file, error.getMessage());
@@ -632,9 +712,12 @@ public final class DisplayRigs {
         private final Map<String, Identifier> textures;
         private final Map<String, ItemTransform> itemTransforms;
         private final float itemYaw;
+        private final MountedAbilityHud.Definition abilityHud;
+        private final RigMembraneRenderer membrane;
 
         private RigRenderer(Definition definition, Map<String, RawAnimation> clips, Map<String, Identifier> textures,
-                            Map<String, ItemTransform> itemTransforms, float itemYaw) {
+                            Map<String, ItemTransform> itemTransforms, float itemYaw, MountedAbilityHud.Definition abilityHud,
+                            RigMembraneRenderer membrane) {
             super(new GeoModel<>() {
                 @Override
                 public Identifier getModelResource(GeoRenderState state) {
@@ -656,6 +739,8 @@ public final class DisplayRigs {
             this.textures = textures;
             this.itemTransforms = itemTransforms;
             this.itemYaw = itemYaw;
+            this.abilityHud = abilityHud;
+            this.membrane = membrane;
             this.defaultClip = clips.get(definition.clip());
         }
 
@@ -754,20 +839,29 @@ public final class DisplayRigs {
                 });
             }
             if (!Boolean.TRUE.equals(pass.getGeckolibData(HIDE_GEOMETRY))) {
-                super.submitRenderTasks(pass, collector, definition.translucent()
+                submitRig(pass, collector, definition.translucent()
                         ? RenderTypes.entityTranslucent(pass.getOrDefaultGeckolibData(TEXTURE, definition.texture()))
                         : renderType);
                 var overlay = pass.getGeckolibData(OVERLAY);
                 if (overlay != null) {
-                    super.submitRenderTasks(pass, collector, RenderTypes.entityTranslucent(overlay));
+                    submitRig(pass, collector, RenderTypes.entityTranslucent(overlay));
                 }
                 int equipment = pass.getOrDefaultGeckolibData(EQUIPMENT, 0);
                 var layers = definition.equipmentLayers();
                 for (int i = 0; i < Math.min(layers.size(), 2); i++) {
                     if ((equipment & (1 << i)) != 0) {
-                        super.submitRenderTasks(pass, collector, RenderTypes.entityCutout(layers.get(i)));
+                        submitRig(pass, collector, RenderTypes.entityCutout(layers.get(i)));
                     }
                 }
+            }
+        }
+
+        private void submitRig(RenderPassInfo<GeoRenderState> pass, OrderedSubmitNodeCollector collector,
+                               RenderType type) {
+            if (membrane == null || type == null || !membrane.matches(pass.model())) {
+                super.submitRenderTasks(pass, collector, type);
+            } else {
+                membrane.submit(pass, collector, type);
             }
         }
 

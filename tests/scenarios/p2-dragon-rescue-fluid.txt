@@ -24,7 +24,10 @@ cmd data merge entity @e[tag=rescue_dragon,limit=1] {NoAI:1b}
 await 10 Modified entity data
 cmd tp @e[tag=rescue_dragon,limit=1] 1040.5 280 1025.5
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
-wait 0.5
+bot expect inventory-within 10 slot 45 saintsdragons:creative_dragon_tame_meal 1
+await 15 \[bot\] did: expect inventory-within 10 slot 45
+bot expect entity-within 15 minecraft:ravager near 1040.5 280 1025.5 within 1 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:ravager
 bot use-entity ravager 1040.5 280 1025.5 off
 await 10 Dragon tamed
 cmd item replace entity tester weapon.offhand with minecraft:air
@@ -37,7 +40,11 @@ bot use-entity ravager 1040.5 280 1025.5 main
 await 10 Ignivorus is wandering
 bot input none
 cmd effect give tester minecraft:resistance 120 4 true
-cmd data merge entity @e[tag=rescue_dragon,limit=1] {NoAI:0b,NoGravity:0b,OnGround:1b}
+# 1.0.0c DragonFlightSteering.turnToward limits the turn each tick. Use the
+# same launch pose facing the fall for both surfaces so the ledge is clear.
+cmd tp @e[tag=rescue_dragon,limit=1] 1036.5 280 1025.5 90 0
+cmd data merge entity @e[tag=rescue_dragon,limit=1] {NoAI:0b,Motion:[0.0d,0.0d,0.0d],NoGravity:0b,OnGround:1b}
+await-cmd 5 ^Test passed && execute if block 1025 220 1025 minecraft:water
 cmd gamemode survival tester
 cmd tp tester 1025.5 302 1025.5
 await 10 \[bot\] teleported to.*302
@@ -47,13 +54,15 @@ bot expect riding none
 await 10 \[bot\] expect riding ok none
 cmd fill 1024 220 1024 1030 220 1030 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd tp @e[tag=rescue_dragon,limit=1] 1036.5 280 1025.5
+cmd tp @e[tag=rescue_dragon,limit=1] 1036.5 280 1025.5 90 0
 cmd data merge entity @e[tag=rescue_dragon,limit=1] {Motion:[0.0d,0.0d,0.0d],NoGravity:0b,OnGround:1b}
 await 10 Modified entity data
+await-cmd 5 ^Test passed && execute if block 1025 220 1025 minecraft:stone
 cmd tp tester 1025.5 302 1025.5
 wait 6
 bot expect riding ravager
 await 10 \[bot\] expect riding ok ravager
+await-cmd 5 ^Test passed && execute as tester on vehicle if entity @s[tag=rescue_dragon]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

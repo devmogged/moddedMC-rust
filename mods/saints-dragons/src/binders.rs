@@ -1,4 +1,4 @@
-//! The eight 0.9.88 dragon binders share the same ownership and storage rules.
+//! Dragon binders share the same ownership and storage rules.
 
 use std::{
     collections::HashMap,
@@ -92,6 +92,22 @@ const BINDERS: &[Binder] = &[
         field: "AtroxiiaData",
         flavor: "Winter waits within, silent and unyielding.",
         flying: false,
+    },
+    Binder {
+        item: "hakuguma_binder",
+        dragon: "saintsdragons:hakuguma",
+        name: "Hakuguma",
+        field: "HakugumaData",
+        flavor: "A winter den, quiet until called.",
+        flying: false,
+    },
+    Binder {
+        item: "sylvestria_binder",
+        dragon: "saintsdragons:sylvestria",
+        name: "Sylvestria",
+        field: "SylvestriaData",
+        flavor: "A quiet refuge for a spirit of the forest.",
+        flying: true,
     },
 ];
 
@@ -298,6 +314,8 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                 && !crate::combat_ignivorus::can_bind(mob))
             || (binder.dragon == crate::wild::VARASUCHUS
                 && !crate::combat_varasuchus::can_bind(mob))
+            || (binder.dragon == "saintsdragons:sylvestria"
+                && !crate::combat_sylvestria::can_bind(click.world, mob))
             || !sleeping_dragon_bindable(
                 binder.dragon,
                 mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
@@ -314,8 +332,10 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 }
 
 fn sleeping_dragon_bindable(kind: &str, alive: bool, sleep_clip: Option<&str>) -> bool {
-    !matches!(kind, "saintsdragons:stegonaut" | "saintsdragons:atroxiia")
-        || (alive && sleep_clip != Some("sleep"))
+    !matches!(
+        kind,
+        "saintsdragons:stegonaut" | "saintsdragons:atroxiia" | "saintsdragons:hakuguma"
+    ) || (alive && sleep_clip != Some("sleep"))
 }
 
 fn cindervane_bindable(alive: bool, accelerating: bool) -> bool {
@@ -631,11 +651,11 @@ fn release(
 /// Keep the launch on the dragon, not in a transient queue or the now-empty item.
 pub(crate) fn finish_air_release(dragon: Entity<'_>) {
     if dragon.data(AIR_RELEASE).is_some()
-        && MOBS
-            .get()
-            .and_then(|mobs| mobs.kind(dragon))
-            .is_some_and(|kind| BINDERS.iter().any(|b| b.flying && b.dragon == kind))
-        && flight::ensure_binder_release(dragon)
+        && let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(dragon))
+        && BINDERS.iter().any(|b| b.flying && b.dragon == kind)
+        // A juvenile Sylvestria can be released in air, but never launches.
+        && ((kind == "saintsdragons:sylvestria" && crate::eggs::is_juvenile(dragon))
+            || flight::ensure_binder_release(dragon))
     {
         let _ = dragon.set_data(AIR_RELEASE, &[]);
     }
@@ -873,6 +893,25 @@ mod tests {
                 ])),
             ),
         ])
+    }
+
+    #[test]
+    fn release_binders_use_their_own_species_and_capture_keys() {
+        let ground = find("saintsdragons:hakuguma_binder").unwrap();
+        assert_eq!(ground.dragon, "saintsdragons:hakuguma");
+        assert_eq!(ground.field, "HakugumaData");
+        assert!(!ground.flying);
+        assert!(!sleeping_dragon_bindable(
+            ground.dragon,
+            true,
+            Some("sleep")
+        ));
+        assert!(sleeping_dragon_bindable(ground.dragon, true, None));
+
+        let flying = find("saintsdragons:sylvestria_binder").unwrap();
+        assert_eq!(flying.dragon, "saintsdragons:sylvestria");
+        assert_eq!(flying.field, "SylvestriaData");
+        assert!(flying.flying);
     }
 
     #[test]

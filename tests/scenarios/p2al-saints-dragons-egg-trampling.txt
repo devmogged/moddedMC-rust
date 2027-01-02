@@ -1,8 +1,9 @@
 # Run in a new directory with -Seed 1796137205646843071.
 # CindervaneEggBlock.stepOn and RaevyxEggBlock.stepOn: a player moving on the egg without
 # sneaking breaks it one time in ten. A Cindervane clutch loses one egg at a time; a Raevyx egg
-# breaks outright. The bot shuffles across each egg by small teleports with physics on, so it
-# lands on the egg every time. Sixty moves leave a full clutch intact by 0.9^60.
+# breaks outright. The headless bot sees no collision for custom eggs. Six snow layers
+# next to each egg support the edge of its feet at the egg's 10/16 height. Side walls
+# keep its center over the egg while it walks back and forth without teleporting.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
@@ -13,297 +14,155 @@ wait 5
 cmd fill -4 200 -4 8 200 4 minecraft:stone
 cmd setblock 0 201 0 saintsdragons:cindervane_egg[eggs=3,hatch=0]
 cmd setblock 4 201 0 saintsdragons:raevyx_egg[hatch=0]
-cmd tp tester 0.5 202 0.5
+cmd setblock 0 201 -1 minecraft:snow[layers=6]
+cmd setblock 4 201 -1 minecraft:snow[layers=6]
+cmd fill -1 201 0 -1 203 0 minecraft:stone
+cmd fill 1 201 0 1 203 0 minecraft:stone
+cmd fill 3 201 0 3 203 0 minecraft:stone
+cmd fill 5 201 0 5 203 0 minecraft:stone
+# Land sneaking so only the subsequent footsteps can break the eggs.
+bot input sneak
+await 5 did: input sneak
+cmd tp tester 0.5 202 0.125 0 0
+await 5 teleported to Vector3
 bot physics on
-wait 1
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
-cmd tp tester 0.55 202 0.5
-wait 0.15
-cmd tp tester 0.45 202 0.5
-wait 0.15
+await-cmd 5 entity data: 201\.625d$ && data get entity tester Pos[1]
+await-cmd 5 entity data: 1b$ && data get entity tester OnGround
+await-cmd 5 ^Test passed$ && execute if block 0 201 0 saintsdragons:cindervane_egg[eggs=3]
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input none
 cmd execute if block 0 201 0 saintsdragons:cindervane_egg[eggs=3]
-wait 0.5
-expect Test failed
-cmd tp tester 4.5 202 0.5
-wait 1
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
-cmd tp tester 4.55 202 0.5
-wait 0.15
-cmd tp tester 4.45 202 0.5
-wait 0.15
+await-all 5 ^Test failed$ && sound: entity\.turtle\.egg_break
+bot input sneak
+await 5 did: input sneak
+cmd tp tester 4.5 202 0.125 0 0
+await 5 teleported to Vector3
+await-cmd 5 entity data: 201\.625d$ && data get entity tester Pos[1]
+await-cmd 5 entity data: 1b$ && data get entity tester OnGround
+await-cmd 5 ^Test passed$ && execute if block 4 201 0 saintsdragons:raevyx_egg
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input left
+wait 0.25
+bot input right
+wait 0.25
+bot input none
 cmd execute if block 4 201 0 minecraft:air
-wait 0.5
-expect Test passed
+await-all 5 ^Test passed$ && sound: entity\.turtle\.egg_break
+reject-log (?i)panicked|\[bot\] error
 bot physics off
 bot quit
 stop

@@ -1,0 +1,48 @@
+# DragonRoostComponent checks the whole containing structure, including
+# while awake, and retries when a marker becomes available after the mob.
+# Fresh release-assets world, -Seed 1796137205646843071.
+mods target/mods/saints-dragons-roosts/saints-dragons.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd execute positioned 1480 120 -1480 run locate structure saintsdragons:varasuchus_roost
+await 30 The nearest saintsdragons:varasuchus_roost is at \[704, ~, -1856\]
+cmd tp tester 704 100 -1856
+await 15 Teleported tester
+await-cmd 60 ^Test passed && execute positioned 713 63 -1864 if entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..8]
+# Keep the natural template and start, but move its marker beyond two blocks.
+cmd execute positioned 713 63 -1864 run tag @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..32] remove saintsdragons.sleep_anchor
+await-cmd 10 ^Test passed && execute positioned 713 63 -1864 unless entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..32]
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 713 63 -1864 if entity @e[type=minecraft:ravager,distance=..40,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}}]
+cmd execute positioned 713 63 -1864 run tag @e[type=minecraft:ravager,distance=..40] add template_resident
+await 10 Added tag
+cmd saintsdragons spawn varasuchus 713 63 -1864
+await 30 saintsdragons:varasuchus: spawned
+await-cmd 20 ^Test passed && execute positioned 713 63 -1864 if entity @e[type=minecraft:ravager,tag=!template_resident,distance=..8]
+cmd data merge entity @e[type=minecraft:ravager,tag=!template_resident,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=713,y=63,z=-1864,distance=..8,limit=1] {Tags:["anchor_probe"],PersistenceRequired:1b,data:{"saintsdragons:roost":{home:[713,63,-1864]}}}
+await 15 Modified entity data of Ravager
+await-cmd 20 has the following entity data: .*SleepPressure && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:sleep"
+await-cmd 10 has the following entity data: \{home: \[713, 63, -1864\]\}$ && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:roost"
+cmd tick freeze
+cmd summon minecraft:marker 706.5 63 -1863.5 {Tags:["saintsdragons.sleep_anchor"]}
+cmd summon minecraft:marker 708.5 63 -1863.5 {Tags:["saintsdragons.sleep_anchor"]}
+cmd summon minecraft:marker 712.5 63 -1863.5 {Tags:["unrelated"]}
+cmd tick unfreeze
+await-cmd 10 ^Test passed && execute positioned 708 63 -1864 if entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..2]
+await-cmd 20 has the following entity data: \[708, 63, -1864\] && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:roost".anchor
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 45 has the following entity data: \[708, 63, -1864\] && data get entity @e[tag=anchor_probe,limit=1] data."saintsdragons:roost".anchor
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

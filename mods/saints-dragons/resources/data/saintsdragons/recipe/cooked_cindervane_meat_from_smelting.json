@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smelting",
+  "category": "food",
+  "ingredient": "saintsdragons:raw_cindervane_meat",
+  "result": {
+    "id": "saintsdragons:cooked_cindervane_meat"
+  },
+  "experience": 0.35,
+  "cookingtime": 200
+}

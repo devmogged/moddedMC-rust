@@ -1024,6 +1024,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         escape_supported(name)
             && (!fighting || matches!(name, "cindervane" | "raevyx" | "ignivorus"))
     };
+    if key == ESCAPE
+        && name == "cindervane"
+        && water
+        && eligible
+        && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && crate::combat::water_bite_claims_movement(world, mob, v.position)
+    {
+        return false;
+    }
+    // DragonSwimWanderBehaviour.canYieldIdle: investigation takes precedence
+    // over Varasuchus wander even before the attacker comes into view.
+    if name == "varasuchus"
+        && key == SWIM_IDLE
+        && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && water
+        && !fighting
+        && crate::senses::varasuchus_investigating_hit(mob.id())
+    {
+        return false;
+    }
     let wanted = eligible
         && water
         && if key == ESCAPE {

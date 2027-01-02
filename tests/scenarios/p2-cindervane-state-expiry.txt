@@ -3,31 +3,36 @@
 mods target\mods\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 50 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1029.5 121 1033.5
-cmd forceload add 1007 1007 1051 1057
-wait 12
-cmd fill 1007 119 1007 1051 119 1057 minecraft:stone
-await 30 Successfully filled|No blocks were filled
-cmd fill 1007 120 1007 1051 129 1057 minecraft:air
+cmd tp tester 1029.5 121 1030.5
+# Keep the AI in ticking chunks and inside the find radius for the entire
+# lease. Teleporting it back after it leaves simulation can mask inactivity.
+cmd forceload add 1017 1017 1033 1033
+await-cmd 60 ^Test passed && execute if loaded 1017 119 1017 if loaded 1017 119 1033 if loaded 1033 119 1017 if loaded 1033 119 1033
+cmd fill 1017 119 1017 1033 124 1033 minecraft:stone hollow
 await 30 Successfully filled|No blocks were filled
 cmd cindervane spawn 1025 120 1025
 await 10 spawned
-wait 35
-cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5
-wait 1
-cmd cindervane find 1025 120 1025
-await 10 cindervane: found 1: .*ai=on
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
-wait 35
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] add first_probe
+await 10 Added tag
+await-cmd 10 ^cindervane: found 1: .*ai=on health=80\.0 && cindervane find 1025 120 1025
+# 700 ticks cover the 400-tick idle lease and at least three 200-tick sweeps.
+cmd tick sprint 700t
+await 45 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
+await-cmd 5 ^Test passed && execute if entity @e[tag=first_probe,limit=1]
+await-cmd 10 ^cindervane: found 1: .*ai=on health=80\.0 && cindervane find 1025 120 1025
+cmd damage @e[tag=first_probe,limit=1] 1000 minecraft:generic
+await 10 Applied 1000 damage
+cmd tick sprint 700t
+await 45 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
+await-cmd 10 ^Test passed && execute unless entity @e[tag=first_probe]
+await-cmd 10 ^cindervane: found 0: && cindervane find 1025 120 1025
 cmd cindervane spawn 1025 120 1025
 await 10 spawned
-wait 1
-cmd cindervane find 1025 120 1025
-await 10 cindervane: found 1: .*ai=on
-reject (?i)panic|panicked
+await-cmd 10 ^cindervane: found 1: .*ai=on health=80\.0 && cindervane find 1025 120 1025
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop

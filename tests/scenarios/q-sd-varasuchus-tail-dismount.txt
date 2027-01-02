@@ -1,36 +1,89 @@
-# The Java combat handler advances a started tail attack even after dismount.
+# 1.0.0c Varasuchus.removePassenger delegates to RideableDragonBase.removePassenger.
+# Losing the controlling passenger interrupts Tail Lash before its active frames.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1025.5 100 1029.5 180 0
 cmd forceload add 1013 1013 1037 1037
-wait 5
+await-cmd 60 ^Test passed && execute if loaded 1013 99 1013 if loaded 1013 99 1037 if loaded 1037 99 1013 if loaded 1037 99 1037
 cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 100 1029.5 180 0
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1029\.5
 cmd saintsdragons spawn varasuchus 1025 100 1025
-await 30 saintsdragons:varasuchus: spawned
-cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] 1025.5 100 1025.5 180 0
+await-all 45 saintsdragons:varasuchus: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1025.5,y=100,z=1025.5,distance=..6,sort=nearest,limit=1] add q_varasuchus
+await 10 Added tag
+cmd tick freeze
+await 8 The game is frozen
+cmd tp @e[tag=q_varasuchus,limit=1] 1025.5 100 1025.5 180 0
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
 wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+bot expect inventory-within 10 slot 36 minecraft:saddle 1
+await 15 expect inventory ok slot 36 (?:minecraft:)?saddle 1
 bot use-entity ravager 1025.5 100 1025.5 main
-wait 0.75
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 expect inventory ok slot 36 (?:minecraft:)?air 0
+cmd tick unfreeze
+await 8 The game is running normally
+bot use-entity ravager 1025.5 100 1025.5 main
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_varasuchus]
 bot expect riding ravager
 await 15 \[bot\] expect riding ok ravager
+bot look 180 0
+await 10 \[bot\] did: look 180 0
 cmd summon minecraft:husk 1025.5 100 1020.5 {NoAI:1b,Tags:["q_vara_tail"]}
 await 15 Summoned new Husk
+cmd tick freeze
+await 8 The game is frozen
 bot action saintsdragons:ability_tertiary pressed
+await 10 \[bot\] did: action saintsdragons:ability_tertiary pressed
+# Tail Lash has a 12-tick wind-up. Confirm the swing before dismounting.
+cmd tick step 4
+await-cmd 10 has the following entity data: "animation.varasuchus.tail_attack_(?:left|right)" && execute at @e[tag=q_varasuchus,limit=1] as @e[type=minecraft:item_display,distance=..8] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_varasuchus] if entity @e[tag=q_vara_tail,nbt={Health:20.0f}]
 cmd ride tester dismount
-await-cmd 15 has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=q_vara_tail,limit=1] Health
+await 10 tester stopped riding Ravager
+await-cmd 10 ^Test passed && execute if entity @e[tag=q_vara_tail,nbt={Health:20.0f}]
 bot expect riding none
 await 15 \[bot\] expect riding ok none
+cmd tick unfreeze
+await 8 The game is running normally
+# Pass the complete 34-tick attack and its cooldown, then check the same target.
+cmd tick sprint 40t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if entity @e[tag=q_vara_tail,nbt={Health:20.0f}]
+# Positive control: remount the same dragon and let the same attack connect.
+cmd tp tester 1025.5 100 1029.5 180 0
+cmd tp @e[tag=q_varasuchus,limit=1] 1025.5 100 1025.5 180 0
+await 10 Teleported Ravager
+bot use-entity ravager 1025.5 100 1025.5 main
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_varasuchus]
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+bot look 180 0
+await 10 \[bot\] did: look 180 0
+bot action saintsdragons:ability_tertiary released
+bot action saintsdragons:ability_tertiary pressed
+await 10 \[bot\] did: action saintsdragons:ability_tertiary pressed
+await-cmd 10 has the following entity data: "animation.varasuchus.tail_attack_(?:left|right)" && execute at @e[tag=q_varasuchus,limit=1] as @e[type=minecraft:item_display,distance=..8] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+await-cmd 15 has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=q_vara_tail,limit=1] Health
+cmd ride tester dismount
+await 10 tester stopped riding Ravager
+bot expect riding none
+await 15 \[bot\] expect riding ok none
+await-cmd 10 ^Test passed && execute as @e[tag=q_vara_tail,limit=1] on attacker if entity @s[tag=q_varasuchus]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

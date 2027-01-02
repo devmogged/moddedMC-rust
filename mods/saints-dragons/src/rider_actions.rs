@@ -129,6 +129,7 @@ const KEYS: &[(&str, &str, u8)] = &[
     ("ability_primary", "key.keyboard.r", ALL),
     ("ability_secondary", "key.keyboard.h", ALL),
     ("toggle_melee", "key.keyboard.x", ACTION_PRESSED),
+    ("toggle_dragon_ui", "key.keyboard.f4", ACTION_PRESSED),
     ("flex", "ctrl+key.keyboard.4", ACTION_PRESSED),
     ("open_inventory", "key.keyboard.i", ACTION_PRESSED),
     // Vanilla movement input already follows the player's Space/WASD bindings.
@@ -183,6 +184,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
+    if action == "saintsdragons:toggle_dragon_ui" {
+        return;
+    } // client-local display; old clients safely no-op.
     let Some(vehicle) = player.vehicle() else {
         if phase == ACTION_PRESSED {
             crate::player_moves::action(world, player, action);
@@ -261,6 +265,19 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
         }
         if mobs.kind(dragon) == Some("saintsdragons:ignivorus") {
             crate::combat_ignivorus::rider_action(world, dragon, player, action, phase);
+            return;
+        }
+        if mobs.kind(dragon) == Some(crate::rider_flight::sylvestria::KIND)
+            && mobs.passengers(dragon).first() == Some(&player.id())
+            && crate::taming::is_owner(dragon, player)
+            && !crate::eggs::is_juvenile(dragon)
+            && crate::taming::visual_equipment(dragon) & 1 != 0
+            && remember_flight_movement(dragon, player, action, phase)
+        {
+            return;
+        }
+        if mobs.kind(dragon) == Some(crate::taming::sylvestria::KIND) {
+            crate::combat_sylvestria::rider_action(world, dragon, player, action, phase);
             return;
         }
         if mobs.kind(dragon) == Some(crate::CINDERVANE) {

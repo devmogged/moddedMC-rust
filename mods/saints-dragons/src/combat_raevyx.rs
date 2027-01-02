@@ -1,6 +1,7 @@
 //! Raevyx combat from 0.9.88: ground and air attacks, chain lightning and rider dive impact.
 mod air;
 pub(crate) mod learning;
+use crate::codex::traits::bonuses;
 use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
@@ -18,6 +19,8 @@ const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
 // Released RaevyxGroundCombatBehaviour: edge-to-edge prey range.
 const BITE_ONLY_PREY_RANGE: f64 = 1.35;
+const ROAR_FIRST_STRIKE: i32 = 7;
+const ROAR_LAST_STRIKE: i32 = 28;
 const STORM_DURATION: i32 = 1200;
 const STORM_COOLDOWN: i32 = 4800;
 const MAX_HEALTH: &str = "minecraft:max_health";
@@ -183,7 +186,7 @@ impl Default for State {
             landed_recovery_until: 0,
             saved_flying: false,
             saved_landed_ticks: 0,
-            roar_next: 6,
+            roar_next: ROAR_FIRST_STRIKE,
             roar_strikes: 0,
             roar_targets: Vec::new(),
             roar_cursor: 0,
@@ -304,6 +307,25 @@ impl State {
         for id in hits {
             self.note_aggro(id, now);
         }
+    }
+
+    fn take_roar_strike(&mut self, age: i32) -> bool {
+        if !(ROAR_FIRST_STRIKE..=ROAR_LAST_STRIKE).contains(&age)
+            || age < self.roar_next
+            || self.roar_strikes <= 0
+        {
+            return false;
+        }
+        self.roar_strikes -= 1;
+        if self.roar_strikes > 0 {
+            // Java distributes remaining strikes over the remaining active ticks.
+            self.roar_next = age + ((ROAR_LAST_STRIKE - age) / self.roar_strikes).max(1);
+        }
+        true
+    }
+
+    fn roar_damage(&self) -> f32 {
+        5.0 * self.damage_multiplier()
     }
 
     fn damage_multiplier(&self) -> f32 {
@@ -645,7 +667,7 @@ fn wild_player_targetable(aggressive: bool, retaliating: bool, combat_source: bo
 }
 
 fn bite_only_prey(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
-    crate::hunt::raevyx_bite_only(world, mob, id)
+    crate::hunt::bite_only(world, mob, id)
 }
 
 fn center(entity: Entity<'_>) -> Option<[f64; 3]> {
@@ -868,7 +890,7 @@ fn start_roar(
     state.roar_strikes =
         roar_strike_count(state.roar_targets.len(), random(2), state.supercharge > 0);
     state.roar_cursor = 0;
-    state.roar_next = 6;
+    state.roar_next = ROAR_FIRST_STRIKE;
 }
 
 fn roar_unit() -> f64 {
@@ -942,7 +964,7 @@ fn lightning(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, dragon_mel
                     "saintsdragons:raevyx_lightning"
                 };
                 target
-                    .hurt_by(mob.id(), damage_type, amount)
+                    .hurt_by(mob.id(), damage_type, bonuses(world, mob).elemental(amount))
                     .unwrap_or(false)
             })
             .unwrap_or(false);
@@ -1022,7 +1044,11 @@ fn melee(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, push: [f64; 3]
                     world,
                     mob,
                     id,
-                    amount * crate::hunger::melee_multiplier(mob),
+                    bonuses(world, mob).melee_hit(
+                        target,
+                        amount,
+                        crate::hunger::melee_multiplier(mob),
+                    ),
                 )
                 && let Some(view) = target.view()
             {
@@ -1110,7 +1136,7 @@ fn armor_hit(
     world: World<'_>,
     mob: Entity<'_>,
     id: i32,
-    raw: impl FnOnce(f32, f32) -> f32,
+    raw: impl FnOnce(Entity<'_>, f32, f32) -> f32,
     motion: impl FnOnce(Entity<'_>, EntityView) -> [f64; 3],
 ) -> bool {
     if let Some(entities) = ENTITIES.get() {
@@ -1126,7 +1152,7 @@ fn armor_hit(
                 target.hurt_by(
                     mob.id(),
                     "minecraft:mob_attack",
-                    raw(armor.max(0.0), toughness),
+                    raw(target, armor.max(0.0), toughness),
                 );
                 if let Some(view) = target.view() {
                     target.change(&EntityChange {
@@ -1251,7 +1277,8 @@ fn tick_dash_hits(world: World<'_>, mob: Entity<'_>, state: &mut State, view: En
             target.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                crate::dragon_config::damage("raevyx", "dash", 10.0),
+                bonuses(world, mob)
+                    .physical(target, crate::dragon_config::damage("raevyx", "dash", 10.0)),
             );
             if let Some(view) = target.view() {
                 let outward = flight::offset(view.position, center);
@@ -1718,10 +1745,11 @@ fn tick_attack(
             }
         }
         Attack::Gore if gore_active(age) => {
-            let mult = state.damage_multiplier();
-            let damage = crate::dragon_config::damage("raevyx", "horn_gore", 15.0)
-                * mult
-                * crate::hunger::melee_multiplier(mob);
+            let traits = bonuses(world, mob);
+            let damage = traits.melee(
+                crate::dragon_config::damage("raevyx", "horn_gore", 15.0),
+                state.damage_multiplier() * crate::hunger::melee_multiplier(mob),
+            );
             let (penetration, strength, lift) = gore_parameters(state.supercharge > 0);
             let look = aim(view);
             for hit in gore_targets(world, mob, view, state.rider.is_some(), age == 3) {
@@ -1732,7 +1760,14 @@ fn tick_attack(
                     world,
                     mob,
                     hit,
-                    |armor, toughness| gore_raw(damage, armor, toughness, penetration),
+                    |target, armor, toughness| {
+                        gore_raw(
+                            traits.physical_hit(target, damage),
+                            armor,
+                            toughness,
+                            penetration,
+                        )
+                    },
                     |target, view| {
                         let mut motion = knockback_motion(
                             view.motion,
@@ -1814,8 +1849,15 @@ fn tick_attack(
                         world,
                         mob,
                         hit,
-                        |armor, toughness| {
-                            rend_raw(if supercharged { 10.0 } else { 5.0 }, armor, toughness)
+                        |target, armor, toughness| {
+                            // Earth Splitter scales its two components separately,
+                            // then solves for the desired post-armor damage.
+                            let traits = bonuses(world, mob);
+                            let mut desired = traits.physical(target, 5.0);
+                            if supercharged {
+                                desired += traits.elemental(5.0);
+                            }
+                            rend_raw(desired, armor, toughness)
                         },
                         |target, view| {
                             knockback_motion(
@@ -2043,8 +2085,11 @@ fn tick_attack(
                 state.beam_firing += i32::from(age > 20);
                 let impact = clipped_beam(world, mob, from, state.direction);
                 beam_wires(world, mob, from, impact, 0.75);
-                let damage = crate::dragon_config::damage("raevyx", "lightning_beam", 20.0)
-                    * state.damage_multiplier();
+                let damage = bonuses(world, mob).elemental(crate::dragon_config::damage(
+                    "raevyx",
+                    "lightning_beam",
+                    20.0,
+                )) * state.damage_multiplier();
                 if let Some((uuid, hit, mercy)) = entities
                     .with_entity(world, id, |target| {
                         let uuid = MOBS.get()?.uuid(target)?;
@@ -2085,9 +2130,7 @@ fn tick_attack(
                 }
             }
         }
-        Attack::Roar
-            if (6..18).contains(&age) && age >= state.roar_next && state.roar_strikes > 0 =>
-        {
+        Attack::Roar if state.take_roar_strike(age) => {
             if let Some(entities) = ENTITIES.get() {
                 let count = state.roar_targets.len();
                 for _ in 0..count {
@@ -2102,7 +2145,7 @@ fn tick_attack(
                         at[2] += roar_unit() * 2.0 - 1.0;
                         effects.spawn_visual_lightning(world, at);
                     }
-                    lightning(world, mob, id, 5.0, false);
+                    lightning(world, mob, id, state.roar_damage(), false);
                     entities.with_entity(world, id, |t| {
                         t.add_effect("minecraft:slowness", 30, 5, false, true);
                         t.add_effect("minecraft:weakness", 30, 0, false, true);
@@ -2112,8 +2155,6 @@ fn tick_attack(
                     break;
                 }
             }
-            state.roar_strikes -= 1;
-            state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
             if state.rider.is_some() {
@@ -2223,7 +2264,11 @@ fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
                 }
                 let d = flight::offset(v.position, at);
                 let outward = impact_outward(d);
-                target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
+                target.hurt_by(
+                    mob.id(),
+                    "minecraft:mob_attack",
+                    bonuses(world, mob).physical(target, damage),
+                );
                 target.change(&EntityChange {
                     mask: SET_MOTION,
                     motion: flight::add(
@@ -3040,8 +3085,11 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
                 from,
                 to,
                 radius,
-                crate::dragon_config::damage("raevyx", "lightning_beam", 20.0)
-                    * state.damage_multiplier(),
+                bonuses(world, mob).elemental(crate::dragon_config::damage(
+                    "raevyx",
+                    "lightning_beam",
+                    20.0,
+                )) * state.damage_multiplier(),
             );
         });
     }
@@ -3365,8 +3413,20 @@ pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
     State::load(mob).key_pitch
 }
 
-pub(crate) fn beaming(mob: Entity<'_>) -> bool {
-    State::load(mob).beaming()
+mod rider_beam_energy;
+pub(crate) use rider_beam_energy::RiderBeamEnergy;
+
+pub(crate) fn rig_inputs(mob: Entity<'_>) -> (bool, bool, Option<RiderBeamEnergy>) {
+    let state = State::load(mob);
+    let seated = MOBS
+        .get()
+        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    (
+        state.key_pitch,
+        state.beaming(),
+        RiderBeamEnergy::observed(state.rider, seated, state.energy)
+            .map(|sample| sample.with_secondary(state.melee_mode)),
+    )
 }
 
 pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
@@ -4115,4 +4175,48 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
         crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     true
+}
+
+#[cfg(test)]
+mod storms_wrath_tests {
+    use super::{Attack, State, roar_strike_count};
+
+    fn strike_ages(targets: usize, roll: u64, charged: bool) -> Vec<i32> {
+        let mut state = State {
+            roar_strikes: roar_strike_count(targets, roll, charged),
+            ..State::default()
+        };
+        let ages = (1..=Attack::Roar.duration(0))
+            .filter(|&age| state.take_roar_strike(age))
+            .collect();
+        assert_eq!(state.roar_strikes, 0);
+        ages
+    }
+
+    #[test]
+    fn single_and_multi_target_strikes_span_the_active_section() {
+        assert_eq!(strike_ages(1, 0, false), [7, 28]);
+        assert_eq!(strike_ages(1, 1, false), [7, 17, 28]);
+        assert_eq!(strike_ages(2, 0, false), [7, 14, 21, 28]);
+        assert_eq!(strike_ages(6, 0, false), [7, 11, 15, 19, 23, 28]);
+    }
+
+    #[test]
+    fn charged_roar_delivers_the_full_strike_budget() {
+        assert_eq!(strike_ages(2, 0, true), [7, 10, 13, 16, 19, 22, 25, 28]);
+        assert_eq!(
+            strike_ages(6, 0, true),
+            [7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
+        );
+    }
+
+    #[test]
+    fn roar_damage_tracks_live_supercharge() {
+        let mut state = State::default();
+        assert!((state.roar_damage() - 5.0).abs() < f32::EPSILON);
+        state.supercharge = 1;
+        assert!((state.roar_damage() - 10.0).abs() < f32::EPSILON);
+        state.supercharge = 0;
+        assert!((state.roar_damage() - 5.0).abs() < f32::EPSILON);
+    }
 }

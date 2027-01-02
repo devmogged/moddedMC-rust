@@ -285,7 +285,10 @@ pub(super) fn key(
     let mut digest = DigestWriter(Sha256::new());
     digest.0.update(MAGIC);
     // The snapshot binary format is unchanged, but pre-notice client packs must rebuild.
-    digest.0.update(b"client-package-notices-v1");
+    digest.0.update(b"client-package-notices-v2");
+    // Older snapshots can contain a rig descriptor but omit its equipment overlay textures.
+    digest.0.update(b"rig-equipment-layers-v1");
+    digest.0.update(b"mounted-ability-hud-sprites-v1");
     // The full pack has about 244k states, so chunks are hashed in parallel directly into a
     // reusable byte buffer via `Hash` instead of formatting every descriptor with `fmt::Debug`.
     let block_chunks = hash_chunk_digests(blocks);

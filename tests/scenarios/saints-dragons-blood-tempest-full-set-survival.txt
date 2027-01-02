@@ -1,0 +1,61 @@
+# Genuine single-player Survival chest shift-clicks; stock reward, no /give, /advancement or granted XP.
+mods target/mods/saints-dragons.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 151 1027
+cmd fill 1024 149 1024 1034 149 1034 minecraft:stone
+cmd fill 1024 150 1024 1034 154 1034 minecraft:air
+cmd setblock 1027 150 1029 minecraft:chest[facing=north]
+cmd item replace block 1027 150 1029 container.0 with saintsdragons:blood_tempest_helmet
+cmd item replace block 1027 150 1029 container.1 with saintsdragons:blood_tempest_chestplate
+cmd item replace block 1027 150 1029 container.2 with saintsdragons:blood_tempest_leggings
+cmd item replace block 1027 150 1029 container.3 with saintsdragons:dragonlord_boots
+cmd item replace block 1027 150 1029 container.4 with saintsdragons:blood_tempest_boots
+cmd item replace block 1027 150 1029 container.5 with saintsdragons:blood_tempest_boots
+botstart armorer
+await 25 \[bot\] joined as armorer
+cmd gamemode survival armorer
+cmd tp armorer 1027.5 150 1027.5
+await 8 Teleported armorer
+await-cmd 5 ^Test passed && execute unless entity @a[name=armorer,advancements={saintsdragons:blood_tempest_armor_set=true}] unless entity @a[name=armorer,advancements={saintsdragons:dragonlord_armor_set=true}]
+await-cmd 5 following entity data: 0$ && data get entity armorer XpTotal
+bot use 1027 150 1029 north
+wait 0.7
+bot inventory-click 0 shift-left
+await-cmd 6 ^Test passed && execute if data entity armorer Inventory[{id:"saintsdragons:blood_tempest_helmet"}] unless data block 1027 150 1029 Items[{Slot:0b}]
+bot inventory-click 1 shift-left
+await-cmd 6 ^Test passed && execute if data entity armorer Inventory[{id:"saintsdragons:blood_tempest_chestplate"}] unless data block 1027 150 1029 Items[{Slot:1b}]
+bot inventory-click 2 shift-left
+await-cmd 6 ^Test passed && execute if data entity armorer Inventory[{id:"saintsdragons:blood_tempest_leggings"}] unless data block 1027 150 1029 Items[{Slot:2b}]
+bot inventory-click 3 shift-left
+await-cmd 6 ^Test passed && execute if data entity armorer Inventory[{id:"saintsdragons:dragonlord_boots"}] unless data block 1027 150 1029 Items[{Slot:3b}]
+await-cmd 5 ^Test passed && execute unless entity @a[name=armorer,advancements={saintsdragons:blood_tempest_armor_set=true}] unless entity @a[name=armorer,advancements={saintsdragons:dragonlord_armor_set=true}]
+await-cmd 5 following entity data: 0$ && data get entity armorer XpTotal
+bot inventory-click 4 shift-left
+await-cmd 6 ^Test passed && execute if data entity armorer Inventory[{id:"saintsdragons:blood_tempest_boots"}] unless data block 1027 150 1029 Items[{Slot:4b}]
+cmd data get entity armorer Inventory
+await-cmd 8 ^Test passed && execute if entity @a[name=armorer,advancements={saintsdragons:blood_tempest_armor_set=true}] unless entity @a[name=armorer,advancements={saintsdragons:dragonlord_armor_set=true}]
+await-cmd 5 following entity data: 100$ && data get entity armorer XpTotal
+bot inventory-close
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart armorer
+await 25 \[bot\] joined as armorer
+await-cmd 8 ^Test passed && execute if entity @a[name=armorer,advancements={saintsdragons:blood_tempest_armor_set=true}] unless entity @a[name=armorer,advancements={saintsdragons:dragonlord_armor_set=true}]
+await-cmd 5 following entity data: 100$ && data get entity armorer XpTotal
+cmd clear armorer saintsdragons:blood_tempest_boots
+await-cmd 5 ^Test passed && execute unless data entity armorer Inventory[{id:"saintsdragons:blood_tempest_boots"}]
+bot use 1027 150 1029 north
+wait 0.7
+bot inventory-click 5 shift-left
+await-cmd 6 ^Test passed && execute if data entity armorer Inventory[{id:"saintsdragons:blood_tempest_boots"}] unless data block 1027 150 1029 Items[{Slot:5b}]
+await-cmd 8 ^Test passed && execute if entity @a[name=armorer,advancements={saintsdragons:blood_tempest_armor_set=true}] unless entity @a[name=armorer,advancements={saintsdragons:dragonlord_armor_set=true}]
+await-cmd 5 following entity data: 100$ && data get entity armorer XpTotal
+bot inventory-close
+bot quit
+stop

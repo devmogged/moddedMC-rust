@@ -68,6 +68,33 @@ def selections(profile):
     return result
 
 
+class _Object(list):
+    """Keep JSON object pairs distinct from arrays until the clip IDs are selected."""
+
+
+def _selected_document(raw, selected):
+    # A release can have repeated names for animations outside this profile.
+    # Never choose between multiple definitions for a requested clip.
+    pairs = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_Object, parse_float=Decimal,
+                       parse_int=Decimal, parse_constant=invalid_number)
+    if not isinstance(pairs, _Object):
+        raise ValueError("expected an animation document")
+    root = unique(pairs)
+    animations = root.get("animations")
+    if not isinstance(animations, _Object):
+        raise ValueError("expected an animation map")
+
+    def checked(value):
+        if isinstance(value, _Object):
+            return unique((k, checked(v)) for k, v in value)
+        if isinstance(value, list):
+            return [checked(v) for v in value]
+        return value
+
+    root["animations"] = unique((key, checked(value)) for key, value in animations if key in selected)
+    return root
+
+
 class ClipVisitor:
     def __init__(self, paths):
         self.paths = paths
@@ -81,8 +108,7 @@ class ClipVisitor:
     def __call__(self, kind, name, raw):
         if not self.wants_release_member(kind, name):
             return
-        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique, parse_float=Decimal,
-                          parse_int=Decimal, parse_constant=invalid_number)
+        data = _selected_document(raw, {clip for _, clip in self.paths[name]})
         if (not isinstance(data, dict) or data.get("format_version") != "1.8.0"
                 or not isinstance(data.get("animations"), dict)):
             raise ValueError(f"unsupported animation file {name}")

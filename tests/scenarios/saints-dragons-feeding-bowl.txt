@@ -1,0 +1,101 @@
+# 1.0.0c DragonFeedingBowlBlock and DragonHungerComponent, clean restart.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd op tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode creative tester
+cmd tp tester 1026.5 150 1028.5 180 35
+await 30 \[bot\] teleported to .*1026\.5.*150\.0.*1028\.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 ^Test passed && execute if loaded 1026 150 1026
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 150 1024 1039 158 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd clear tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with saintsdragons:dragon_feeding_bowl
+await-cmd 15 ^Test passed && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:dragon_feeding_bowl",count:1}]}
+bot use 1026 149 1026 up
+await-cmd 15 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=0]
+await-cmd 10 ^No items were found && clear tester saintsdragons:dragon_feeding_bowl 0
+
+# One paid main-hand insert, then an empty hand must defer to an offhand meal.
+cmd item replace entity tester weapon.mainhand with saintsdragons:hearty_dragon_meal
+cmd item replace entity tester weapon.offhand with saintsdragons:hearty_dragon_meal
+await-cmd 10 ^Found 2 matching item && clear tester saintsdragons:hearty_dragon_meal 0
+bot use 1026 150 1026 south
+await-cmd 10 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=1]
+await-cmd 10 ^Found 1 matching item && clear tester saintsdragons:hearty_dragon_meal 0
+bot use 1026 150 1026 south
+bot use 1026 150 1026 south off 0.5 0.5 1
+await-cmd 10 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=2]
+await-cmd 10 ^No items were found && clear tester saintsdragons:hearty_dragon_meal 0
+bot use 1026 150 1026 south
+await-cmd 10 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=1]
+await-cmd 10 ^Found 1 matching item && clear tester saintsdragons:hearty_dragon_meal 0
+
+# Hold AI during taming. Exactly one meal is available so the dragon pauses at 70.
+cmd gamemode creative tester
+cmd summon minecraft:ravager 1031.5 150 1025.5 {UUID:[I;15101,15102,15103,15104],Tags:["bowl_dragon"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"},"saintsdragons:hunger":{Hunger:50}}}
+cmd tp tester 1031.5 150 1028.5 180 0
+await 20 \[bot\] teleported to .*1031\.5.*150\.0.*1028\.5
+cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 8
+await-cmd 15 ^Test passed && execute if data entity tester {SelectedItemSlot:8}
+bot expect entity-within 20 minecraft:ravager near 1031.5 150 1025.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1031.5 150 1025.5 main
+await 15 Dragon tamed
+cmd item replace entity tester hotbar.8 with minecraft:air
+cmd gamemode survival tester
+cmd data merge entity @e[tag=bowl_dragon,limit=1] {NoAI:0b}
+await-cmd 20 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=0] if data entity @e[tag=bowl_dragon,limit=1] {data:{"saintsdragons:hunger":{Hunger:70,FeedingFromBowl:1b}}}
+cmd data merge entity @e[tag=bowl_dragon,limit=1] {NoAI:1b}
+await-cmd 10 ^Test passed && execute if data entity @e[tag=bowl_dragon,limit=1] {NoAI:1b}
+cmd tp tester 1026.5 150 1028.5 180 35
+await 20 \[bot\] teleported to .*1026\.5.*150\.0.*1028\.5
+# Reinsert the withdrawn meal and three new meals. Two should remain after feeding.
+cmd item replace entity tester hotbar.4 with saintsdragons:hearty_dragon_meal 3
+await-cmd 10 ^Found 4 matching item && clear tester saintsdragons:hearty_dragon_meal 0
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}]}
+bot use 1026 150 1026 south
+await-cmd 10 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=1]
+bot hotbar 4
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:4}
+bot use 1026 150 1026 south
+await-cmd 10 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=2]
+bot use 1026 150 1026 south
+await-cmd 10 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=3]
+bot use 1026 150 1026 south
+await-cmd 10 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=4]
+await-cmd 10 ^No items were found && clear tester saintsdragons:hearty_dragon_meal 0
+bot quit
+stop
+
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd tp tester 1026.5 150 1028.5 180 35
+await 20 \[bot\] teleported to .*1026\.5.*150\.0.*1028\.5
+await-cmd 30 ^Test passed && execute if entity @a[name=tester,gamemode=survival] if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=4] if data entity @e[tag=bowl_dragon,limit=1] {UUID:[I;15101,15102,15103,15104],NoAI:1b,data:{"saintsdragons:hunger":{Hunger:70,FeedingFromBowl:1b}}}
+cmd data merge entity @e[tag=bowl_dragon,limit=1] {NoAI:0b}
+await-cmd 20 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=3] if data entity @e[tag=bowl_dragon,limit=1] {data:{"saintsdragons:hunger":{Hunger:90,FeedingFromBowl:1b}}}
+await-cmd 20 ^Test passed && execute if block 1026 150 1026 saintsdragons:dragon_feeding_bowl[meals=2] if data entity @e[tag=bowl_dragon,limit=1] {data:{"saintsdragons:hunger":{Hunger:100,FeedingFromBowl:0b}}}
+# Survival break must conserve both leftover meals and the bowl itself.
+bot dig start 1026 150 1026 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 1026 150 1026 minecraft:air
+cmd tp tester 1026.5 150 1026.5
+await-cmd 15 ^Found 2 matching item && clear tester saintsdragons:hearty_dragon_meal 0
+await-cmd 15 ^Found 1 matching item && clear tester saintsdragons:dragon_feeding_bowl 0
+await-cmd 15 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

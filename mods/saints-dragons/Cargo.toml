@@ -3,7 +3,7 @@ name = "saints-dragons"
 version = "0.1.1-preview.1"
 edition.workspace = true
 license = "MIT"
-description = "Saint's Dragons for moddedMC, ported from Saint's Dragons 0.9.88 (Minecraft 1.20.1, Fabric and Forge), commit 13aeb2eb2c."
+description = "Native port of Saint's Dragons for moddedMC. Migrating from 0.9.88 to 1.0.0c (Fabric 1.20.1, 3o3VupOa)."
 publish = false
 
 [lib]

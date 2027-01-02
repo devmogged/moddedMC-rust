@@ -22,6 +22,8 @@ pub(crate) mod air_follow;
 pub(crate) mod cargo;
 pub(crate) mod grooming;
 mod ground_follow;
+pub(crate) mod release_equipment;
+pub(crate) mod sylvestria;
 
 pub const RIDE_OR_SIT: u64 = 5;
 pub const FOLLOW: u64 = 6;
@@ -47,6 +49,7 @@ struct MountProfile {
 /// The released DragonSaddleCarrier implementations and player passenger limits.
 fn mount_profile(kind: &str) -> Option<MountProfile> {
     let (saddle, seats, flying) = match kind {
+        "saintsdragons:sylvestria" => (true, 1, true),
         "saintsdragons:cindervane" => (true, 2, true),
         "saintsdragons:atroxiia" | "saintsdragons:stegonaut" => (true, 1, false),
         "saintsdragons:varasuchus" => (false, 1, false),
@@ -57,7 +60,9 @@ fn mount_profile(kind: &str) -> Option<MountProfile> {
         _ => return None,
     };
     Some(MountProfile {
-        saddle,
+        saddle: saddle
+            || release_equipment::armor_for(kind).is_some()
+            || kind == "saintsdragons:sylvestria",
         seats,
         flying,
     })
@@ -411,6 +416,12 @@ pub fn companion_ally(mob: Entity<'_>, other: Entity<'_>) -> bool {
 /// Ordinary Java seats use animated GeckoLib locators only on the client.
 /// The companion samples them from the associated display rig; the server
 /// deliberately retains the released neutral coordinates.
+fn sylvestria_seat(female: bool) -> [f64; 3] {
+    // DragonSeatDefinition.scaledOffset keeps the -0.6 adjustment unscaled.
+    let model = if female { 1.0 } else { 0.78 };
+    [0.0, 55.0 / 16.0 * model - 0.6, 27.0 / 16.0 * model]
+}
+
 pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
     let Some(mobs) = MOBS.get() else { return };
     let seat = match kind {
@@ -425,6 +436,7 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         "saintsdragons:stegonaut" => [0.0, 1.55, 1.75],
         "saintsdragons:volitans" => [0.0, 2.40, 2.15],
         "saintsdragons:varasuchus" => [0.0, 2.78, 3.25],
+        "saintsdragons:sylvestria" => sylvestria_seat(appearance::Appearance::is_female(mob)),
         "saintsdragons:atroxiia" => [0.0, 3.80, 0.55],
         // Keep the 1.20.1 player offset (-0.35) when Pumpkin subtracts the 26.3 attachment (0.6).
         "saintsdragons:nulljaw" => [0.0, -1.65 - 0.35 + 0.6, 0.0],
@@ -888,6 +900,13 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         return apply_creative_meal(click);
     }
     let item = item.as_str();
+    if item == crate::codex::traits::FLOWER
+        && mobs
+            .kind(mob)
+            .is_some_and(|kind| crate::spawns::DRAGONS.contains(&kind))
+    {
+        return crate::codex::traits::use_on_mob(click.world, player, mob);
+    }
     if item == crate::codex::ID {
         if mobs.kind(mob).and_then(mount_profile).is_none() {
             return UseResult::Pass;
@@ -905,6 +924,9 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     if matches!(item, BRUSH | GOLDEN_BRUSH) {
         return brush(click, item == GOLDEN_BRUSH);
+    }
+    if let Some(result) = sylvestria::interact(click, item) {
+        return result;
     }
     if blocks_mounted_interaction(mobs.kind(mob), player.vehicle(), mob.id()) {
         return UseResult::Pass;
@@ -926,7 +948,47 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     {
         return result;
     }
+    if mobs.kind(mob) == Some("saintsdragons:sylvestria") {
+        if !click.main_hand || mobs.game_mode(player) == Some(3) {
+            return UseResult::Pass;
+        }
+        if tags.contains("item", "saintsdragons:foods/sylvestria", item) {
+            if owner(mob) != Some(uuid) {
+                return UseResult::Pass;
+            }
+            if crate::roost::sleep_clip(mob.id()).is_some()
+                || crate::combat_sylvestria::clip(mob).is_some()
+            {
+                return UseResult::Consume;
+            }
+            let juvenile = crate::eggs::is_juvenile(mob);
+            if !juvenile && player.is_crouching() == Some(true) {
+                return crate::breed::feed(click, item).unwrap_or(UseResult::Pass);
+            }
+            let ticks = if juvenile {
+                13
+            } else {
+                sylvestria::ADULT_EAT_TICKS
+            };
+            if !crate::baby::start_eating(mob, ticks) {
+                return UseResult::Consume;
+            }
+            let hearty = item == HEARTY_MEAL;
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            crate::hunger::feed(mob, hearty);
+            crate::audio::eat(click.world, mob, item);
+            if !juvenile {
+                mobs.heal(mob, if hearty { 28.0 } else { 10.0 });
+            }
+            return UseResult::Consume;
+        }
+    }
     if let Some(result) = crate::baby::interact(click, item) {
+        return result;
+    }
+    if let Some(result) = release_equipment::attach(click, item) {
         return result;
     }
     if let Some(result) = attach_equipment(click, item) {
@@ -1058,6 +1120,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                     | "saintsdragons:volitans"
                     | "saintsdragons:ignivorus"
                     | "saintsdragons:raevyx"
+                    | "saintsdragons:sylvestria"
             )
             || (!item.is_empty() && kind == "saintsdragons:nulljaw")
         {
@@ -1125,15 +1188,12 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
             UseResult::Pass
         };
     }
+    if kind == "saintsdragons:sylvestria" && player.vehicle().is_some() {
+        return UseResult::Consume;
+    }
     if owner && profile.saddle && !state.saddle {
-        let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
-            crate::roster::display(kind.trim_start_matches("saintsdragons:")).to_owned()
-        });
-        mobs.message(
-            player,
-            &format!("{name} won't let you ride without a saddle."),
-            true,
-        );
+        drop(_guard);
+        cargo::open_equipment(click.world, player, mob);
         return UseResult::Consume;
     }
 
@@ -1201,7 +1261,17 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         nudge_nulljaw_rider(click.world, mob, player);
     }
     if owner {
-        if matches!(kind, crate::CINDERVANE | "saintsdragons:nulljaw") {
+        if kind == "saintsdragons:ignivorus" {
+            // Investigation flight lives in senses and is lost on clear_combat_memory.
+            let goal_flight = crate::senses::take_mount_flight(mob);
+            let flying = (goal_flight || crate::combat_ignivorus::collision_flight(mob).aerial)
+                && !crate::combat_ignivorus::wet(click.world, mob);
+            crate::rider_flight::mount_ignivorus(mob.id(), player.id(), flying);
+        }
+        if matches!(
+            kind,
+            crate::CINDERVANE | "saintsdragons:nulljaw" | crate::rider_flight::sylvestria::KIND
+        ) {
             crate::rider_actions::clear_flight_movement(mob);
         }
         if kind == "saintsdragons:stegonaut" {
@@ -1222,7 +1292,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         );
         ai.stop(mob);
         ai.set_target(click.world, mob, None);
-        crate::senses::clear_combat_memory(mob.id());
+        crate::senses::reset_for_rider_transition(mob.id());
     }
     UseResult::Success
 }
@@ -1231,7 +1301,10 @@ fn juvenile_mount_consumes(kind: &str, owner: bool) -> bool {
     owner
         && matches!(
             kind,
-            "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
+            "saintsdragons:ignivorus"
+                | "saintsdragons:atroxiia"
+                | "saintsdragons:stegonaut"
+                | "saintsdragons:sylvestria"
         )
 }
 
@@ -1243,10 +1316,9 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     let (mob, player, mobs) = (click.mob?, click.player?, MOBS.get()?);
     let kind = mobs.kind(mob)?;
-    if !matches!(
-        kind,
-        crate::CINDERVANE | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
-    ) || (!matches!(item, SADDLE | CHEST) && kind != "saintsdragons:atroxiia")
+    if !(release_equipment::cargo_carrier(kind)
+        || (item == SADDLE && release_equipment::armor_for(kind).is_some()))
+        || (!matches!(item, SADDLE | CHEST) && kind != "saintsdragons:atroxiia")
         || crate::eggs::is_juvenile(mob)
     {
         return None;
@@ -1284,12 +1356,8 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             "minecraft:entity.donkey.chest"
         }
         _ if atroxiia_requires_saddle(kind, click.sneaking, state.saddle) => {
-            let name = crate::binders::saved_name(mob).unwrap_or_else(|| "Atroxiia".to_owned());
-            mobs.message(
-                player,
-                &format!("{name} won't let you ride without a saddle."),
-                true,
-            );
+            drop(_guard);
+            cargo::open_equipment(click.world, player, mob);
             return Some(UseResult::Success);
         }
         _ => return None,
@@ -1300,6 +1368,12 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.creative {
         click.stack.shrink(1);
     }
+    let award = if item == SADDLE {
+        "saddle_up"
+    } else {
+        "pack_animal"
+    };
+    crate::advancements::award(player, award, award);
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         effects.play_sound(click.world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
     }
@@ -1307,7 +1381,7 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 }
 
 // AtroxiiaInteractionHandler.java:193-215 calls the saddle helper before feeding;
-// DragonSaddleInteractionHelper.java:51-54 handles every standing unsaddled click.
+// DragonSaddleInteractionHelper opens the owned adult's menu on a standing unsaddled click.
 fn atroxiia_requires_saddle(kind: &str, sneaking: bool, saddled: bool) -> bool {
     kind == "saintsdragons:atroxiia" && !sneaking && !saddled
 }
@@ -1365,6 +1439,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::dragon_loot::select_death_loot(mob);
+    release_equipment::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:moop") {
         crate::moop::death(mob);
     }
@@ -1381,13 +1456,18 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     }
     crate::audio::death(world, mob);
     crate::nucleus::defeated(world, mob);
+    if is_tamed(mob)
+        && let Some(id) = MOBS.get().and_then(|m| m.uuid(mob))
+    {
+        crate::codex::traits::forget(world, id);
+    }
     crate::codex::remove(world, mob);
     crate::flight::forget(mob.id());
     crate::rider_flight::forget(mob.id());
     crate::swarm::death(mob);
-    crate::stun::forget(mob.id());
     crate::breed::forget(mob.id());
     crate::wild::forget(mob.id());
+    sylvestria::forget(mob.id());
     crate::family::forget(mob.id());
     crate::dance::forget(mob.id());
     crate::cindervane_wild::forget(mob.id());
@@ -1452,7 +1532,9 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if passengers.is_empty()
         && matches!(
             mobs.kind(mob),
-            Some(crate::CINDERVANE | "saintsdragons:nulljaw")
+            Some(
+                crate::CINDERVANE | "saintsdragons:nulljaw" | crate::rider_flight::sylvestria::KIND
+            )
         )
     {
         crate::rider_actions::clear_flight_movement(mob);
@@ -1489,6 +1571,12 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(&first) = passengers.first() {
                 entities.with_entity(world, first, |rider| {
                     if mobs.uuid(rider) == Some(state.owner) {
+                        if mobs.kind(mob) == Some(crate::taming::sylvestria::KIND)
+                            && crate::combat_sylvestria::ground_locked(mob)
+                        {
+                            crate::combat_sylvestria::hold(mob);
+                            return;
+                        }
                         if mobs.kind(mob) == Some(crate::wild::VARASUCHUS) {
                             crate::combat_varasuchus::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:stegonaut") {
@@ -1515,6 +1603,20 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     else {
         return;
     };
+    if mobs.kind(mob) == Some(crate::rider_flight::sylvestria::KIND) {
+        if crate::eggs::is_juvenile(mob) || visual_equipment(mob) & 1 == 0 {
+            crate::rider_flight::forget(mob.id());
+            crate::rider_actions::clear_flight_movement(mob);
+            rider.stop_riding();
+            return;
+        }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
+        // The registered physics callback owns the movement step.
+        return;
+    }
     if crate::combat::flexing(mob) {
         if let Some(
             kind @ (crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"),
@@ -1712,7 +1814,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         let now = tick_count();
         if let Some(motion) = crate::rider_flight::motion(
             kind,
-            mob.id(),
+            mob,
             rider.id(),
             now,
             view.motion,
@@ -1751,30 +1853,14 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 },
                 wet,
                 submerged,
-                launch_clear: jump
+                // Only water breaches require a collision-free lifted body.
+                launch_clear: wet
+                    && jump
+                    && !submerged
                     && mob.body().is_some_and(|body| {
-                        crate::flight_route::motion_clear(
-                            world,
-                            mob,
-                            body,
-                            view.position,
-                            [
-                                0.0,
-                                if wet
-                                    && matches!(
-                                        kind,
-                                        crate::CINDERVANE
-                                            | "saintsdragons:ignivorus"
-                                            | "saintsdragons:raevyx"
-                                    )
-                                {
-                                    1.0
-                                } else {
-                                    3.0
-                                },
-                                0.0,
-                            ],
-                        )
+                        let lift = |[x, y, z]: [f64; 3]| [x, y + 1.0, z];
+                        mob.collision_box_clear(lift(view.position), lift(body.min), lift(body.max))
+                            == Some(true)
                     }),
             },
             (matches!(
@@ -1823,6 +1909,19 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
     let yaw_rad = f64::from(yaw).to_radians();
     let speed = match (air, sprint) {
+        (false, running) if kind == "saintsdragons:sylvestria" => {
+            let walk = crate::dragon_config::sylvestria_ground_speed(false);
+            let effective = mob
+                .attribute_value("minecraft:movement_speed")
+                .unwrap_or(walk);
+            crate::dragon_config::sylvestria_ground_speed(running) * effective / walk
+        }
+        (true, accelerating) if kind == "saintsdragons:sylvestria" => {
+            let flight = mob
+                .attribute_value("minecraft:flying_speed")
+                .unwrap_or(0.75);
+            flight * if accelerating { 1.5 } else { 1.0 }
+        }
         (true, true) if kind == "saintsdragons:raevyx" => 0.5 * 6.0,
         (true, false) if kind == "saintsdragons:raevyx" => 0.5 * 4.0,
         (true, true) if kind == "saintsdragons:ignivorus" => 0.35 * 4.75,
@@ -1998,8 +2097,8 @@ fn raevyx_ground_speed(accelerating: bool, motion: [f64; 3], happiness: u8) -> f
 
 fn mounted_input(kind: &str, air: bool, input: [f64; 3], yaw: f32, target: f32) -> (f64, f64, f32) {
     let (strafe, forward, blend) = match (kind, air) {
-        (crate::CINDERVANE, true) => (0.3, 0.8, 0.30),
-        (crate::CINDERVANE, false) => (0.4, 0.7, 0.25),
+        (crate::CINDERVANE | "saintsdragons:sylvestria", true) => (0.3, 0.8, 0.30),
+        (crate::CINDERVANE | "saintsdragons:sylvestria", false) => (0.4, 0.7, 0.25),
         ("saintsdragons:raevyx" | "saintsdragons:ignivorus", true) => (0.4, 1.0, 0.35),
         ("saintsdragons:raevyx" | "saintsdragons:ignivorus", false) => (0.5, 0.9, 0.28),
         _ => return (input[0] * 0.4, input[2], target),
@@ -2123,4 +2222,41 @@ fn ground_follow_tuning(
             base
         },
     )
+}
+
+#[test]
+fn sylvestria_mount_limits_and_neutral_seats() {
+    let profile = mount_profile("saintsdragons:sylvestria").unwrap();
+    assert_eq!(
+        profile,
+        MountProfile {
+            saddle: true,
+            seats: 1,
+            flying: true
+        }
+    );
+    let mut state = Tamed {
+        owner: [1; 16],
+        order: Order::Follow,
+        saddle: false,
+        chest: false,
+        regrowth: 0,
+        happiness: 100,
+        plucked: false,
+    };
+    assert!(!profile.owner_can_mount(state, false));
+    state.saddle = true;
+    assert!(!profile.owner_can_mount(state, true));
+    assert!(profile.owner_can_mount(state, false));
+    state.happiness = 30;
+    assert!(!profile.owner_can_mount(state, false));
+    state.happiness = 31;
+    assert!(profile.owner_can_mount(state, false));
+    assert!(profile.guest_seat(0, false).is_err());
+    assert!(profile.guest_seat(1, true).is_err());
+    for (female, y, z) in [(true, 2.8375, 1.6875), (false, 2.08125, 1.31625)] {
+        let seat = sylvestria_seat(female);
+        assert!((seat[1] - y).abs() < 1e-8);
+        assert!((seat[2] - z).abs() < 1e-8);
+    }
 }

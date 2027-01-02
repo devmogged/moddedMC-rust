@@ -1,0 +1,58 @@
+# 0.9.88 releaseToxin: the same three effects reach every other living entity
+# intersecting the Mossback's expanded box, even when more than 256 overlap.
+mods target/mods/saints-dragons.mmc
+datapack tests/fixtures/saints-mossback-density mossback_density
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:max_entity_cramming 0
+cmd forceload add 1024 1024 1055 1055
+await-cmd 60 ^Test passed && execute if loaded 1047 130 1047 if loaded 1028 130 1028
+cmd fill 1024 129 1024 1051 129 1051 minecraft:glass
+cmd fill 1024 130 1024 1051 134 1051 minecraft:air
+botstart toxinplayer
+await 35 \[bot\] joined as toxinplayer
+cmd gamemode survival toxinplayer
+cmd tp toxinplayer 1046.5 130 1046.5
+await 10 Teleported toxinplayer
+cmd tick freeze
+await 10 frozen
+# A sparse control gives no benefit to a patch that hardcodes a crowd threshold.
+cmd saintsdragons spawn mossback 1047 130 1047
+await 10 saintsdragons:mossback: spawned
+cmd tag @e[type=minecraft:wolf,x=1047,y=130,z=1047,distance=..4,limit=1] add toxin_sparse_source
+await 10 Added tag
+cmd summon minecraft:villager 1046.5 130 1047.5 {NoAI:1b,NoGravity:1b,Tags:["toxin_sparse"]}
+cmd summon minecraft:villager 1048.5 130 1047.5 {NoAI:1b,NoGravity:1b,Tags:["toxin_sparse"]}
+cmd summon minecraft:villager 1038.5 130 1038.5 {NoAI:1b,NoGravity:1b,Tags:["toxin_outside"]}
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[tag=toxin_sparse]
+cmd damage @e[tag=toxin_sparse_source,limit=1] 1 minecraft:generic
+await 10 Applied 1 damage
+# Players keep ticking during /tick freeze; sample all three effect identities
+# without requiring a player timer to remain at its original 200 ticks.
+cmd data get entity toxinplayer active_effects
+await-cmd 3 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=toxinplayer,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:nausea"},{id:"minecraft:blindness"}]}]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[tag=toxin_sparse,nbt={active_effects:[{id:"minecraft:poison",duration:200},{id:"minecraft:nausea",duration:200},{id:"minecraft:blindness",duration:200}]}]
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=toxin_sparse_source,nbt={active_effects:[{id:"minecraft:poison"}]}] unless entity @e[tag=toxin_outside,nbt={active_effects:[{id:"minecraft:poison"}]}]
+# Freeze avoids movement, effect expiry and entity cramming. The standard
+# datapack function makes exactly 257 distinct villagers at identical positions.
+cmd saintsdragons spawn mossback 1028 130 1028
+await 10 saintsdragons:mossback: spawned
+cmd tag @e[type=minecraft:wolf,x=1028,y=130,z=1028,distance=..4,limit=1] add toxin_crowd_source
+await 10 Added tag
+cmd summon minecraft:item_display 1028.5 130 1028.5 {Tags:["toxin_nonliving"]}
+cmd scoreboard objectives add mossback_proof dummy
+# Two calls stay below vanilla's nested-function limit; the 257 check is
+# independent of the mechanism that creates the crowd.
+cmd scoreboard players set #remaining mossback_proof 128
+cmd execute positioned 1028.5 130 1028.5 run function mossback_proof:crowd
+await-cmd 15 ^Test passed\. Count: 128$ && execute if entity @e[type=minecraft:villager,tag=toxin_crowd]
+cmd scoreboard players set #remaining mossback_proof 129
+cmd execute positioned 1028.5 130 1028.5 run function mossback_proof:crowd
+await-cmd 30 ^Test passed\. Count: 257$ && execute if entity @e[type=minecraft:villager,tag=toxin_crowd]
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=toxin_crowd,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd damage @e[tag=toxin_crowd_source,limit=1] 1 minecraft:generic
+await 10 Applied 1 damage
+await-cmd 12 ^Test passed\. Count: 257$ && execute if entity @e[tag=toxin_crowd,nbt={active_effects:[{id:"minecraft:poison",duration:200},{id:"minecraft:nausea",duration:200},{id:"minecraft:blindness",duration:200}]}]
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=toxin_crowd_source,nbt={active_effects:[{id:"minecraft:poison"}]}] unless entity @e[tag=toxin_outside,nbt={active_effects:[{id:"minecraft:poison"}]}] unless data entity @e[tag=toxin_nonliving,limit=1] active_effects
+bot quit
+stop

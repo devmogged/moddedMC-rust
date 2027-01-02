@@ -1065,6 +1065,7 @@ pub(crate) fn allows_wander_target(world: World<'_>, mob: Entity<'_>, target: [f
 }
 
 pub fn set_home(mob: Entity<'_>, position: [f64; 3]) {
+    crate::spawners::keep_from_despawning(mob);
     let roost = Roost {
         home: block(position),
         anchor: None,

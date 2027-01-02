@@ -1,0 +1,70 @@
+# Exactly two installed native mods, no optional integrations or original-asset override required.
+# Survival plays Create; the same real player's Creative meal tames an actual adult Cindervane.
+# Rejoin in the same stopped world and verify the exact dragon UUID and powered cased shaft.
+mods target/mods/create.mmc target/mods/saints-dragons.mmc
+start
+botstart comboqa
+await 100 \[bot\] joined as comboqa
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1022 1036 1032
+await-cmd 90 ^Test passed && execute if loaded 1024 98 1022 if loaded 1036 108 1032
+cmd fill 1024 99 1022 1036 99 1032 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 100 1022 1036 108 1032 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd tp comboqa 1028.5 100 1027.5 180 35
+await 45 \[bot\] teleported to .*1028\.5.*100.*1027\.5
+cmd gamemode survival comboqa
+cmd setblock 1027 100 1025 create:creative_motor[facing=east]
+cmd setblock 1028 100 1025 create:shaft[axis=x,waterlogged=false]
+# /setblock can acknowledge before Create has attached its kinetic network. Wait for
+# the physical shaft to transmit the motor's 16-RPM default before setting it to 64.
+await-cmd 30 create:shaft\[axis=x,waterlogged=false\].*Speed=16(?:\.0+)?\s && kinetics 1028 100 1025
+cmd kinetics 1027 100 1025 64
+await-cmd 30 create:shaft\[axis=x,waterlogged=false\].*Speed=64(?:\.0+)?\s && kinetics 1028 100 1025
+cmd item replace entity comboqa weapon.mainhand with create:andesite_casing 1
+await-cmd 15 Found 1 matching item && clear comboqa create:andesite_casing 0
+bot use 1028 100 1025 south
+await-cmd 25 create:andesite_encased_shaft\[axis=x\].*Speed=64 && kinetics 1028 100 1025
+cmd gamemode creative comboqa
+cmd tp comboqa 1033.5 100 1028.5 180 0
+await 30 \[bot\] teleported to .*1033\.5.*100.*1028\.5
+cmd saintsdragons spawn cindervane 1033 100 1026
+await-all 60 saintsdragons:cindervane: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=saintsdragons:cindervane,sort=nearest,limit=1] add combo_dragon
+await 15 Added tag
+cmd data merge entity @e[tag=combo_dragon,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=combo_dragon,limit=1] 1033.5 100 1026.5
+cmd item replace entity comboqa weapon.mainhand with air
+cmd item replace entity comboqa weapon.offhand with saintsdragons:creative_dragon_tame_meal
+await-cmd 15 Found 1 matching item && clear comboqa saintsdragons:creative_dragon_tame_meal 0
+bot use-entity ravager 1033.5 100 1026.5 off
+await 20 Dragon tamed
+await-cmd 10 ^Test passed && execute if data entity @e[tag=combo_dragon,limit=1] data.moddedmc.state if data entity @e[tag=combo_dragon,limit=1] UUID
+cmd setblock 1031 99 1028 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{combo_check:1b}}}]}
+await 10 Changed the block|Set the block|Successfully set
+cmd data modify block 1031 99 1028 Items[0].components."minecraft:custom_data".dragon set from entity @e[tag=combo_dragon,limit=1] UUID
+await 10 Modified block data
+bot quit
+stop
+start
+botstart comboqa
+await 90 \[bot\] joined as comboqa
+await-cmd 60 create:andesite_encased_shaft\[axis=x\].*Speed=64 && kinetics 1028 100 1025
+await-cmd 40 ^Test passed && execute if entity @e[type=saintsdragons:cindervane,tag=combo_dragon] if data entity @e[tag=combo_dragon,limit=1] data.moddedmc.state if data block 1031 99 1028 Items[0].components."minecraft:custom_data".dragon
+cmd data modify storage moddedmc_test:combo identity set from block 1031 99 1028 Items[0].components."minecraft:custom_data".dragon
+await-cmd 10 contents: \[I; && data get storage moddedmc_test:combo identity
+cmd data modify storage moddedmc_test:combo identity set from entity @e[tag=combo_dragon,limit=1] UUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd tp comboqa 1028.5 100 1027.5 180 35
+await 30 \[bot\] teleported to .*1028\.5.*100.*1027\.5
+cmd gamemode survival comboqa
+cmd item replace entity comboqa weapon.mainhand with create:wrench
+await-cmd 15 Found 1 matching item && clear comboqa create:wrench 0
+bot input sneak
+wait 0.5
+bot use 1028 100 1025 south
+await-cmd 25 create:shaft\[axis=x,waterlogged=false\].*Speed=64 && kinetics 1028 100 1025
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -1,0 +1,39 @@
+# Synthetic saved carriers. Validate companion geometry, not age calculation.
+seed 1512
+area -8 145 -8 24 160 8
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 23 149 6 minecraft:stone
+cmd fill -6 150 -6 23 158 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd summon minecraft:ravager 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1800],data:{moddedmc:{mob:"saintsdragons:sylvestria"},"saintsdragons:appearance":{female:1b,variant:0b}}}
+cmd attribute 00000000-0000-0000-0000-000000000708 minecraft:scale base set 1.0
+client camera {"pos": [0.5, 150, -4.5], "yaw": 0, "pitch": 2}
+client-step 10 wait_ticks {"ticks":10}
+client entity_bounds {"entity": "00000000-0000-0000-0000-000000000708", "expected": {"pickable": true}, "ranges": {"width": [2.998, 3.002], "depth": [2.998, 3.002], "height": [3.498, 3.502]}}
+client screenshot {"name": "sylvestria-bounds-0", "hide_hud": true, "show_hitboxes": true}
+cmd summon minecraft:ravager 6.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1801],data:{moddedmc:{mob:"saintsdragons:sylvestria"},"saintsdragons:appearance":{female:0b,variant:0b}}}
+cmd attribute 00000000-0000-0000-0000-000000000709 minecraft:scale base set 0.85
+client camera {"pos": [6.5, 150, -4.5], "yaw": 0, "pitch": 2}
+client-step 10 wait_ticks {"ticks":10}
+client entity_bounds {"entity": "00000000-0000-0000-0000-000000000709", "expected": {"pickable": true}, "ranges": {"width": [2.548, 2.552], "depth": [2.548, 2.552], "height": [2.973, 2.977]}}
+client screenshot {"name": "sylvestria-bounds-1", "hide_hud": true, "show_hitboxes": true}
+cmd summon minecraft:ravager 12.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1802],data:{moddedmc:{mob:"saintsdragons:sylvestria"},"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:growth":{remaining:24000}}}
+cmd attribute 00000000-0000-0000-0000-00000000070a minecraft:scale base set 0.25
+client camera {"pos": [12.5, 150, -4.5], "yaw": 0, "pitch": 14}
+client-step 10 wait_ticks {"ticks":10}
+client entity_bounds {"entity": "00000000-0000-0000-0000-00000000070a", "expected": {"pickable": true}, "ranges": {"width": [0.748, 0.752], "depth": [0.748, 0.752], "height": [0.873, 0.877]}}
+client screenshot {"name": "sylvestria-bounds-2", "hide_hud": true, "show_hitboxes": true}
+cmd summon minecraft:ravager 18.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1803],data:{moddedmc:{mob:"saintsdragons:sylvestria"},"saintsdragons:appearance":{female:0b,variant:0b},"saintsdragons:growth":{remaining:24000}}}
+cmd attribute 00000000-0000-0000-0000-00000000070b minecraft:scale base set 0.2125
+client camera {"pos": [18.5, 150, -4.5], "yaw": 0, "pitch": 14}
+client-step 10 wait_ticks {"ticks":10}
+client entity_bounds {"entity": "00000000-0000-0000-0000-00000000070b", "expected": {"pickable": true}, "ranges": {"width": [0.6355, 0.6395], "depth": [0.6355, 0.6395], "height": [0.74175, 0.74575]}}
+client screenshot {"name": "sylvestria-bounds-3", "hide_hud": true, "show_hitboxes": true}
+client assert_no_render_errors
+stop

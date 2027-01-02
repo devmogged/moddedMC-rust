@@ -43,10 +43,52 @@ const ICONS: &[(&str, &str, &str)] = &[
 
 const GOODS: &[Item<'static>] = &[
     Item {
+        id: "saintsdragons:dragon_armor_template",
+        display_name: "Dragon Armor Template",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/netherite_upgrade_smithing_template",
+    },
+    Item {
+        id: "saintsdragons:hakuguma_scale",
+        display_name: "Hakuguma Scale",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/armadillo_scute",
+    },
+    Item {
+        id: "saintsdragons:hakuguma_tuft",
+        display_name: "Hakuguma Tuft",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/white_wool",
+    },
+    Item {
+        id: "saintsdragons:raevyx_armor_set",
+        display_name: "Raevyx Armor Set",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/iron_horse_armor",
+    },
+    Item {
+        id: "saintsdragons:varasuchus_armor_set",
+        display_name: "Varasuchus Armor Set",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/iron_horse_armor",
+    },
+    Item {
+        id: "saintsdragons:volitans_armor_set",
+        display_name: "Volitans Armor Set",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/iron_horse_armor",
+    },
+    Item {
         id: venom_arrow::ID,
         display_name: "Arrow of Venom",
         carrier: "minecraft:arrow",
         model: "minecraft:item/arrow",
+    },
+    Item {
+        id: crate::barbed_pagif::BUCKET,
+        display_name: "Bucket of Pagif",
+        carrier: "minecraft:cod_bucket",
+        model: "minecraft:item/cod_bucket",
     },
     Item {
         id: MOOP_BUCKET,
@@ -127,6 +169,18 @@ const GOODS: &[Item<'static>] = &[
         model: "minecraft:item/flint",
     },
     Item {
+        id: "saintsdragons:sylvestria_horn",
+        display_name: "Sylvestria Horn",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/goat_horn",
+    },
+    Item {
+        id: "saintsdragons:sylvestria_moss",
+        display_name: "Sylvestria Moss",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/moss_carpet",
+    },
+    Item {
         id: "saintsdragons:raevyx_scale",
         display_name: "Raevyx Scale",
         carrier: "minecraft:paper",
@@ -191,6 +245,24 @@ const GOODS: &[Item<'static>] = &[
         display_name: "Ancient Dragonite Fragment",
         carrier: "minecraft:paper",
         model: "minecraft:item/amethyst_shard",
+    },
+    Item {
+        id: crate::dragonbloom::SEED,
+        display_name: "Dragonbloom Seed",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/wheat_seeds",
+    },
+    Item {
+        id: "saintsdragons:raw_dragonbloom",
+        display_name: "Raw Dragonbloom",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/glow_berries",
+    },
+    Item {
+        id: "saintsdragons:dragonbloom",
+        display_name: "Dragonbloom",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/chorus_fruit",
     },
     Item {
         id: "saintsdragons:dragon_seal_stone",
@@ -269,13 +341,34 @@ pub fn register(
                     Value::String(description.into()),
                 ]),
             );
-        } else if item.id == MOOP_BUCKET {
+        } else if matches!(item.id, MOOP_BUCKET | crate::barbed_pagif::BUCKET) {
             // ModItems supplies only stacksTo(1). The current 26.3 cod bucket
             // carrier independently has a FOOD default; don't transfer that
             // metadata to the original non-food mob container.
             components.insert(
                 "!minecraft:food".to_owned(),
                 Value::Compound(HashMap::new()),
+            );
+        } else if matches!(
+            item.id,
+            "saintsdragons:raevyx_armor_set"
+                | "saintsdragons:varasuchus_armor_set"
+                | "saintsdragons:volitans_armor_set"
+        ) {
+            components.insert("minecraft:max_stack_size".to_owned(), Value::Int(1));
+        } else if matches!(
+            item.id,
+            "saintsdragons:raw_dragonbloom" | "saintsdragons:dragonbloom"
+        ) {
+            components.insert("minecraft:rarity".to_owned(), Value::String("rare".into()));
+            let description = if item.id == "saintsdragons:raw_dragonbloom" {
+                "Feed this to an adult Stegonaut."
+            } else {
+                "Right-click your dragon to reroll a trait. Requires a Draconic Codex."
+            };
+            components.insert(
+                "minecraft:lore".to_owned(),
+                Value::List(vec![Value::String(description.into())]),
             );
         } else if item.id == crate::mossback::KIND {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(16));
@@ -286,7 +379,9 @@ pub fn register(
                 ("components", Value::Compound(components)),
             ]))
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-            if item.id == MOOP_BUCKET {
+            if item.id == crate::dragonbloom::BLOOM {
+                crate::dragonbloom::register(registry, &item, &stack)?;
+            } else if matches!(item.id, MOOP_BUCKET | crate::barbed_pagif::BUCKET) {
                 moddedmc_api::items::require_defaults_with_removals()
                     .map_err(|_| RegistrationError::InvalidDefinition)?
                     .add_item(registry, &item, &stack)?;
@@ -314,9 +409,9 @@ pub fn register(
         )?;
     }
     for (name, display) in roster::egg_names() {
-        // 1.20.1 tinted the removed template egg with ModItems' two colours; the textures are pre-tinted.
+        // The release pack applies ModItems' two tints to the 1.20.1 client layers.
         let model = if cfg!(feature = "original-assets") {
-            format!("saintsdragons:item/spawn_egg/{name}")
+            "saintsdragons:item/moddedmc/legacy_spawn_egg".to_owned()
         } else {
             "minecraft:item/chicken_spawn_egg".to_owned()
         };

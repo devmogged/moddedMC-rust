@@ -1,0 +1,111 @@
+# Saint's Dragons 1.0.0c environmental contact regression.
+mods target/mods/saints-dragons.mmc
+start
+botstart snowobserver
+await 90 \[bot\] joined as snowobserver
+bot physics off
+cmd op snowobserver
+cmd gamemode creative snowobserver
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd tp snowobserver 1054.5 129 1048.5
+await 15 Teleported snowobserver
+cmd forceload add 1048 1048
+await-cmd 120 ^Test passed && execute if loaded 1043 92 1043 if loaded 1053 180 1053
+cmd fill 1043 92 1043 1053 102 1053 minecraft:glass hollow
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 92 1044 1052 92 1052 minecraft:stone
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 93 1044 1052 95 1052 minecraft:powder_snow
+await 25 Successfully filled|No blocks were filled
+cmd fill 1043 118 1043 1053 128 1053 minecraft:glass hollow
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 118 1044 1052 118 1052 minecraft:stone
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 119 1044 1052 121 1052 minecraft:powder_snow
+await 25 Successfully filled|No blocks were filled
+cmd fill 1043 144 1043 1053 154 1053 minecraft:glass hollow
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 144 1044 1052 144 1052 minecraft:stone
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 145 1044 1052 147 1052 minecraft:powder_snow
+await 25 Successfully filled|No blocks were filled
+cmd fill 1043 170 1043 1053 180 1053 minecraft:glass hollow
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 170 1044 1052 170 1052 minecraft:stone
+await 25 Successfully filled|No blocks were filled
+cmd fill 1044 171 1044 1052 173 1052 minecraft:stone
+await 25 Successfully filled|No blocks were filled
+cmd tick freeze
+await 15 frozen|froze
+cmd summon minecraft:fox 1048.5 96 1048.5 {Silent:1b,PersistenceRequired:1b,Tags:["snow_fox"]}
+await 15 Summoned
+cmd summon minecraft:ravager 1048.5 122 1048.5 {Silent:1b,PersistenceRequired:1b,Tags:["snow_wet"]}
+await 15 Summoned
+cmd summon minecraft:ravager 1048.5 174 1048.5 {Silent:1b,PersistenceRequired:1b,Tags:["snow_dry"]}
+await 15 Summoned
+cmd saintsdragons spawn atroxiia 1048 148 1048
+await 20 saintsdragons:atroxiia: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1048.5,y=148,z=1048.5,distance=..5,sort=nearest,limit=1] add snow_dragon
+await 15 Added tag
+cmd tp @e[tag=snow_dragon,limit=1] 1048.5 148 1048.5
+await 15 Teleported
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_dragon,type=saintsdragons:atroxiia,limit=1]
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_fox,type=minecraft:fox,limit=1]
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_wet,type=minecraft:ravager,limit=1]
+await-cmd 12 ^Test passed && execute unless data entity @e[tag=snow_wet,limit=1] data.moddedmc.mob
+await-cmd 12 ^Test passed && execute unless entity @e[tag=snow_wet,type=#minecraft:powder_snow_walkable_mobs]
+await-cmd 12 ^Test passed && execute unless entity @e[tag=snow_wet,type=#minecraft:immune_to_freezing]
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_dry,type=minecraft:ravager,limit=1]
+await-cmd 12 ^Test passed && execute unless data entity @e[tag=snow_dry,limit=1] data.moddedmc.mob
+await-cmd 12 ^Test passed && execute unless entity @e[tag=snow_dry,type=#minecraft:powder_snow_walkable_mobs]
+await-cmd 12 ^Test passed && execute unless entity @e[tag=snow_dry,type=#minecraft:immune_to_freezing]
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_dragon,type=#minecraft:powder_snow_walkable_mobs,limit=1]
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_fox,type=#minecraft:powder_snow_walkable_mobs,limit=1]
+cmd tick sprint 100t
+await 15 The game is sprinting
+await 120 commands\.tick\.sprint\.report
+cmd data get entity @e[tag=snow_fox,limit=1] Pos
+await 12 following entity data: \[[^,]+, 96(?:\.0+)?d,
+cmd data get entity @e[tag=snow_dry,limit=1] Pos
+await 12 following entity data: \[[^,]+, 174(?:\.0+)?d,
+await-cmd 12 ^Test passed && execute as @e[tag=snow_dry,limit=1] at @s if block ~ ~-1 ~ minecraft:stone
+cmd data get entity @e[tag=snow_dry,limit=1] TicksFrozen
+await 12 Found no elements matching TicksFrozen|following entity data: 0$
+cmd data get entity @e[tag=snow_wet,limit=1] Pos
+await 12 following entity data: \[[^,]+, 119(?:\.0+)?d,
+await-cmd 12 ^Test passed && execute as @e[tag=snow_wet,limit=1] at @s if block ~ ~ ~ minecraft:powder_snow
+cmd data get entity @e[tag=snow_wet,limit=1] TicksFrozen
+await 12 following entity data: [1-9][0-9]*$
+cmd data get entity @e[tag=snow_dragon,limit=1] Pos
+await 12 following entity data: \[[^,]+, 148(?:\.0+)?d,
+await-cmd 12 ^Test passed && execute as @e[tag=snow_dragon,limit=1] at @s if block ~ ~-1 ~ minecraft:powder_snow
+cmd data get entity @e[tag=snow_dragon,limit=1] TicksFrozen
+await 12 Found no elements matching TicksFrozen|following entity data: 0$
+cmd fill 1044 148 1044 1052 151 1052 minecraft:powder_snow
+await 25 Successfully filled|No blocks were filled
+cmd tp @e[tag=snow_dragon,limit=1] 1048.5 145 1048.5
+await 15 Teleported
+await-cmd 12 ^Test passed && execute as @e[tag=snow_dragon,limit=1] at @s if block ~ ~ ~ minecraft:powder_snow
+cmd tick sprint 160t
+await 15 The game is sprinting
+await 120 commands\.tick\.sprint\.report
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_dragon,type=saintsdragons:atroxiia,limit=1]
+await-cmd 12 ^Test passed && execute as @e[tag=snow_dragon,limit=1] at @s if block ~ ~ ~ minecraft:powder_snow
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_wet,type=minecraft:ravager,limit=1]
+await-cmd 12 ^Test passed && execute as @e[tag=snow_wet,limit=1] at @s if block ~ ~ ~ minecraft:powder_snow
+cmd data get entity @e[tag=snow_wet,limit=1] TicksFrozen
+await 12 following entity data: [1-9][0-9]*$
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_dry,type=minecraft:ravager,limit=1]
+cmd data get entity @e[tag=snow_dry,limit=1] Pos
+await 12 following entity data: \[[^,]+, 174(?:\.0+)?d,
+cmd data get entity @e[tag=snow_dry,limit=1] TicksFrozen
+await 12 Found no elements matching TicksFrozen|following entity data: 0$
+cmd data get entity @e[tag=snow_dragon,limit=1] TicksFrozen
+await 12 Found no elements matching TicksFrozen|following entity data: 0$
+await-cmd 12 ^Test passed && execute if entity @e[tag=snow_dragon,type=#minecraft:immune_to_freezing,limit=1]
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -1,0 +1,19 @@
+# Hold only for taming/setup; release normal AI with the actual owner 30 blocks away.
+cmd tp navowner 1041.5 200 1049.5 0 0
+await 30 \[bot\] teleported to .*1041\.5.*200\.0.*1049\.5
+cmd time set noon
+cmd saintsdragons spawn atroxiia 1041 200 1047
+await-all 40 saintsdragons:atroxiia: spawned && \[bot\] entity dimensions ravager [^:]+: 3\.2000 4\.7500
+cmd tag @e[type=saintsdragons:atroxiia,limit=1] add qpathfollow
+await 15 Added tag
+cmd data merge entity @e[tag=qpathfollow,limit=1] {NoAI:1b}
+cmd tp @e[tag=qpathfollow,limit=1] 1041.5 200 1047.5 90 0
+cmd item replace entity navowner weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1041.5 200 1047.5 off
+await 15 Dragon tamed
+cmd item replace entity navowner weapon.offhand with air
+cmd tp navowner 1071.5 200 1047.5 90 0
+await 20 \[bot\] teleported to .*1071\.5.*200\.0.*1047\.5
+cmd data merge entity @e[tag=qpathfollow,limit=1] {NoAI:0b}
+await-cmd 10 ^Test passed && execute if entity @e[tag=qpathfollow,limit=1] unless entity @e[tag=qpathfollow,nbt={NoAI:1b}]

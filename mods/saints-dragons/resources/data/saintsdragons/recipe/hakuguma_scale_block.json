@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "HHH",
+    "HHH",
+    "HHH"
+  ],
+  "key": {
+    "H": "saintsdragons:hakuguma_scale"
+  },
+  "result": {
+    "id": "saintsdragons:hakuguma_scale_block"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Saint's Dragons chest pool replacement acceptance",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

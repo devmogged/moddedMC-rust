@@ -1,13 +1,13 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 45 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1029.5 121 1033.5
 cmd forceload add 1007 1007 1051 1057
-wait 12
+await-cmd 60 ^Test passed && execute if loaded 1007 100 1007 if loaded 1051 100 1007 if loaded 1007 100 1057 if loaded 1051 100 1057
 cmd fill 1007 119 1007 1051 119 1057 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1007 120 1007 1051 129 1057 minecraft:air
@@ -20,15 +20,33 @@ cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volita
 await 10 Added tag
 cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:1b}
 await 10 Modified entity data
-cmd summon minecraft:iron_golem 1025.5 120 1030.5 {NoAI:1b,Tags:["volitans_melee_probe"]}
-await 10 Summoned new Iron Golem
-cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+# DragonEntity.isAlly excludes village defenders. Use a hostile with the same 100 HP.
+cmd summon minecraft:husk 1025.5 120 1030.5 {NoAI:1b,attributes:[{id:"minecraft:max_health",base:100d},{id:"minecraft:armor",base:0d},{id:"minecraft:knockback_resistance",base:1d}],Health:100f,Tags:["volitans_melee_probe"]}
+await 10 Summoned new Husk
+# Shallow water suppresses the 35% land-only reactive dodge. Keep the
+# water confined below the surface so it cannot sweep the target away.
+cmd fill 1024 118 1024 1026 118 1026 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd fill 1024 119 1024 1026 119 1026 minecraft:water
+await 10 Successfully filled
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 119.2 1025.5 0 0
 await 10 Teleported Ravager
+wait 1
 cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b,data:{"saintsdragons:volitans_combat":{ready:[0L,0L,0L,9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
 await 10 Modified entity data
+cmd tick freeze
+await 10 The game is frozen
 cmd damage @e[tag=volitans_probe,limit=1] 1 minecraft:mob_attack by @e[tag=volitans_melee_probe,limit=1]
+await 10 Applied 1 damage to Ravager
+# Restore the dry test lane before any AI decision.
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+await 10 Teleported Ravager
+cmd fill 1024 119 1024 1026 119 1026 minecraft:stone
+await 10 Successfully filled
+cmd tick unfreeze
+await 10 The game is running normally
 await-cmd 12 has the following entity data: "?(bite|claw|horn_gore)"? && data get entity @e[tag=volitans_probe,limit=1] data."saintsdragons:volitans_combat".last
-await-cmd 12 Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f && data get entity @e[tag=volitans_melee_probe,limit=1] Health
+await-cmd 12 Husk has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f && data get entity @e[tag=volitans_melee_probe,limit=1] Health
 cmd kill @e[tag=volitans_melee_probe,limit=1]
 # The release vetoes new effects, not poison injected directly into saved NBT.
 # Use a real splash potion and a nearby susceptible positive control.
@@ -52,45 +70,37 @@ cmd execute unless entity @e[tag=volitans_probe,nbt={active_effects:[{id:"minecr
 wait 0.25
 expect Test passed
 cmd kill @e[tag=poison_control,limit=1]
-cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b}
 cmd tp tester 1029.5 121 1033.5
-cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
-cmd summon minecraft:villager 1025.5 120 1047.5 {NoAI:1b,Tags:["orb_probe"]}
+# Re-use the same still-water contact for the second sourced hit.
+cmd fill 1024 119 1024 1026 119 1026 minecraft:water
+await 10 Successfully filled
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 119.2 1025.5 0 0
+await 10 Teleported Ravager
+wait 1
+# A live, poison-susceptible attacker rather than an allied villager.
+cmd summon minecraft:cow 1025.5 120 1047.5 {NoAI:1b,Tags:["orb_probe"]}
 cmd attribute @e[tag=orb_probe,limit=1] minecraft:max_health base set 100
 cmd data merge entity @e[tag=orb_probe,limit=1] {Health:100f}
-cmd data merge entity @e[tag=volitans_probe,limit=1] {data:{"saintsdragons:volitans_combat":{ready:[9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L,0L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
+cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b,data:{"saintsdragons:volitans_combat":{ready:[9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L,0L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
 # Slow the simulation to observe the brief, persistent nonliving projectile.
 cmd tick rate 5
+await 10 Set the target tick rate
+cmd tick freeze
+await 10 The game is frozen
 cmd damage @e[tag=volitans_probe,limit=1] 1 minecraft:mob_attack by @e[tag=orb_probe,limit=1]
-wait 4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
-wait 0.4
-expect Test passed
+await 10 Applied 1 damage to Ravager
+# Restore the dry test lane before any AI decision.
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+await 10 Teleported Ravager
+cmd fill 1024 119 1024 1026 119 1026 minecraft:stone
+await 10 Successfully filled
+cmd tick unfreeze
+await 10 The game is running normally
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 cmd tick rate 20
-wait 0.5
-cmd data get entity @e[tag=volitans_probe,limit=1] data."saintsdragons:volitans_combat".last
-cmd data get entity @e[tag=orb_probe,limit=1] active_effects
-wait 0.5
-expect has the following entity data: "?poison_ball"?
-expect following entity data: .*minecraft:poison
+await 10 Set the target tick rate
+await-cmd 8 has the following entity data: "?poison_ball"? && data get entity @e[tag=volitans_probe,limit=1] data."saintsdragons:volitans_combat".last
+await-cmd 8 following entity data: .*minecraft:poison && data get entity @e[tag=orb_probe,limit=1] active_effects
 # Companion manual extension: mount an adult, aim above/below the horizon and
 # charge/release the poison ball. It should originate at the animated mouth and
 # the charge/release sounds should follow the moving dragon.

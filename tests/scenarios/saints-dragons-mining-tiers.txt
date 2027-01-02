@@ -1,0 +1,201 @@
+# 0.9.88 Fabric needs_tool_level_4: Dragonheart is one tier above both diamond
+# and Worldroot. Haste shortens wrong-tool breaks but cannot authorize drops.
+mods target/mods/saints-dragons.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2162.5 301 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 299 2148 if loaded 2168 304 2159
+cmd fill 2156 299 2148 2168 299 2159 minecraft:stone
+cmd fill 2156 300 2148 2168 304 2159 minecraft:air
+cmd tp tester 2162.5 300 2152.5
+cmd gamemode survival tester
+cmd effect give tester minecraft:haste 180 99 true
+bot hotbar 0
+
+# deepslate_worldroot_ore with iron
+cmd setblock 2162 300 2151 saintsdragons:deepslate_worldroot_ore
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:iron_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# deepslate_worldroot_ore with diamond
+cmd setblock 2162 300 2151 saintsdragons:deepslate_worldroot_ore
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:diamond_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:raw_worldroot 0
+cmd clear tester saintsdragons:raw_worldroot
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_ore with diamond
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_ore
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:diamond_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_ore with worldroot
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_ore
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester saintsdragons:worldroot_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_ore with netherite
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_ore
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:netherite_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:dragonheart_chunk 0
+cmd clear tester saintsdragons:dragonheart_chunk
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_block with diamond
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_block
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:diamond_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_block with netherite
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_block
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:netherite_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:dragonheart_block 0
+cmd clear tester saintsdragons:dragonheart_block
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_alloy_block with iron
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_alloy_block
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:iron_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_alloy_block with diamond
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_alloy_block
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:diamond_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+
+# dragonheart_alloy_block with netherite
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_alloy_block
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+cmd clear tester minecraft:netherite_pickaxe
+await 5 ^Removed 1 item\(s\) from player tester
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:dragonheart_alloy_block 0
+cmd clear tester saintsdragons:dragonheart_alloy_block
+await 5 ^Removed 1 item\(s\) from player tester
+cmd clear tester
+await 5 ^No items were found on player tester
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+cmd tp tester 2162.5 300 2152.5
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

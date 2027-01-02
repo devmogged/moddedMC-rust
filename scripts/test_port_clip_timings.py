@@ -37,6 +37,22 @@ class ClipTimings(unittest.TestCase):
         return dict(sha256=hashlib.sha256(self.jar.read_bytes()).hexdigest(), namespace="sample",
                     clips={"owl": ["entity/owl", "eat"]})
 
+    def test_duplicate_animation_names_only_outside_the_selection(self):
+        raw = document().replace('"eat":', '"idle":{}, "idle":{"loop":true}, "eat":')
+        self.assertEqual(clips.read(self.jar, self.fixture({LEGACY: raw})), {"owl": 25})
+        profile = self.fixture({LEGACY: raw})
+        profile["clips"]["idle"] = ["entity/owl", "idle"]
+        with self.assertRaisesRegex(ValueError, "duplicate key"):
+            clips.read(self.jar, profile)
+
+    def test_repeated_selected_clip_fields_and_root_keys_are_rejected(self):
+        for raw in (document().replace('"eat":', '"eat":{}, "eat":'),
+                    document().replace('"animations":', '"animations":{}, "animations":'),
+                    document('{"animation_length":1, "bones":{"wing":{}, "wing":{}}}'),
+                    document('{"animation_length":1, "timeline":[{"hit":0, "hit":1}]}')):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "duplicate key"):
+                clips.read(self.jar, self.fixture({LEGACY: raw}))
+
     def test_legacy_and_geckolib_exact_resource_distinct_from_juvenile(self):
         for path in (LEGACY, MODERN):
             with self.subTest(path=path):

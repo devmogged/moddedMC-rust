@@ -1,0 +1,94 @@
+# Capture a named Pagif, reboot with it in the hotbar, then release it into a pool.
+mods target\mods\saints-dragons-pagif\saints-dragons.mmc
+start
+expect registered content item saintsdragons:bucket_of_pagif
+botstart tester
+await 60 INFO tester joined the game
+cmd op tester
+cmd gamemode creative tester
+await 10 Set tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 200 1025.5
+await 30 \[bot\] teleported to Vector3
+cmd forceload add 1025 1025
+wait 8
+cmd fill 1024 199 1024 1028 199 1029 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1028 203 1029 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Give the released fish room to swim while we inspect its saved health.
+# In a one-block stone cell a fish can suffocate before the health query.
+cmd fill 1023 200 1026 1027 200 1029 minecraft:glass
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1027 1026 200 1028 minecraft:water
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 200 1025.5
+await 10 \[bot\] teleported to Vector3
+cmd gamemode survival tester
+await 10 Set tester
+cmd saintsdragons spawn barbed_pagif 1025 200 1027
+await 30 saintsdragons:barbed_pagif: spawned \d+
+cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"saintsdragons:barbed_pagif"}}},x=1025,y=200,z=1027,distance=..2,limit=1] {NoAI:1b,Health:2.0f,CustomName:{text:"Pond Pagif"}}
+await 10 Modified entity data|Nothing changed
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot use-entity cod 1025.5 200 1027.5 main
+wait 1
+expect \[bot\] sound: item\.bucket\.fill_fish
+cmd data get entity tester Inventory[{Slot:0b}].id
+wait 0.5
+expect has the following entity data: "saintsdragons:bucket_of_pagif"
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
+wait 0.5
+expect has the following entity data: 2f
+cmd execute unless entity @e[type=minecraft:cod,x=1025,y=200,z=1027,distance=..2]
+wait 0.5
+expect Test passed
+bot quit
+stop
+start
+botstart tester
+await 60 INFO tester joined the game
+cmd data get entity tester Inventory[{Slot:0b}].id
+wait 0.5
+expect has the following entity data: "saintsdragons:bucket_of_pagif"
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
+await 10 has the following entity data: 2f
+cmd fill 1024 200 1027 1026 200 1028 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1025 200 1026 minecraft:air
+bot look 0 40
+wait 0.5
+bot use-item main
+wait 1
+expect \[bot\] sound: item\.bucket\.empty_fish
+cmd data get entity tester Inventory[{Slot:0b}].id
+wait 0.5
+expect has the following entity data: "minecraft:bucket"
+cmd data get entity @e[type=minecraft:cod,x=1025,y=200,z=1027,distance=..2,limit=1] data.moddedmc.mob
+wait 0.5
+expect has the following entity data: "saintsdragons:barbed_pagif"
+cmd data get entity @e[type=minecraft:cod,x=1025,y=200,z=1027,distance=..2,limit=1] CustomName
+wait 0.5
+expect has the following entity data:.*Pond Pagif
+cmd data get entity @e[type=minecraft:cod,x=1025,y=200,z=1027,distance=..2,limit=1] Health
+wait 0.5
+expect has the following entity data: 2f
+cmd data get entity @e[type=minecraft:cod,x=1025,y=200,z=1027,distance=..2,limit=1] FromBucket
+wait 0.5
+expect has the following entity data: 1b
+cmd execute if block 1025 200 1027 minecraft:water
+wait 0.5
+expect Test passed
+# A separate pool keeps vanilla cod selection independent of the released Pagif.
+cmd setblock 1027 200 1025 minecraft:water
+cmd summon minecraft:cod 1027.5 200 1025.5 {NoAI:1b}
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot use-entity cod 1027.5 200 1025.5 main
+wait 0.5
+cmd data get entity tester Inventory[{Slot:0b}].id
+wait 0.5
+expect has the following entity data: "minecraft:cod_bucket"
+bot quit
+stop

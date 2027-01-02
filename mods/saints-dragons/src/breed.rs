@@ -1,4 +1,4 @@
-//! 0.9.88 breeding: crouch-feeding a tame adult its food puts it in love, and two tame adults of
+//! Crouch-feeding an eligible tame adult its food puts it in love, and two tame adults of
 //! one species and opposite sexes in love court for a few seconds and lay that species' egg.
 
 use std::{
@@ -30,7 +30,7 @@ const AQUATIC_AND_LIVE_BIRTH_TICKS: u8 = 60;
 // DragonBreedBehaviour.java:39-40, 199-203.
 const MIN_RETRY_TICKS: u64 = 40;
 const MAX_RETRY_TICKS: u64 = 80;
-// DragonBreedBehaviour.java:33, 152-163. All six ground profiles use BREED_SPEED = 1.0.
+// DragonBreedBehaviour.java:33, 152-163. Ground profiles use BREED_SPEED = 1.0.
 const GROUND_COURTSHIP_SPEED: f64 = 0.55;
 
 /// A species' `BREED_PARTNER_RANGE` and `BREED_DISTANCE_SQR`.
@@ -40,7 +40,7 @@ struct Breeder {
     distance_sqr: f64,
 }
 
-const BREEDERS: [Breeder; 8] = [
+const BREEDERS: [Breeder; 10] = [
     Breeder {
         name: "atroxiia",
         range: 20.0,
@@ -48,6 +48,11 @@ const BREEDERS: [Breeder; 8] = [
     },
     Breeder {
         name: "cindervane",
+        range: 20.0,
+        distance_sqr: 2500.0,
+    },
+    Breeder {
+        name: "hakuguma",
         range: 20.0,
         distance_sqr: 2500.0,
     },
@@ -65,6 +70,11 @@ const BREEDERS: [Breeder; 8] = [
         name: "stegonaut",
         range: 20.0,
         distance_sqr: 2500.0,
+    },
+    Breeder {
+        name: "sylvestria",
+        range: 20.0,
+        distance_sqr: 16.0,
     },
     Breeder {
         name: "varasuchus",
@@ -92,7 +102,11 @@ impl Breeder {
         match self.name {
             "nulljaw" => 24,
             "atroxiia" => 40,
+            "hakuguma" => crate::baby::HAKUGUMA_EAT_TICKS,
             "stegonaut" => 0,
+            // Sylvestria.playEatingFeedback sets eatingUntil even though the
+            // breeding helper receives zero extra feeding cooldown ticks.
+            "sylvestria" => taming::sylvestria::ADULT_EAT_TICKS,
             _ => FEED_COOLDOWN,
         }
     }
@@ -245,6 +259,12 @@ pub(crate) fn in_love(mob: Entity<'_>) -> bool {
 pub fn tick_age(mob: Entity<'_>) {
     let mut state = Breeding::load(mob);
     if state.love != 0 || state.cooldown != 0 {
+        if state.love > 0
+            && breeder(mob).is_some_and(|entry| entry.name == "ignivorus")
+            && !Appearance::can_breed(mob, "ignivorus")
+        {
+            state.love = 0;
+        }
         state.advance();
         state.save(mob);
     }
@@ -302,13 +322,24 @@ fn breeding_access(game_mode: Option<i32>, enabled: bool) -> Result<(), UseResul
     }
 }
 
+/// Atroxiia and Hakuguma check both parents and each proposed egg site.
+pub(crate) fn allows_site(species: &str, cold: impl FnOnce() -> Option<bool>) -> bool {
+    !matches!(species, "atroxiia" | "hakuguma") || cold() == Some(true)
+}
+
+fn current_site(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
+    allows_site(breeder.name, || {
+        crate::eggs::cold_overworld(world, block(position(mob)?))
+    })
+}
+
 /// `DragonBreedingInteractionHelper.handleBreeding`, for a crouching player with the species'
 /// food. None leaves the click to the other handlers.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (player, mob) = (click.player?, click.mob?);
     let breeder = breeder(mob)?;
     let foods = format!("saintsdragons:foods/{}", breeder.name);
-    let crouching = if breeder.name == "nulljaw" {
+    let crouching = if matches!(breeder.name, "nulljaw" | "sylvestria") {
         player.is_crouching() == Some(true)
     } else {
         click.sneaking
@@ -326,6 +357,14 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "Dragon breeding is disabled on this server", "");
         return Some(result);
     }
+    if !Appearance::can_breed(mob, breeder.name) {
+        message(
+            player,
+            "%s cannot breed",
+            crate::roster::display(breeder.name),
+        );
+        return Some(UseResult::Success);
+    }
     let name = crate::roster::display(breeder.name);
     let now = tick_count();
     let id = mob.id();
@@ -333,25 +372,16 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&id)
     });
-    let shared_cooldown = matches!(
-        breeder.name,
-        "varasuchus"
-            | "nulljaw"
-            | "stegonaut"
-            | "volitans"
-            | "ignivorus"
-            | "atroxiia"
-            | "raevyx"
-            | "cindervane"
-    );
-    if (breeder.name != "volitans" && busy)
-        || (shared_cooldown && !crate::baby::start_eating(mob, 0))
-    {
+    if (breeder.name != "volitans" && busy) || !crate::baby::start_eating(mob, 0) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
     if crate::eggs::is_juvenile(mob) {
         message(player, "%s is too young to breed", name);
+        return Some(UseResult::Success);
+    }
+    if !current_site(click.world, mob, breeder) {
+        message(player, "%s can only breed in a cold Overworld biome.", name);
         return Some(UseResult::Success);
     }
     let mut breeding = Breeding::load(mob);
@@ -363,14 +393,18 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "%s is already ready to breed", name);
         return Some(UseResult::Success);
     }
-    if shared_cooldown && !crate::baby::start_eating(mob, breeder.feed_ticks()) {
+    if !crate::baby::start_eating(mob, breeder.feed_ticks()) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
     if !click.creative {
         click.stack.shrink(1);
     }
-    crate::audio::eat(click.world, mob, item);
+    if breeder.name == "sylvestria" {
+        taming::sylvestria::play_eating_feedback(click.world, mob);
+    } else {
+        crate::audio::eat(click.world, mob, item);
+    }
     if breeder.name == "ignivorus" {
         crate::multipart::trigger(click.world, mob, "eat");
     }
@@ -409,8 +443,9 @@ fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
         )
         && {
             let state = Breeding::load(mob);
-            state.love > 0 && state.cooldown == 0
+            state.love > 0 && state.cooldown == 0 && Appearance::can_breed(mob, breeder.name)
         }
+        && current_site(world, mob, breeder)
 }
 
 /// DragonBreedBehaviour.java:205-214 and DragonEntity.java:798-816 do not
@@ -711,6 +746,8 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
             // DragonBreedBehaviour.java:216-224 rejects aerial egg laying;
             // the underwater/live-birth behaviours override that requirement.
             if (breeder.breeds_off_ground() || (!aerial(mob) && !aerial(partner)))
+                && Appearance::can_breed(mob, breeder.name)
+                && Appearance::can_breed(partner, breeder.name)
                 && with(|state| state.claim_laying(mob.id(), partner.id()))
                 && !lay(world, mob, partner, breeder)
             {
@@ -747,6 +784,9 @@ fn ground_egg_center(female: [f64; 3], partner: [f64; 3]) -> [f64; 3] {
 
 /// `breed`: find a laying spot, falling back to the mother.
 fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder) -> bool {
+    if !current_site(world, mob, breeder) || !current_site(world, partner, breeder) {
+        return false;
+    }
     let (Some(at), Some(other)) = (position(mob), position(partner)) else {
         return false;
     };
@@ -782,7 +822,7 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
             world,
             [block(midpoint), block(mother_at)],
             breeder.name,
-            taming::owner(mother),
+            mother,
         ) {
             return false;
         }
@@ -851,12 +891,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn breeding_site_is_checked_each_time_for_both_cold_species() {
+        for breeder in &BREEDERS {
+            if !matches!(breeder.name, "atroxiia" | "hakuguma") {
+                assert!(allows_site(breeder.name, || unreachable!()));
+            }
+        }
+        for name in ["atroxiia", "hakuguma"] {
+            assert!(breeds(name));
+            for cold in [Some(true), Some(false), None, Some(true)] {
+                assert_eq!(allows_site(name, || cold), cold == Some(true));
+            }
+        }
+    }
+
+    #[test]
+    fn sylvestria_courts_on_land_and_uses_the_adult_eating_window() {
+        let syl = BREEDERS.iter().find(|b| b.name == "sylvestria").unwrap();
+        assert_eq!((syl.range, syl.distance_sqr), (20.0, 16.0));
+        assert_eq!(syl.feed_ticks(), 28);
+        assert!(!syl.breeds_off_ground());
+        assert!(!breeding_medium(syl.name, true, false, false, false));
+        assert!(breeding_medium(syl.name, false, false, false, false));
+    }
+
+    #[test]
+    fn hakuguma_courts_on_land_with_the_release_profile() {
+        let bear = BREEDERS.iter().find(|b| b.name == "hakuguma").unwrap();
+        assert_eq!((bear.range, bear.distance_sqr), (20.0, 2500.0));
+        assert_eq!(bear.feed_ticks(), 33);
+        assert!(!bear.breeds_off_ground());
+        assert!(!breeding_medium(bear.name, true, false, false, false));
+        assert!(breeding_medium(bear.name, false, false, false, false));
+    }
+
+    #[test]
     fn mate_search_uses_complete_body_query_and_nearest_eligible_candidate() {
         let select = |ids: Vec<i32>| {
             select_mate(
                 [0.0; 3],
                 ([-1.0, 0.0, -2.0], [1.0, 3.0, 2.0]),
-                BREEDERS[5].range,
+                BREEDERS
+                    .iter()
+                    .find(|b| b.name == "varasuchus")
+                    .unwrap()
+                    .range,
                 1,
                 |min, max, except, exclude| {
                     assert_eq!(min, [-31.0, -30.0, -32.0]);

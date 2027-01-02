@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smelting",
+  "category": "food",
+  "ingredient": "saintsdragons:raw_hakuguma_meat",
+  "result": {
+    "id": "saintsdragons:cooked_hakuguma_meat"
+  },
+  "experience": 0.35,
+  "cookingtime": 200
+}

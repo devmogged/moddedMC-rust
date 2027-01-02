@@ -1,0 +1,107 @@
+# Saint's Dragons 0.9.88, upstream ddcb6c6a: Volitans.java binds
+# short primary taps to VolitansRoarAbility. VolitansStatProfile supplies
+# the 20/12-block, 10/7 damage and poison III/II variants.
+# This drives the stock client's semantic input. It does not test physical
+# keyboard bindings, rendering, or the separate airborne/mounted orb paths.
+
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+expect registered player action saintsdragons:ability_primary
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1001 1001 1041 1041
+await-cmd 60 ^Test passed && execute if loaded 1001 99 1001 if loaded 1001 99 1041 if loaded 1041 99 1001 if loaded 1041 99 1041
+cmd fill 1001 99 1001 1041 99 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1001 100 1001 1041 112 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Teleport only after the floor is ready; a non-flying Creative client
+# otherwise falls below it during first-time chunk generation.
+cmd tp tester 1025.5 100 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1028\.5
+cmd saintsdragons spawn volitans 1025 100 1025
+await-all 45 saintsdragons:volitans: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] add q_volitans
+await 10 Added tag
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await 10 \[bot\] did: action saintsdragons:ability_primary released
+cmd execute if entity @e[tag=q_volitans,limit=1] unless data entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat"{last:"roar"}
+await 5 ^Test passed
+cmd data merge entity @e[tag=q_volitans,limit=1] {NoAI:1b}
+cmd tp @e[tag=q_volitans,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+cmd data merge entity @e[tag=q_volitans,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=q_volitans,limit=1] unless entity @e[tag=q_volitans,nbt={NoAI:1b}]
+bot input none
+bot look 0 0
+# Fix both targets' max health so poison cannot mask the first hit.
+cmd summon minecraft:pig 1039.5 100 1025.5 {NoAI:1b,Silent:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0d}],Tags:["range_in"]}
+await 10 Summoned new Pig
+cmd summon minecraft:pig 1003.5 100 1025.5 {NoAI:1b,Silent:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0d}],Tags:["range_out"]}
+await 10 Summoned new Pig
+await-cmd 5 ^Test passed && execute if entity @e[tag=range_in,nbt={Health:40.0f}] if entity @e[tag=range_out,nbt={Health:40.0f}]
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await 10 \[bot\] did: action saintsdragons:ability_primary released
+await-cmd 5 has the following entity data: "?roar"?$ && data get entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat".last
+await-cmd 8 ^Test passed && execute if entity @e[tag=range_in,nbt={active_effects:[{id:"minecraft:poison",amplifier:2b},{id:"minecraft:slowness",amplifier:6b},{id:"minecraft:weakness",amplifier:1b}]}]
+cmd data get entity @e[tag=range_in,limit=1] Health
+await 4 Pig has the following entity data: 30f$
+cmd execute if entity @e[tag=range_out,nbt={Health:40.0f}] unless entity @e[tag=range_out,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await 5 ^Test passed
+await-cmd 10 has the following entity data: [1-9][0-9]*L$ && data get entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat".rider_ready[5]
+# The lock starts at the end of the first roar. Freeze then stage a new
+# target, noting the deadline and world times around the rejected tap.
+cmd tick freeze
+await 8 The game is frozen
+cmd summon minecraft:pig 1011.5 100 1025.5 {NoAI:1b,Silent:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0d}],Tags:["retry"]}
+await 10 Summoned new Pig
+cmd time query gametime
+await 4 The game time is [0-9]+ tick
+cmd tick unfreeze
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await 10 \[bot\] did: action saintsdragons:ability_primary released
+cmd time query gametime
+await 4 The game time is [0-9]+ tick
+wait 4.5
+cmd execute if entity @e[tag=retry,nbt={Health:40.0f}] unless entity @e[tag=retry,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await 5 ^Test passed
+# Keep the same controlling rider. The cooldown has now expired; the
+# water roar must hit at 5 blocks but leave the 14-block target alone.
+cmd fill 1023 100 1023 1027 101 1027 minecraft:water
+await 5 Successfully filled
+cmd summon minecraft:pig 1025.5 100 1030.5 {NoAI:1b,Silent:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0d}],Tags:["wet_in"]}
+await 10 Summoned new Pig
+wait 0.4
+cmd time query gametime
+await 4 The game time is [0-9]+ tick
+bot expect riding ravager
+await 10 \[bot\] expect riding ok ravager
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await 10 \[bot\] did: action saintsdragons:ability_primary released
+await-cmd 8 ^Test passed && execute if entity @e[tag=wet_in,nbt={active_effects:[{id:"minecraft:poison",amplifier:1b},{id:"minecraft:slowness",amplifier:6b},{id:"minecraft:weakness",amplifier:1b}]}]
+cmd data get entity @e[tag=wet_in,limit=1] Health
+await 5 Pig has the following entity data: 33f$
+cmd execute if entity @e[tag=retry,nbt={Health:40.0f}] unless entity @e[tag=retry,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await 5 ^Test passed
+stop

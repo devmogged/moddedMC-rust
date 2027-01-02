@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Deterministic Ignivorus breeding and normal spawn controls",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

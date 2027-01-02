@@ -302,7 +302,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             int fill = Math.clamp(state.getIntOr(bar.fill(), 0), 0, bar.width());
             if (fill > 0) graphics.fill(x, y, x + fill, y + bar.height(), bar.foreground());
         }
-        if (layout.preview() != null) extractPreview(graphics, state, mx, my, partialTick);
+        if (layout.preview() != null || layout.mountedPreview() != null)
+            extractPreview(graphics, state, mx, my, partialTick);
         rotatingPreviewShown = extractRotatingPreview(graphics, partialTick);
     }
 
@@ -333,24 +334,35 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
 
     private void extractPreview(GuiGraphicsExtractor graphics, CompoundTag state, int mx, int my, float delta) {
         var definition = layout.preview();
+        var mounted = layout.mountedPreview();
         String uuid = state.getStringOr("uuid", "");
         if (uuid.isEmpty() || minecraft.level == null) return;
         var entity = minecraft.level.getEntity(state.getIntOr("entity", -1));
         if (!(entity instanceof LivingEntity living) || !living.getUUID().toString().replace("-", "").equals(uuid)) return;
         if (FabricLoader.getInstance().isModLoaded("geckolib")) {
             if (preview == null) preview = new DisplayRigs.Preview();
-            var frame = preview.extract(Identifier.parse(definition.model()), "", uuid, delta);
+            var frame = mounted == null
+                    ? preview.extract(Identifier.parse(definition.model()), "", uuid, delta)
+                    : preview.extractMounted(living, delta);
             if (frame != null) {
-                int x = leftPos + definition.x(), y = topPos + definition.y();
-                float yaw = (float)Math.atan((x + definition.width() / 2f - mx) / 40f);
-                float pitch = (float)Math.atan((y + definition.height() / 2f - my) / 40f);
+                int x = leftPos + (mounted == null ? definition.x() : mounted.x());
+                int y = topPos + (mounted == null ? definition.y() : mounted.y());
+                int w = mounted == null ? definition.width() : mounted.width();
+                int h = mounted == null ? definition.height() : mounted.height();
+                int scale = mounted == null ? definition.scale() : mounted.scale();
+                float originX = mounted == null ? w / 2f : mounted.originX();
+                float originY = mounted == null ? h : mounted.originY();
+                float mouseY = mounted == null ? h / 2f : mounted.mouseY();
+                float yaw = (float)Math.atan((x + originX - mx) / 40f);
+                float pitch = (float)Math.atan((y + mouseY - my) / 40f);
                 var rotation = new Quaternionf().rotateZ((float)Math.PI)
                         .rotateX(pitch * (float)Math.toRadians(20)).rotateY(-yaw * (float)Math.toRadians(20));
-                graphics.enableScissor(x, y, x + definition.width(), y + definition.height());
+                graphics.enableScissor(x, y, x + w, y + h);
                 try {
-                    graphics.entity(new GuiRigState(frame), definition.scale(),
-                            new Vector3f(0, definition.height() / (2f * definition.scale()), 0),
-                            rotation, new Quaternionf(), x, y, x + definition.width(), y + definition.height());
+                    graphics.entity(new GuiRigState(frame), scale,
+                            new Vector3f((originX - w / 2f) / scale,
+                                    (originY - h / 2f) / scale, 0),
+                            rotation, new Quaternionf(), x, y, x + w, y + h);
                 } finally { graphics.disableScissor(); }
             }
         }

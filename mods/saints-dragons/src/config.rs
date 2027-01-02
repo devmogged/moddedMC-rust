@@ -131,21 +131,60 @@ fn with_spawning<T>(f: impl FnOnce(Option<&Value>) -> T) -> T {
     with_settings(|s| f(s.and_then(|s| s.spawning.as_ref()?.get("spawning"))))
 }
 
-pub fn custom_spawning(kind: &str) -> bool {
+pub(crate) fn spawn_range(kind: &str) -> (f64, f64) {
+    with_settings(|s| spawn_range_from(s.and_then(|s| s.spawning.as_ref()), kind))
+}
+
+fn spawn_range_from(root: Option<&Value>, kind: &str) -> (f64, f64) {
     let name = kind.strip_prefix("saintsdragons:").unwrap_or(kind);
-    with_spawning(|root| boolean(root, &format!("{name}CustomSpawningEnabled"), true))
+    let section = root.and_then(|v| v.get(name));
+    let read = |key: &str, default: i64| {
+        section
+            .and_then(|v| v.get(key))
+            .and_then(Value::as_integer)
+            .unwrap_or(default)
+            .clamp(1, 128) as f64
+    };
+    let (lo, hi) = if name == "stegonaut" {
+        (24, 48)
+    } else {
+        (40, 96)
+    };
+    let min = read("minimumSpawnDistance", lo);
+    (min, read("maximumSpawnDistance", hi).max(min))
+}
+
+#[cfg(test)]
+mod spawn_range_tests {
+    use super::*;
+
+    #[test]
+    fn release_defaults_and_species_overrides() {
+        for kind in ["raevyx", "volitans"] {
+            assert_eq!(spawn_range_from(None, kind), (40.0, 96.0));
+        }
+        assert_eq!(spawn_range_from(None, "stegonaut"), (24.0, 48.0));
+        let config = toml::from_str::<Value>(
+            "[raevyx]\nminimumSpawnDistance = 80\nmaximumSpawnDistance = 5\n\
+             [stegonaut]\nminimumSpawnDistance = -2\nmaximumSpawnDistance = 999",
+        )
+        .expect("valid spawn config");
+        assert_eq!(
+            spawn_range_from(Some(&config), "saintsdragons:raevyx"),
+            (80.0, 80.0)
+        );
+        assert_eq!(spawn_range_from(Some(&config), "stegonaut"), (1.0, 128.0));
+        assert_eq!(spawn_range_from(Some(&config), "volitans"), (40.0, 96.0));
+    }
 }
 
 pub fn spawning_enabled(kind: &str) -> bool {
     with_spawning(|root| boolean(root, &format!("{kind}SpawningEnabled"), true))
 }
 
-pub(crate) fn custom_spawner_active(kind: &str) -> bool {
+pub(crate) fn with_wild_species<T>(kind: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
     let name = kind.strip_prefix("saintsdragons:").unwrap_or(kind);
-    with_spawning(|root| {
-        boolean(root, &format!("{name}SpawningEnabled"), true)
-            && boolean(root, &format!("{name}CustomSpawningEnabled"), true)
-    })
+    with_settings(|s| f(s.and_then(|s| s.spawning.as_ref()?.get(name))))
 }
 
 pub fn gameplay(key: &str) -> bool {
@@ -347,6 +386,10 @@ fn spawn_settings_from(
     max: i32,
 ) -> Option<(i32, i32, i32)> {
     let name = kind.strip_prefix("saintsdragons:").unwrap_or(kind);
+    let name = match name {
+        "barbed_pagif" => "barbedPagif",
+        other => other,
+    };
     if !boolean(root, &format!("{name}SpawningEnabled"), true) {
         return None;
     }

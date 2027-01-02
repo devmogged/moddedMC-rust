@@ -1,0 +1,72 @@
+# Requires the original 1.0.0c assets, GeckoLib and Fabric API.
+# Inspect the HUD-visible captures for meter visibility and fade endpoints.
+seed 3783
+area -12 140 -12 12 180 48
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -10 10 149 42 minecraft:stone
+cmd fill -8 150 -8 8 169 40 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
+cmd saintsdragons spawn raevyx 0 150 0
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},limit=1] add meter_mount
+cmd tp @e[tag=meter_mount,limit=1] 0.5 150 0.5 0 0
+cmd item replace entity TestClient weapon.mainhand with minecraft:air
+cmd item replace entity TestClient weapon.offhand with saintsdragons:creative_dragon_tame_meal
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:saddle
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.mainhand with minecraft:air
+client-step 6 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[tag=meter_mount,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+expect ^Test passed
+cmd execute as @e[tag=meter_mount,limit=1] on passengers if entity @s[name=TestClient]
+expect ^Test passed
+client-step 6 key_press {"mapping":"key.togglePerspective","ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,150,0],"display_radius":4,"model":"saintsdragons:raevyx_display","count":1,"rig":true}
+client read_screen {"expected_class":null}
+client wait_ticks {"ticks":100}
+cmd execute as TestClient on vehicle if entity @s[tag=meter_mount,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+expect ^Test passed
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming"
+expect (?i)following entity data: 0b$
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."saintsdragons:beam_energy"
+expect (?i)following entity data: 1(?:\.0+)?f$
+client screenshot {"name":"raevyx-meter-initial","hide_hud":false}
+client-step 40 key_press {"mapping":"key.saintsdragons.ability_tertiary","phase":"hold","ticks":40}
+client wait_ticks {"ticks":20}
+cmd execute as TestClient on vehicle if entity @s[tag=meter_mount,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+expect ^Test passed
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming"
+expect (?i)following entity data: 1b$
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."saintsdragons:beam_energy"
+expect (?i)following entity data: 0\.[5-9][0-9]*f$
+client screenshot {"name":"raevyx-meter-active","hide_hud":false}
+client-step 6 key_press {"mapping":"key.saintsdragons.ability_tertiary","phase":"release"}
+cmd execute as TestClient on vehicle if entity @s[tag=meter_mount,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+expect ^Test passed
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming"
+expect (?i)following entity data: 0b$
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."saintsdragons:beam_energy"
+expect (?i)following entity data: 0\.[5-9][0-9]*f$
+client screenshot {"name":"raevyx-meter-released","hide_hud":false}
+client-step 200 wait_ticks {"ticks":200,"timeout_ms":30000}
+client wait_ticks {"ticks":120,"timeout_ms":15000}
+cmd execute as TestClient on vehicle if entity @s[tag=meter_mount,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+expect ^Test passed
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming"
+expect (?i)following entity data: 0b$
+cmd execute at @e[tag=meter_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:raevyx_display"}}] run data get entity @s item.components."minecraft:custom_data"."saintsdragons:beam_energy"
+expect (?i)following entity data: 1(?:\.0+)?f$
+client screenshot {"name":"raevyx-meter-recovered","hide_hud":false}
+client assert_no_render_errors
+client disconnect
+stop

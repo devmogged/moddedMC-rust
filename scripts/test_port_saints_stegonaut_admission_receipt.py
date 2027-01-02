@@ -9,17 +9,35 @@ LOG = (
     f"[mods] SHA256 {SHA} saints-dragons.mmc\n"
     "[scenario] packaged-assets-only=1 boot=1\n"
 ).encode()
-HIGH = b"""[spawning]
-stegonautSpawningEnabled=true
-stegonautCustomSpawningEnabled=true
-stegonautSpawnWeight=100
-stegonautMinGroupSize=1
-stegonautMaxGroupSize=1
-raevyxSpawningEnabled=false
-volitansSpawningEnabled=false
+HIGH = b"""[stegonaut]
+spawningEnabled=true
+cavesOnly=true
+selectionWeight=100
+spawnChance=100
+spawnIntervalSeconds=10
+minGroupSize=1
+maxGroupSize=1
+
+[cindervane]
+spawningEnabled=false
+
+[hakuguma]
+spawningEnabled=false
+
+[atroxiia]
+spawningEnabled=false
+
+[sylvestria]
+spawningEnabled=false
+
+[raevyx]
+spawningEnabled=false
+
+[volitans]
+spawningEnabled=false
 """
-ZERO = HIGH.replace(b"stegonautSpawnWeight=100", b"stegonautSpawnWeight=0")
-DISABLED = HIGH.replace(b"stegonautSpawningEnabled=true", b"stegonautSpawningEnabled=false")
+ZERO = HIGH.replace(b"selectionWeight=100", b"selectionWeight=0")
+DISABLED = HIGH.replace(b"spawningEnabled=true", b"spawningEnabled=false")
 
 
 def marker(phase):
@@ -35,7 +53,7 @@ def receipt(arm, elapsed=None):
     if arm == "high":
         text += (
             "> await-cmd 130 Test passed && execute if score #seen sd_edge_ticks matches 1\n"
-            "ok: Test passed\n" + clock(2000 + (elapsed if elapsed is not None else 123))
+            "ok: Test passed\n" + clock(2000 + (elapsed if elapsed is not None else 203))
             + marker("STEGO_CONFIG_HIGH_AFTER")
             + '> await-cmd 15 exact && data get entity @e[tag=probe] data.moddedmc.mob\n'
             + 'ok: Ravager has the following entity data: "saintsdragons:stegonaut"\n'
@@ -56,7 +74,7 @@ def receipt(arm, elapsed=None):
 
 class AdmissionReceiptTest(unittest.TestCase):
     def test_actual_config_and_intervals(self):
-        self.assertEqual(verify_arm("high", HIGH, receipt("high"), LOG, SHA), ([2000, 2123], (1, -2, 3, 4)))
+        self.assertEqual(verify_arm("high", HIGH, receipt("high"), LOG, SHA), ([2000, 2203], (1, -2, 3, 4)))
         for arm, raw in (("zero", ZERO), ("disabled", DISABLED)):
             self.assertEqual(verify_arm(arm, raw, receipt(arm), LOG, SHA), ([2000, 3200], None))
             with self.assertRaises(ValueError):
@@ -64,10 +82,21 @@ class AdmissionReceiptTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_arm("high", HIGH, receipt("high", 1201), LOG, SHA)
 
+    def test_absolute_deadline(self):
+        with self.assertRaises(ValueError):
+            verify_arm("high", HIGH, receipt("high", 199), LOG, SHA)
+        crossing = receipt("high", 201).replace("is 2000 tick", "is 2199 tick")
+        self.assertEqual(verify_arm("high", HIGH, crossing, LOG, SHA)[0],
+                         [2199, 2201])
+
     def test_exact_config_single_gate(self):
-        for arm, raw in (("high", ZERO), ("zero", DISABLED), ("disabled", HIGH),
-                         ("zero", ZERO.replace(b"SpawnWeight=0", b"SpawnWeight=false")),
-                         ("disabled", DISABLED.replace(b"SpawnWeight=100", b"SpawnWeight=0"))):
+        for arm, raw in (("high", ZERO),
+                         ("high", HIGH.replace(b"spawnChance=100", b"spawnChance=0")),
+                         ("high", HIGH.replace(b"spawnIntervalSeconds=10", b"spawnIntervalSeconds=60")),
+                         ("high", HIGH.replace(b"cavesOnly=true", b"cavesOnly=1")),
+                         ("high", HIGH.replace(b"[raevyx]", b"[spawning]")), ("zero", DISABLED), ("disabled", HIGH),
+                         ("zero", ZERO.replace(b"selectionWeight=0", b"selectionWeight=false")),
+                         ("disabled", DISABLED.replace(b"selectionWeight=100", b"selectionWeight=0"))):
             with self.subTest(arm=arm, raw=raw), self.assertRaises(ValueError):
                 verify_config(raw, arm)
 

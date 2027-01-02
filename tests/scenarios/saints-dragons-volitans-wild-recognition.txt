@@ -1,0 +1,82 @@
+# VolitansTargetingBehaviour must recognize a wild player, even after a hidden shot.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd forceload add 1017 1017 1033 1081
+await-cmd 60 ^Test passed && execute if loaded 1017 300 1017 if loaded 1033 300 1081
+cmd fill 1017 299 1017 1033 299 1081 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1017 300 1017 1033 303 1081 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1017 304 1017 1033 304 1081 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 300 1077.5
+await 10 Teleported tester
+cmd tick freeze
+await 10 The game is frozen
+cmd saintsdragons spawn volitans 1025 300 1025
+await 30 saintsdragons:volitans: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] add wild_probe
+await 10 Added tag
+cmd tick sprint 6t
+await 30 commands\.tick\.sprint\.report
+# At 52 blocks, ten ticks cover one wild poll but cannot build full awareness.
+# The lane is open and the player is outside hearing and scent range.
+cmd tp @e[tag=wild_probe,limit=1] 1025.5 300 1025.5 0 0
+await 10 Teleported Ravager
+cmd gamemode survival tester
+await 10 Set tester's game mode to Survival Mode
+cmd tick sprint 10t
+await 30 commands\.tick\.sprint\.report
+cmd execute as @e[tag=wild_probe,limit=1] on target run tag @s add premature_target
+await-cmd 5 ^Test passed && execute if entity @e[tag=wild_probe] if entity @a[name=tester,gamemode=survival,tag=!premature_target]
+
+# A shallow basin suppresses the random land dodge. Attribute a moving arrow
+# to the invisible player, then restore the dry lane before AI decisions.
+cmd effect give tester minecraft:invisibility 60 0 true
+cmd tp tester 1025.5 300 1030.5
+await 10 Teleported tester
+cmd data merge entity @e[tag=wild_probe,limit=1] {NoAI:1b,data:{"saintsdragons:volitans_combat":{last:"none"}}}
+await 10 Modified entity data
+cmd fill 1024 298 1024 1026 298 1026 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd fill 1024 299 1024 1026 299 1026 minecraft:water
+await 10 Successfully filled
+cmd tp @e[tag=wild_probe,limit=1] 1025.5 299.2 1025.5 0 0
+await 10 Teleported Ravager
+cmd tick sprint 10t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 tester has the following entity data: .*minecraft:invisibility && data get entity tester active_effects
+cmd data merge entity @e[tag=wild_probe,limit=1] {NoAI:0b}
+await 10 Modified entity data
+cmd summon minecraft:arrow 1025.5 301 1028.5 {Motion:[0.0d,0.0d,-2.0d],NoGravity:1b,Tags:["hidden_shot"]}
+await 10 Summoned new Arrow
+cmd damage @e[tag=wild_probe,limit=1] 1 minecraft:arrow by @e[tag=hidden_shot,limit=1] from tester
+await 10 Applied 1 damage to Ravager
+cmd kill @e[tag=hidden_shot]
+cmd tp @e[tag=wild_probe,limit=1] 1025.5 300 1025.5 0 0
+await 10 Teleported Ravager
+cmd fill 1024 299 1024 1026 299 1026 minecraft:stone
+await 10 Successfully filled
+# Cover two more wild polls. Even a transient attack records its name at startup.
+cmd tick sprint 25t
+await 30 commands\.tick\.sprint\.report
+cmd execute as @e[tag=wild_probe,limit=1] on target run tag @s add premature_target
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,gamemode=survival,tag=!premature_target]
+await-cmd 5 has the following entity data: "?none"?$ && data get entity @e[tag=wild_probe,limit=1] data."saintsdragons:volitans_combat".last
+
+# The same player can be recognized and attacked without a second hit.
+cmd effect clear tester minecraft:invisibility
+cmd tp @e[tag=wild_probe,limit=1] 1025.5 300 1025.5 0 0
+await 10 Teleported Ravager
+cmd tick unfreeze
+await-cmd 10 ^Test passed && execute as @e[tag=wild_probe,limit=1] on target if entity @s[name=tester]
+await-cmd 10 has the following entity data: "?(bite|claw|horn_gore)"? && data get entity @e[tag=wild_probe,limit=1] data."saintsdragons:volitans_combat".last
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

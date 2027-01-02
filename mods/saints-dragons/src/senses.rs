@@ -3,7 +3,9 @@ use crate::{ENTITIES, MOB_AI, MOBS, abilities, ai, flight, hunger, hunt, roost, 
 use moddedmc_api::{
     abi::{GAME_EVENT_SOURCE_SILENT, GAME_EVENT_SOURCE_SNEAKING, GAME_EVENT_SOURCE_SPECTATOR},
     content::World,
-    entities::{ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION, SET_ON_GROUND},
+    entities::{
+        ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityBody, EntityChange, SET_MOTION, SET_ON_GROUND,
+    },
     mob_ai::goal_phase,
     tick_count,
 };
@@ -159,6 +161,7 @@ impl Vision {
             "ignivorus" => (128.0, 18.0, true),
             "volitans" => (64.0, 12.0, true),
             "varasuchus" | "atroxiia" => (48.0, 8.0, false),
+            "sylvestria" => (48.0, 6.0, false),
             "stegonaut" => (24.0, 6.0, false),
             "nulljaw" => (16.0, 4.0, false),
             _ => (32.0, 6.0, false),
@@ -211,6 +214,18 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| a[i] * b[i]).sum()
 }
 
+pub(crate) fn sylvestria_creative_visible(
+    world: World<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+) -> bool {
+    let (Some(origin), Some(direction), Some(point)) = (eye(mob), forward(mob), eye(player)) else {
+        return false;
+    };
+    Vision::for_species("sylvestria").contains(origin, direction, point, false)
+        && ray_clear(world, mob, origin, point)
+}
+
 fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
     let v = mob.view()?;
     let (sy, cy) = f64::from(v.head_yaw).to_radians().sin_cos();
@@ -258,6 +273,17 @@ struct GroundTarget {
     committed_until: u64,
 }
 
+// DragonPursuitSafety.LOST_TARGET_LIMIT_TICKS, not a positional observation.
+// A defense event can precede the first clear DragonVision sample.
+const LOST_TARGET_LIMIT_TICKS: u64 = 20 * 12;
+
+#[derive(Clone, Copy)]
+struct UnseenDefense {
+    source: [u8; 16],
+    priority: u8,
+    expires: u64,
+}
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
@@ -273,9 +299,10 @@ struct Memory {
     disturbance: f64,
     last_disturbance: Option<u64>,
     scent_next: u64,
-    owner_hurt: Option<([u8; 16], i64, i32)>,
-    owner_attack: Option<([u8; 16], i64, i32)>,
+    owner_hurt: Option<OwnerEvent>,
+    owner_attack: Option<OwnerEvent>,
     ground_target: Option<GroundTarget>,
+    unseen_defense: Option<UnseenDefense>,
     rescue: Option<[u8; 16]>,
     intercept: Option<([f64; 3], u64)>,
     familiarity: HashMap<[u8; 16], (u64, u8, u64)>,
@@ -284,6 +311,8 @@ struct Memory {
     projectile_observation: Option<(Option<[u8; 16]>, [f64; 3], u64)>,
     projectile_debug: Option<ProjectileDebug>,
     stego_projectile: Option<([u8; 16], u64, [f64; 3], f64)>,
+    accepted_hit: Option<AcceptedHit>,
+    cindervane: crate::combat::encounters::Encounters,
     contacts: HashMap<[u8; 16], Contact>,
     scan_offset: usize,
     projectiles: HashMap<[u8; 16], u64>,
@@ -292,6 +321,15 @@ struct Memory {
 }
 
 impl Memory {
+    fn can_intercept(&self, owner: [u8; 16], mounted: bool) -> bool {
+        !mounted && self.rescue == Some(owner)
+    }
+
+    fn take_mount_flight(&mut self) -> bool {
+        let investigating = self.investigation.take().is_some_and(|s| s.aerial);
+        self.clear_rescue() || investigating
+    }
+
     fn clear_rescue(&mut self) -> bool {
         self.intercept = None;
         self.rescue.take().is_some()
@@ -314,9 +352,27 @@ impl Memory {
         self.disturbance >= 40.0
     }
 
+    fn pending_defense(&mut self, now: u64, fresh: Option<UnseenDefense>) -> Option<UnseenDefense> {
+        self.unseen_defense = self.unseen_defense.filter(|old| now < old.expires);
+        if let Some(new) = fresh
+            && self
+                .unseen_defense
+                .is_none_or(|old| new.priority <= old.priority)
+        {
+            self.unseen_defense = Some(new);
+        }
+        self.unseen_defense
+    }
+
     fn clear_combat(&mut self) {
+        self.cindervane = Default::default();
+        self.clear_pursuit();
+    }
+
+    fn clear_pursuit(&mut self) {
         self.mounted_target = None;
         self.ground_target = None;
+        self.unseen_defense = None;
         self.last_sight = None;
         self.target_track = None;
         self.heard_target = None;
@@ -669,6 +725,21 @@ pub(crate) fn set_combat_target(
     changed && (target.is_none() || actual.is_some())
 }
 
+// DragonPerception.refreshTargetVisibility always notes the visible target.
+// The player behind that binding needs separate recognition. Resolve it before
+// taking the memory lock since vision reads the same memory.
+fn combat_contacts(
+    target: i32,
+    uuid: [u8; 16],
+    mounted: Option<([u8; 16], i32)>,
+    recognizes: impl FnOnce([u8; 16]) -> bool,
+) -> impl Iterator<Item = [u8; 16]> {
+    let rider = mounted.and_then(|(source, binding)| {
+        (binding == target && source != uuid && recognizes(source)).then_some(source)
+    });
+    std::iter::once(uuid).chain(rider)
+}
+
 fn refresh_mounted_target(world: World<'_>, mob: Entity<'_>) {
     let Some(ai) = MOB_AI.get() else { return };
     let current = ai.target(mob);
@@ -714,19 +785,25 @@ pub fn forget(id: i32) {
     }
 }
 
-/// Explicit ownership/rider transitions end autonomous pursuit. Keep ambient
-/// familiarity and consumed owner event timestamps, so old hits are not replayed.
+/// RideableDragonBase.resetForRiderTransition stops autonomous pursuit but
+/// preserves encounters, including damage still within the scoring window.
+pub(crate) fn reset_for_rider_transition(id: i32) {
+    memory(id, Memory::clear_pursuit);
+}
+
+/// Ownership changes also forget encounters. Keep ambient familiarity and
+/// consumed owner event timestamps, so old hits are not replayed.
 pub(crate) fn clear_combat_memory(id: i32) {
     memory(id, Memory::clear_combat);
 }
 
 /// DragonVision.observeProjectileImpact: the impact itself is evidence even
 /// if the shooter was not recognized or the projectile has no owner.
-pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &str) {
+pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, kind: &str) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
     };
-    let Some((_, direct)) = ai.damage_source() else {
+    let Some((causing, direct)) = ai.damage_source() else {
         return;
     };
     let Some(Some((uuid, source, previous, position, velocity))) =
@@ -740,6 +817,16 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
             }
             let view = projectile.view()?;
             let source = projectile_source(world, mob, projectile)?;
+            if kind == crate::wild::VARASUCHUS {
+                let attacker = if causing >= 0 {
+                    Some(causing)
+                } else {
+                    crate::combat::projectile_owner_in_world(world, projectile)
+                };
+                if let Some(attacker) = attacker {
+                    crate::combat_varasuchus::record_projectile_hit(mob, attacker);
+                }
+            }
             let previous = previous_projectile_position(
                 view.position,
                 view.motion,
@@ -1593,6 +1680,105 @@ fn target_candidate(
         })
 }
 
+type OwnerEvent = ([u8; 16], i64, i32);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct OwnerDefense {
+    pub target: i32,
+    pub hurt: bool,
+    pub age: u64,
+}
+
+fn poll_cindervane_owner(
+    last: &mut [Option<OwnerEvent>; 2],
+    owner: [u8; 16],
+    now: i64,
+    owner_distance: f64,
+    range: f64,
+    events: [Option<(i32, i64)>; 2],
+    target_distance: impl Fn(i32) -> Option<f64>,
+) -> Option<OwnerDefense> {
+    if last.iter().flatten().any(|event| event.0 != owner) {
+        *last = [None; 2];
+    }
+    if owner_distance > range {
+        return None;
+    }
+    for (index, event) in events.into_iter().enumerate() {
+        let Some((target, stamp)) = event else {
+            continue;
+        };
+        // Mobs combat history uses overworld game time, unlike MobAi's entity-age stamps.
+        let age = now.saturating_sub(stamp);
+        if !(0..=100).contains(&age) || last[index].is_some_and(|prior| prior.1 == stamp) {
+            continue;
+        }
+        if target_distance(target).is_some_and(|d| d <= range) {
+            last[index] = Some((owner, stamp, target));
+            return Some(OwnerDefense {
+                target,
+                hurt: index == 0,
+                age: age as u64,
+            });
+        }
+    }
+    None
+}
+
+/// DragonTargetingBehaviour.pollOwnerDefense, after Cindervane's acquisition checks.
+pub(crate) fn cindervane_owner_defense(
+    world: World<'_>,
+    mob: Entity<'_>,
+    position: [f64; 3],
+    default_range: f64,
+) -> Option<OwnerDefense> {
+    let owner = taming::owner(mob)?;
+    let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
+    let id = mobs.by_uuid(world, &owner)?;
+    let (at, events) = entities.with_entity(world, id, |e| {
+        Some((
+            e.view()?.position,
+            [mobs.last_hurt_by_mob(e), mobs.last_hurt_mob(e)],
+        ))
+    })??;
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .unwrap_or(default_range)
+        .max(32.0);
+    // Resolve entities outside the memory lock. Keep the rider as the source
+    // while checking retention against the actual combat target.
+    let previous = memory(mob.id(), |m| [m.owner_hurt, m.owner_attack]);
+    let mut last = previous;
+    let choice = poll_cindervane_owner(
+        &mut last,
+        owner,
+        world.game_time()?,
+        distance(position, at),
+        range,
+        events,
+        |source| {
+            let player = entities.with_entity(world, source, |e| e.as_player().is_some())?;
+            let target = if player {
+                resolve_player_target(world, mob, source)?
+            } else {
+                source
+            };
+            entities.with_entity(world, target, |e| {
+                if !abilities::enemy(world, mob, e) {
+                    return None;
+                }
+                Some(distance(position, e.view()?.position))
+            })?
+        },
+    );
+    if last != previous {
+        memory(mob.id(), |m| {
+            [m.owner_hurt, m.owner_attack] = last;
+        });
+    }
+    choice
+}
+
 /// Separate hurt and attack timestamps, matching owner-defense priority in Java.
 pub fn owner_target(
     world: World<'_>,
@@ -1634,6 +1820,361 @@ pub fn owner_target(
 
 pub fn owner_attack(world: World<'_>, mob: Entity<'_>, valid: impl Fn(i32) -> bool) -> Option<i32> {
     owner_target(world, mob, false, valid)
+}
+
+pub(crate) fn clear_unseen_defense(id: i32) {
+    memory(id, |m| m.unseen_defense = None);
+}
+
+/// A Java ATTACK_TARGET can exist without a LAST_SEEN_TARGET. The native
+/// binding also drives movement, so keep only the UUID until first sight.
+/// Never create a search destination or update a route from an unseen attacker.
+pub(crate) fn defend_on_sight(
+    world: World<'_>,
+    mob: Entity<'_>,
+    fresh: Option<(i32, u8)>,
+    in_range: impl Fn(i32, u8) -> bool,
+    busy: bool,
+) -> bool {
+    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+        return false;
+    };
+    if ai.target(mob).is_some() {
+        clear_unseen_defense(mob.id());
+        return fresh.is_some_and(|(id, priority)| {
+            choose_ground_target(world, mob, id, priority, true, busy)
+        });
+    }
+    let now = tick_count();
+    let fresh = fresh.and_then(|(id, priority)| {
+        let source = entities.with_entity(world, id, |e| mobs.uuid(e))??;
+        Some(UnseenDefense {
+            source,
+            priority,
+            expires: now + LOST_TARGET_LIMIT_TICKS,
+        })
+    });
+    let Some(threat) = memory(mob.id(), |m| m.pending_defense(now, fresh)) else {
+        return false;
+    };
+    let Some(id) = mobs
+        .by_uuid(world, &threat.source)
+        .filter(|id| in_range(*id, threat.priority))
+    else {
+        clear_unseen_defense(mob.id());
+        return false;
+    };
+    if entities.with_entity(world, id, |target| visible(world, mob, target)) != Some(true) {
+        return true;
+    }
+    clear_unseen_defense(mob.id());
+    choose_ground_target(world, mob, id, threat.priority, true, busy)
+}
+
+#[derive(Default)]
+pub(crate) struct Retaliation {
+    last_hurt: Option<i32>,
+}
+
+impl Retaliation {
+    // Avoid resolving a stale or already consumed attacker every tick.
+    pub(crate) fn pending_age(&self, stamp: i32, tick: i32) -> Option<u64> {
+        let age = tick.checked_sub(stamp)?;
+        if !(0..=100).contains(&age) || self.last_hurt == Some(stamp) {
+            return None;
+        }
+        Some(age as u64)
+    }
+
+    pub(crate) fn poll(&mut self, stamp: i32, tick: i32) -> Option<u64> {
+        let age = self.pending_age(stamp, tick)?;
+        self.last_hurt = Some(stamp);
+        Some(age)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AcceptedHit {
+    Melee((i32, i32)),
+    Projectile((i32, i32)),
+}
+
+/// DragonEntity.hurt records the encounter only after damage succeeds. A
+/// rejected projectile may change the bearing, never the accepted hurt.
+pub(crate) fn record_accepted_hit(id: i32, hurt: (i32, i32), projectile: bool) {
+    memory(id, |m| {
+        m.accepted_hit = Some(if projectile {
+            AcceptedHit::Projectile(hurt)
+        } else {
+            AcceptedHit::Melee(hurt)
+        });
+    });
+}
+
+pub(crate) fn record_cindervane_damage(
+    id: i32,
+    attacker: [u8; 16],
+    now: i64,
+    damage: f32,
+    severity: f32,
+) {
+    memory(id, |m| m.cindervane.record(attacker, now, damage, severity));
+}
+
+/// DragonTargetingBehaviour.canFightRecentAttacker checks the original attacker,
+/// including the player whose mount is bound as the native combat target.
+pub(crate) fn strongest_cindervane_attacker(
+    world: World<'_>,
+    mob: Entity<'_>,
+    fresh: Option<i32>,
+    last: Option<((i32, i32), i32)>,
+    allow_remembered: bool,
+) -> Option<i32> {
+    let (entities, mobs, ai) = (ENTITIES.get()?, MOBS.get()?, MOB_AI.get()?);
+    let current = ai.target(mob);
+    let now = world.game_time()?;
+    let (scores, mounted) = memory(mob.id(), |m| {
+        let scores = m.cindervane.scan(now, fresh.is_some(), current.is_some())?;
+        Some((scores, m.mounted_target))
+    })?;
+    let opponent = current.and_then(|id| {
+        mounted
+            .filter(|&(_, binding)| binding == id)
+            .map(|(uuid, _)| uuid)
+            .or_else(|| entities.with_entity(world, id, |e| mobs.uuid(e)).flatten())
+    });
+    let origin = mob.view()?.position;
+    scores.select(
+        opponent,
+        fresh,
+        allow_remembered,
+        |uuid, incumbent, fresh| {
+            let id = mobs.by_uuid(world, &uuid)?;
+            let (player, range) = entities.with_entity(world, id, |target| {
+                let range = distance(origin, target.view()?.position);
+                if !abilities::enemy(world, mob, target) || range > crate::combat::FOLLOW_RANGE {
+                    return None;
+                }
+                let perceived = fresh == Some(id)
+                    || visual_contact(mob, target).is_some_and(|c| incumbent || c.recognized)
+                    || last.is_some_and(|(hurt, tick)| {
+                        volitans_melee_contact(mob.id(), id, hurt, tick, || {
+                            mob.body().zip(target.body())
+                        }) && (tick.saturating_sub(hurt.1) <= 1 || ai.can_see(mob, target))
+                    });
+                perceived.then(|| (target.as_player().is_some(), range))
+            })??;
+            if player {
+                resolve_player_target(world, mob, id)?;
+            }
+            Some((id, range))
+        },
+    )
+}
+
+// DragonPerception.feelsAttacker uses the dragon's own age and inflated body.
+// Volitans and Cindervane implement MultipartDragon but not DragonPartProvider.
+pub(crate) fn volitans_melee_contact(
+    id: i32,
+    target: i32,
+    hurt: (i32, i32),
+    tick: i32,
+    bounds: impl FnOnce() -> Option<(EntityBody, EntityBody)>,
+) -> bool {
+    hurt.0 == target
+        && hurt.1 >= 0
+        && (0..=30).contains(&tick.saturating_sub(hurt.1))
+        && memory(id, |m| m.accepted_hit == Some(AcceptedHit::Melee(hurt)))
+        && bounds().is_some_and(|(body, other)| {
+            catch_intersects(body.min, body.max, other.min, other.max, [3.0; 3])
+        })
+}
+
+// pollRetaliation checks the original attacker before a binding can grant
+// retained sight or redirect a mounted shooter to their vehicle.
+fn retaliation_choice(
+    id: i32,
+    hurt: (i32, i32),
+    now: u64,
+    sees: impl FnOnce(i32) -> bool,
+) -> Option<i32> {
+    let tracing = memory(id, |m| {
+        m.accepted_hit == Some(AcceptedHit::Projectile(hurt))
+            && m.stego_projectile
+                .is_some_and(|(_, tick, _, _)| now.saturating_sub(tick) <= 80)
+    });
+    (!tracing || sees(hurt.0)).then_some(hurt.0)
+}
+
+pub(crate) fn retaliation_attacker(
+    world: World<'_>,
+    mob: Entity<'_>,
+    hurt: (i32, i32),
+) -> Option<i32> {
+    let entities = ENTITIES.get()?;
+    retaliation_choice(mob.id(), hurt, tick_count(), |id| {
+        entities.with_entity(world, id, |e| visible(world, mob, e)) == Some(true)
+    })
+}
+
+fn combat_observation(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    now: u64,
+    age: u64,
+) -> Option<Track> {
+    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+    let (source, body) = entities.with_entity(world, target, |e| mobs.uuid(e).zip(e.body()))??;
+    let at = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    Some(Track::combat(
+        source,
+        at,
+        now,
+        age,
+        investigation_ttl(mob, at),
+    ))
+}
+
+/// DragonTargetingBehaviour.locatedChoice records the resolved combat target's
+/// location once. Losing sight can clear the live target without losing this lead.
+pub(crate) fn remember_retaliation(
+    world: World<'_>,
+    mob: Entity<'_>,
+    previous: Option<i32>,
+    age: u64,
+) {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
+        return;
+    };
+    let Some(target) = ai.target(mob) else {
+        return;
+    };
+    let now = tick_count();
+    let Some(evidence) = combat_observation(world, mob, target, now, age) else {
+        return;
+    };
+    let seen = entities.with_entity(world, target, |e| visible(world, mob, e)) == Some(true);
+    memory(mob.id(), |m| {
+        m.observe_combat_hit(evidence, now, seen, previous != Some(target));
+    });
+}
+
+/// noteDistantHit / followLead resolve the mount for the observation only.
+/// Neither the shooter nor the mount becomes a live navigation target.
+pub(crate) fn note_distant_hit(world: World<'_>, mob: Entity<'_>, attacker: i32, age: u64) {
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    let target = if entities.with_entity(world, attacker, |e| e.as_player().is_some()) == Some(true)
+    {
+        let Some(mount) = resolve_player_target(world, mob, attacker) else {
+            return;
+        };
+        mount
+    } else {
+        attacker
+    };
+    let Some(lead) = combat_observation(world, mob, target, tick_count(), age) else {
+        return;
+    };
+    memory(mob.id(), |m| {
+        m.remember_track(lead);
+        // A stronger or more recent investigation may reject this observation.
+        if let Some(accepted) = m.track.filter(|t| {
+            t.source == lead.source && t.kind == lead.kind && t.observed == lead.observed
+        }) {
+            m.observe_target(accepted, false);
+        }
+    });
+}
+
+impl Track {
+    fn combat(source: [u8; 16], at: [f64; 3], now: u64, age: u64, ttl: u64) -> Self {
+        let observed = now.saturating_sub(age);
+        Self {
+            source: Some(source),
+            at,
+            kind: Some(Sound::Combat),
+            observed,
+            expires: observed + ttl,
+            confidence: 1.0,
+            hostile: true,
+            assess_until: now,
+        }
+    }
+}
+
+impl Memory {
+    fn observe_combat_hit(&mut self, mut evidence: Track, now: u64, seen: bool, changed: bool) {
+        // setTarget clears unrelated investigations before rememberChoiceEvidence.
+        if changed {
+            self.heard_target = None;
+            if self.track.is_none_or(|old| old.source != evidence.source) {
+                self.track = None;
+                self.investigation = None;
+            }
+        }
+        if seen {
+            evidence.observed = now;
+        }
+        self.observe_target(evidence, seen);
+        if !seen {
+            self.remember_track(evidence);
+        }
+    }
+}
+
+/// VarasuchusTargetingBehaviour calls DragonTargetingBehaviour.locatedChoice.
+/// A fresh hit supplies one combat observation, never a live route to an unseen foe.
+pub(crate) fn varasuchus_retaliation_lead(
+    world: World<'_>,
+    mob: Entity<'_>,
+    attacker: i32,
+    age: u64,
+) {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let Some((source, body)) = entities
+        .with_entity(world, attacker, |e| mobs.uuid(e).zip(e.body()))
+        .flatten()
+    else {
+        return;
+    };
+    let now = tick_count();
+    let observed = now.saturating_sub(age);
+    let at = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let expires = observed + investigation_ttl(mob, at);
+    memory(mob.id(), |m| {
+        // A pending owner or baby defense has higher priority.
+        if !m
+            .unseen_defense
+            .is_some_and(|d| d.source == source && d.priority == 3)
+        {
+            return;
+        }
+        let evidence = Track {
+            source: Some(source),
+            at,
+            kind: None,
+            observed,
+            expires,
+            confidence: 1.0,
+            hostile: true,
+            assess_until: now,
+        };
+        m.observe_target(evidence, false);
+        m.remember_track(evidence);
+    });
+}
+
+pub(crate) fn varasuchus_investigating_hit(id: i32) -> bool {
+    let now = tick_count();
+    memory(id, |m| {
+        m.track
+            .is_some_and(|track| track.hostile && now < track.expires)
+    })
 }
 
 /// The source priority belongs to the retained target, not to the most recent event.
@@ -1729,6 +2270,7 @@ pub(crate) fn choose_ground_target(
         now + 40
     };
     memory(mob.id(), |m| {
+        m.cindervane.acquired();
         m.ground_target = Some(GroundTarget {
             id,
             priority,
@@ -1824,7 +2366,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         return;
     };
     let now = tick_count();
-    let cursor = memory(mob.id(), |m| {
+    let (cursor, mounted) = memory(mob.id(), |m| {
         m.seen = now;
         // DragonVision expires projectile identities even on ticks without new evidence.
         m.projectiles
@@ -1845,7 +2387,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         {
             m.forget_target(t.evidence.source);
         }
-        m.cursor
+        (m.cursor, m.mounted_target)
     });
     if now.is_multiple_of(200)
         && let Some(all) = MEMORIES
@@ -1864,6 +2406,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let clip = roost::sleep_clip(mob.id());
     let sleeping = clip.is_some();
     vision_tick(world, mob, name, now, sleeping);
+    if name == "sylvestria" {
+        return;
+    }
     memory(mob.id(), |m| {
         m.decay_disturbance(resting_for_disturbance(clip))
     });
@@ -2168,7 +2713,23 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
             .flatten();
         if let Some((uuid, at, true, true)) = observation {
+            let contacts = (name == "cindervane")
+                .then(|| world.game_time())
+                .flatten()
+                .map(|tick| {
+                    let opponents = combat_contacts(id, uuid, mounted, |source| {
+                        mobs.by_uuid(world, &source).and_then(|rider| {
+                            entities.with_entity(world, rider, |e| recognizes(mob, e))
+                        }) == Some(true)
+                    });
+                    (tick, opponents)
+                });
             memory(mob.id(), |m| {
+                if let Some((tick, opponents)) = contacts {
+                    for opponent in opponents {
+                        m.cindervane.contact(opponent, tick);
+                    }
+                }
                 m.observe_target(
                     Track {
                         source: Some(uuid),
@@ -2200,7 +2761,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         })
                 })
             });
-            if !keep && !crate::combat::holding(mob, id) {
+            let committed_burrow = name == "volitans"
+                && observation.is_some_and(|(_, _, _, valid)| valid)
+                && crate::combat_volitans::committed_burrow(mob);
+            if !keep && !committed_burrow && !crate::combat::holding(mob, id) {
                 // The host target is the live combat binding. The UUID and
                 // evidence remain in target_track for non-omniscient pursuit.
                 crate::senses::set_combat_target(ai_api, world, mob, None);
@@ -2380,7 +2944,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 .with_entity(world, id, |e| {
                     let v = e.view()?;
                     let player = v.kind & ENTITY_PLAYER != 0;
-                    let prey = hungry && hunt::prey_type(name, e.type_id());
+                    let prey = hungry && hunt::tagged_prey(name, e);
                     let [dx, _, dz] = flight::offset(v.position, view.position);
                     let d = distance(view.position, v.position);
                     (dx.hypot(dz) <= horizontal
@@ -2607,8 +3171,7 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 m.investigation.take().is_some_and(|s| s.aerial)
             });
             if aerial {
-                crate::flight_route::forget(mob.id());
-                mobs.set_no_gravity(mob, false);
+                release_goal_flight(mob);
                 if !view.on_ground && !rescue_active(mob.id()) {
                     flight::released(mob);
                 }
@@ -2647,6 +3210,23 @@ fn fly_towards(world: World<'_>, mob: Entity<'_>, destination: [f64; 3], speed: 
         },
         ..Default::default()
     });
+}
+
+// Rider travel handles flight itself. Retire the AI route and its persistent
+// gravity override even if water prevents the rider from inheriting flight.
+fn release_goal_flight(mob: Entity<'_>) {
+    crate::flight_route::forget(mob.id());
+    if let Some(mobs) = MOBS.get() {
+        mobs.set_no_gravity(mob, false);
+    }
+}
+
+pub(crate) fn take_mount_flight(mob: Entity<'_>) -> bool {
+    let aerial = memory(mob.id(), Memory::take_mount_flight);
+    if aerial {
+        release_goal_flight(mob);
+    }
+    aerial
 }
 
 pub fn rescue_active(id: i32) -> bool {
@@ -2848,16 +3428,22 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     });
                 return !better;
             }
+            // A running goal can tick again before the next selector pass.
+            // A catch already erased its target and handed movement to the rider.
+            if matches!(phase, goal_phase::CONTINUE | goal_phase::TICK) {
+                let mounted = player.vehicle().is_some() || !mobs.passengers(mob).is_empty();
+                if !memory(mob.id(), |m| m.can_intercept(owner, mounted)) {
+                    return false;
+                }
+            }
             if phase == goal_phase::CONTINUE {
                 return player.flags() & ENTITY_ALIVE != 0
                     && !p.on_ground
-                    && player.vehicle().is_none()
                     && !player.water_contact().is_some_and(|(wet, _, _)| wet)
                     && player.player_fall_flying() != Some(true)
                     && !matches!(mobs.game_mode(player), Some(1 | 3))
                     && d <= 256.0
-                    && taming::order_name(mob) == "wander"
-                    && memory(mob.id(), |m| m.rescue == Some(owner));
+                    && taming::order_name(mob) == "wander";
             }
             if phase == goal_phase::START {
                 memory(mob.id(), |m| {
@@ -2880,6 +3466,10 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 let margin = [horizontal, vertical, horizontal];
                 let intersects = catch_intersects(body.min, body.max, rider.min, rider.max, margin);
                 if intersects && player.start_riding(mob.id(), true) {
+                    let flying = take_mount_flight(mob);
+                    if mobs.kind(mob) == Some("saintsdragons:ignivorus") {
+                        crate::rider_flight::mount_ignivorus(mob.id(), player.id(), flying);
+                    }
                     player.reset_fall_distance();
                     player.change(&EntityChange {
                         mask: SET_MOTION,
@@ -2888,7 +3478,6 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     });
                     mob.reset_fall_distance();
                     ai.stop(mob);
-                    stop_rescue(mob);
                     return false;
                 }
                 let now = tick_count();
@@ -2941,12 +3530,12 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 // DragonRescueFallingOwnerBehaviour.java:112-148,197-214.
-// On a successful catch the rider owns movement; on abort release the flight.
+// A catch already handed off movement. Only an unmounted abort resumes AI flight.
 fn stop_rescue(mob: Entity<'_>) {
     if !memory(mob.id(), Memory::clear_rescue) {
         return;
     }
-    crate::flight_route::forget(mob.id());
+    release_goal_flight(mob);
     if let Some(mobs) = MOBS.get()
         && mobs.passengers(mob).is_empty()
     {
@@ -2956,7 +3545,6 @@ fn stop_rescue(mob: Entity<'_>) {
         if mob.view().is_some_and(|v| !v.on_ground) {
             flight::released(mob);
         }
-        mobs.set_no_gravity(mob, false);
     }
 }
 
@@ -2969,4 +3557,398 @@ fn catch_intersects(
     margin: [f64; 3],
 ) -> bool {
     (0..3).all(|i| min[i] - margin[i] < rider_max[i] && max[i] + margin[i] > rider_min[i])
+}
+
+/// Snapshot recent observations without retaining the memory lock across
+/// world lookups or the species-specific target checks.
+pub(crate) fn sylvestria_observations(id: i32) -> Vec<([u8; 16], [f64; 3])> {
+    let now = tick_count();
+    memory(id, |m| {
+        m.contacts
+            .iter()
+            .filter(|(_, c)| c.seen != 0 && now.saturating_sub(c.seen) <= 80)
+            .map(|(&uuid, c)| (uuid, c.at))
+            .collect()
+    })
+}
+
+pub(crate) fn sylvestria_projectile(id: i32) -> Option<(u64, [f64; 3])> {
+    memory(id, |m| m.projectile_debug.map(|p| (p.tick, p.origin)))
+}
+
+#[cfg(test)]
+mod defense_tests {
+    use super::*;
+
+    #[test]
+    fn cindervane_owner_events_use_world_time_and_expire_after_tick_100() {
+        let now = i64::from(i32::MAX) + 10_000;
+        let mut last = [None; 2];
+        let owner = [7; 16];
+        let mut poll = |hurt, attack| {
+            poll_cindervane_owner(&mut last, owner, now, 64.0, 64.0, [hurt, attack], |_| {
+                Some(64.0)
+            })
+        };
+        // Neither a future hit nor a stale owner attack may displace retaliation.
+        assert_eq!(poll(None, Some((2, now - 101))), None);
+        assert_eq!(poll(Some((1, now + 1)), Some((2, now - 101))), None);
+        assert_eq!(poll(Some((1, now - 101)), Some((2, now + 1))), None);
+        let hurt = Some((1, now - 100));
+        let attack = Some((2, now - 100));
+        assert_eq!(
+            poll(hurt, attack),
+            Some(OwnerDefense {
+                target: 1,
+                hurt: true,
+                age: 100,
+            })
+        );
+        // Each channel consumes a timestamp once, even if the target changes.
+        assert_eq!(
+            poll(Some((3, now - 100)), attack),
+            Some(OwnerDefense {
+                target: 2,
+                hurt: false,
+                age: 100,
+            })
+        );
+        assert_eq!(poll(hurt, attack), None);
+        assert_eq!(poll(Some((1, now - 101)), Some((2, now))).unwrap().age, 0);
+    }
+
+    #[test]
+    fn cindervane_checks_both_ranges_before_consuming_owner_events() {
+        let mut last = [None; 2];
+        let mut poll = |owner, distance, target_distance| {
+            poll_cindervane_owner(
+                &mut last,
+                [owner; 16],
+                105,
+                distance,
+                64.0,
+                [Some((1, 100)), Some((2, 103))],
+                |id| if id == 1 { target_distance } else { Some(60.0) },
+            )
+        };
+        assert_eq!(poll(7, 64.01, Some(8.0)), None);
+        assert_eq!(poll(7, 64.0, Some(64.01)).unwrap().target, 2);
+        assert_eq!(poll(7, 64.0, None), None);
+        assert_eq!(poll(7, 64.0, Some(64.0)).unwrap().target, 1);
+        assert_eq!(poll(7, 64.0, Some(64.0)), None);
+        // Switching owners resets both channels, including the unselected one.
+        assert_eq!(poll(8, 20.0, Some(8.0)).unwrap().target, 1);
+        assert_eq!(poll(7, 20.0, None).unwrap().target, 2);
+    }
+
+    #[test]
+    fn cindervane_refreshes_the_mount_and_only_its_recognized_rider() {
+        let mount = [1; 16];
+        let rider = [2; 16];
+        for (binding, recognized, keep_rider) in [
+            (Some((rider, 9)), true, true),
+            (Some((rider, 9)), false, false),
+            (Some((rider, 8)), true, false),
+            (Some((mount, 9)), true, false),
+            (None, true, false),
+        ] {
+            let mut hits = crate::combat::encounters::Encounters::default();
+            hits.record(mount, 10, 1.0, 0.25);
+            hits.record(rider, 10, 4.0, 0.25);
+            for opponent in combat_contacts(9, mount, binding, |source| {
+                assert_eq!(binding, Some((rider, 9)));
+                assert_eq!(source, rider);
+                recognized
+            }) {
+                hits.contact(opponent, 110);
+            }
+            let scores = hits.scan(1_810, true, false).unwrap();
+            assert_eq!(scores.strongest(None, |id, _| Some(id)), None);
+            let retained = |uuid| scores.remembered(|id| (id == uuid).then_some((id, 5.0)));
+            assert_eq!(retained(mount), Some(mount));
+            assert_eq!(retained(rider), keep_rider.then_some(rider));
+            assert!(hits.scan(1_910, true, false).is_none());
+        }
+    }
+
+    #[test]
+    fn cindervane_rider_contact_changes_recency_without_granting_the_mount_a_hit() {
+        let mount = [1; 16];
+        let rider = [2; 16];
+        let rival = [3; 16];
+        for recognized in [false, true] {
+            let mut hits = crate::combat::encounters::Encounters::default();
+            hits.record(rider, 0, 4.0, 0.25);
+            hits.record(rival, 24, 1.0, 0.25);
+            for opponent in combat_contacts(9, mount, Some((rider, 9)), |_| recognized) {
+                hits.contact(opponent, 166);
+            }
+            let scores = hits.scan(180, true, false).unwrap();
+            assert_eq!(scores.strongest(None, |id, _| Some(id)), None);
+            let winner = scores.remembered(|id| {
+                assert_ne!(id, mount);
+                Some((id, 11.0))
+            });
+            assert_eq!(winner, Some(if recognized { rider } else { rival }));
+        }
+    }
+
+    #[test]
+    fn cindervane_mount_stops_pursuit_but_preserves_the_encounter() {
+        let attacker = [7; 16];
+        let mut m = Memory {
+            mounted_target: Some((attacker, 9)),
+            ground_target: Some(GroundTarget {
+                id: 9,
+                priority: 4,
+                committed_until: 50,
+            }),
+            last_sight: Some((attacker, 10)),
+            ..Default::default()
+        };
+        m.cindervane.record(attacker, 10, 6.0, 0.5);
+        m.cindervane.acquired();
+        m.clear_pursuit();
+        assert!(m.mounted_target.is_none() && m.ground_target.is_none() && m.last_sight.is_none());
+        let scores = m.cindervane.scan(12, false, false).unwrap();
+        assert_eq!(scores.strongest(None, |id, _| Some(id)), Some(attacker));
+        let scores = m.cindervane.scan(111, false, false).unwrap();
+        assert_eq!(scores.remembered(|id| Some((id, 5.0))), Some(attacker));
+        m.clear_combat();
+        assert!(m.cindervane.scan(112, true, false).is_none());
+    }
+
+    #[test]
+    fn mount_inherits_only_aerial_investigations_before_combat_memory_clears() {
+        for aerial in [false, true] {
+            let mut m = Memory {
+                investigation: Some(Investigation {
+                    observed: 10,
+                    origin: [1.0; 3],
+                    direction: 0.0,
+                    aerial,
+                    arrived: None,
+                }),
+                ..Default::default()
+            };
+            assert_eq!(m.take_mount_flight(), aerial);
+            assert!(m.investigation.is_none());
+            m.clear_combat();
+            assert!(!m.take_mount_flight());
+        }
+    }
+
+    #[test]
+    fn rescue_handoff_prevents_interception_before_the_next_selector_pass() {
+        let owner = [7; 16];
+        let mut m = Memory {
+            rescue: Some(owner),
+            intercept: Some(([1.0; 3], 13)),
+            ..Default::default()
+        };
+        assert!(m.can_intercept(owner, false));
+        assert!(!m.can_intercept(owner, true));
+        assert!(!m.can_intercept([8; 16], false));
+        assert!(m.take_mount_flight());
+        assert!(m.intercept.is_none());
+        assert!(!m.can_intercept(owner, false));
+        assert!(!m.clear_rescue()); // A delayed STOP must leave rider travel alone.
+    }
+
+    #[test]
+    fn cindervane_keeps_one_combat_lead_for_an_unseen_villager() {
+        let mut m = Memory::default();
+        let mut retaliation = Retaliation::default();
+        let vision = Vision::for_species("cindervane");
+        let villager = [6; 16];
+        let at = [5.5, -1.0, 0.0];
+        let seen = vision.contains([0.0; 3], [-1.0, 0.0, 0.0], at, true);
+        assert!(!seen);
+        let age = retaliation.poll(20, 21).unwrap();
+        m.observe_combat_hit(Track::combat(villager, at, 121, age, 160), 121, seen, true);
+        m.lose_target(122);
+        assert!(m.last_sight.is_none());
+        let lead = m.track.unwrap();
+        assert_eq!(lead.source, Some(villager));
+        assert_eq!(lead.at, at);
+        assert_eq!(lead.observed, 120);
+        assert!(lead.hostile);
+        assert_eq!(retaliation.poll(20, 22), None);
+
+        // Turning towards the remembered position allows real sight to take over.
+        assert!(vision.contains([0.0; 3], [1.0, 0.0, 0.0], at, false));
+        m.observe_target(Track::combat(villager, at, 125, 0, 160), true);
+        assert_eq!(m.last_sight, Some((villager, 125)));
+        assert!(m.track.is_none());
+    }
+
+    #[test]
+    fn volitans_retaliation_survives_missed_sight_without_granting_sight() {
+        let mut m = Memory::default();
+        let source = [7; 16];
+        // A high attacker ten blocks ahead, with the head pitched down or up.
+        let at = [0.0, 24.0, 10.0];
+        let in_cone = |pitch: f64| {
+            let (sin, cos) = pitch.to_radians().sin_cos();
+            Vision::for_species("volitans").contains([0.0; 3], [0.0, -sin, cos], at, true)
+        };
+        assert!(!in_cone(58.0));
+        let hit = Track::combat(source, at, 103, 3, 300);
+        m.observe_combat_hit(hit, 103, in_cone(58.0), true);
+        for now in 104..=116 {
+            m.lose_target(now);
+        }
+        assert!(m.last_sight.is_none());
+        let track = m.target_track.unwrap();
+        assert_eq!(track.evidence.source, Some(source));
+        assert_eq!(track.evidence.observed, 100);
+        assert!(track.searchable(116));
+        assert!(!track.searchable(340));
+        let lead = m.track.unwrap();
+        assert_eq!(lead.kind, Some(Sound::Combat));
+        assert!(lead.hostile);
+        assert_eq!(lead.at, at);
+        assert_eq!(lead.expires, 400);
+
+        assert!(in_cone(-58.0));
+        m.observe_combat_hit(
+            Track::combat(source, at, 117, 2, 300),
+            117,
+            in_cone(-58.0),
+            false,
+        );
+        m.lose_target(118);
+        assert_eq!(m.last_sight, Some((source, 117)));
+        assert!(m.track.is_none());
+    }
+
+    #[test]
+    fn volitans_burrow_needs_a_matching_recent_melee_hit_in_contact_reach() {
+        const MOB: i32 = i32::MIN + 3783;
+        let hurt = (7, 20);
+        let contact = |target, event, tick, min| {
+            volitans_melee_contact(MOB, target, event, tick, || {
+                let body = EntityBody {
+                    min: [-1.0; 3],
+                    max: [1.0; 3],
+                    ..Default::default()
+                };
+                let other = EntityBody {
+                    min,
+                    max: min.map(|x| x + 1.0),
+                    ..Default::default()
+                };
+                Some((body, other))
+            })
+        };
+        let near = [0.0, 0.0, -4.99];
+        assert!(!contact(7, hurt, 20, near));
+        record_accepted_hit(MOB, hurt, true);
+        assert!(!contact(7, hurt, 20, near));
+        record_accepted_hit(MOB, hurt, false);
+        assert!(contact(7, hurt, 20, near));
+        assert!(contact(7, hurt, 50, near));
+        assert!(!contact(7, hurt, 51, near));
+        assert!(!contact(7, hurt, 19, near));
+        assert!(!contact(8, hurt, 20, near));
+        assert!(!contact(7, (7, 21), 21, near));
+        assert!(!contact(7, hurt, 20, [0.0, 0.0, -5.0]));
+        assert!(!contact(7, hurt, 20, [0.0, 4.0, 0.0]));
+        record_accepted_hit(MOB, hurt, true);
+        assert!(!contact(7, hurt, 20, near));
+        forget(MOB);
+    }
+
+    #[test]
+    fn volitans_rejected_second_shot_cannot_expose_the_first_shooter() {
+        const MOB: i32 = i32::MIN;
+        let hurt = (7, 20);
+        let bearing = |shot, tick| {
+            memory(MOB, |m| {
+                m.stego_projectile = Some(([shot; 16], tick, [1.0, 0.0, 0.0], 0.65));
+            })
+        };
+        bearing(1, 100);
+        record_accepted_hit(MOB, hurt, true);
+        let choice = |event, now| retaliation_choice(MOB, event, now, |_| false);
+        assert_eq!(choice(hurt, 100), None);
+        bearing(2, 101); // Rejected damage only changes the traced bearing.
+        assert_eq!(choice(hurt, 102), None);
+        assert_eq!(retaliation_choice(MOB, hurt, 102, |id| id == 7), Some(7));
+        assert_eq!(choice((8, 20), 102), Some(8));
+        assert_eq!(choice((7, 21), 102), Some(7));
+        assert_eq!(choice(hurt, 181), None);
+        assert_eq!(choice(hurt, 182), Some(7));
+        assert!(memory(MOB, |m| m.target_track.is_none() && m.track.is_none()));
+        // An accepted melee hit by the same attacker in the same tick supersedes the shot.
+        record_accepted_hit(MOB, hurt, false);
+        assert_eq!(choice(hurt, 102), Some(7));
+        forget(MOB);
+    }
+
+    #[test]
+    fn volitans_target_change_displaces_only_an_unrelated_investigation() {
+        let hit = Track::combat([7; 16], [10.0; 3], 103, 3, 200);
+        for (changed, source, replace) in [
+            (true, None, true),
+            (true, Some([8; 16]), true),
+            (true, hit.source, false),
+            (false, Some([8; 16]), false),
+        ] {
+            let explosion = Track {
+                source,
+                at: [2.0; 3],
+                kind: Some(Sound::Explosion),
+                observed: 99, // Higher priority within the 20-tick grace period.
+                ..hit
+            };
+            let mut m = Memory {
+                track: Some(explosion),
+                investigation: Some(Investigation {
+                    observed: explosion.observed,
+                    origin: explosion.at,
+                    direction: 0.0,
+                    aerial: false,
+                    arrived: None,
+                }),
+                heard_target: Some(([8; 16], 99, 219, 1.0)),
+                ..Default::default()
+            };
+            m.observe_combat_hit(hit, 103, false, changed);
+            assert_eq!(m.heard_target.is_none(), changed);
+            assert_eq!(m.investigation.is_none(), replace);
+            assert_eq!(
+                m.track.unwrap().at,
+                if replace { hit.at } else { explosion.at }
+            );
+            assert_eq!(m.target_track.unwrap().evidence.source, hit.source);
+        }
+    }
+
+    #[test]
+    fn hidden_defense_expires_without_poll_refresh_and_preserves_owner_priority() {
+        let threat = |priority, stamp| UnseenDefense {
+            source: [priority; 16],
+            priority,
+            expires: stamp + LOST_TARGET_LIMIT_TICKS,
+        };
+        let mut m = Memory::default();
+        assert_eq!(
+            m.pending_defense(0, Some(threat(2, 0))).unwrap().source,
+            [2; 16]
+        );
+        assert_eq!(
+            m.pending_defense(1, Some(threat(0, 1))).unwrap().source,
+            [0; 16]
+        );
+        assert_eq!(
+            m.pending_defense(2, Some(threat(1, 2))).unwrap().source,
+            [0; 16]
+        );
+        assert!(m.pending_defense(240, None).is_some());
+        assert!(m.pending_defense(241, None).is_none());
+        m.pending_defense(242, Some(threat(2, 242)));
+        m.clear_combat();
+        assert!(m.pending_defense(243, None).is_none());
+    }
 }

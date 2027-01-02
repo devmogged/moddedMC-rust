@@ -61,7 +61,7 @@ class CooldownTests(unittest.TestCase):
         script = checks.render(self.spec).decode()
         self.assertIn("remaining:20000", script)
         self.assertIn('data."saintsdragons:growth".stunted', script)
-        sections = script.split("cmd tick sprint ")[1:]
+        sections = script.split("cmd tick step ")[1:]
         tick, observed = 0, {}
         for section in sections:
             tick += int(section.split("t\n", 1)[0])
@@ -86,9 +86,9 @@ class CooldownTests(unittest.TestCase):
         self.spec["case"] = self.spec["case"][:1]
         self.spec["case"][0]["ticks"] = 2
         script = checks.render(self.spec).decode().split("cmd tick freeze", 1)[1]
-        self.assertNotIn("sprint 0t", script)
-        self.assertEqual(script.count("sprint 1t"), 3)
-        self.assertNotIn("data merge", script.split("cmd tick sprint", 1)[1])
+        self.assertNotIn("step 0t", script)
+        self.assertEqual(script.count("step 1t"), 3)
+        self.assertNotIn("data merge", script.split("cmd tick step", 1)[1])
         self.assertNotIn("data modify", script)
 
     def test_single_unrelated_actor_has_no_inferred_seed_or_species_defaults(self):
@@ -127,12 +127,37 @@ class CooldownTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 checks.render(dict(self.spec, case=[dict(row, **{key: "x\ncmd kill @e"})]))
 
-    def test_default_render_has_exact_reviewed_same_chunk_bytes(self):
-        self.assertEqual(hashlib.sha256(checks.render(self.spec)).hexdigest(),
+    def sprint_baseline(self):
+        # Remove only the exact timing changes to compare the original sprint
+        # diagnostics with the same paid actions and per-actor assertions.
+        script = checks.render(self.spec).decode()
+        self.assertNotIn("cmd tick sprint", script)
+        previous = 0
+        for tick in (0, 1, 22, 23, 24, 39, 40, 41, 43, 44, 45):
+            receipt = 71000 + tick
+            fence = (rf"await-cmd 30 ^Completed overworld game time {receipt}: [0-9]+ tick\(s\)$"
+                     f" && tick query completed {receipt}\n")
+            day = rf"await-cmd 15 ^Timeline minecraft:day is at {6000 + tick} tick\(s\)$ && time query daytime"
+            if tick == 0:
+                block = fence + "cmd gamerule minecraft:advance_time true\ncmd time set noon\n" + day + "\n"
+                original = ""
+            else:
+                block = f"cmd tick step {tick - previous}t\n" + fence + day + "\n"
+                original = f"cmd tick sprint {tick - previous}t\n" + r"await 90 commands\.tick\.sprint\.report" + "\n"
+            self.assertEqual(script.count(block), 1)
+            script = script.replace(block, original)
+            previous = tick
+        return script
+
+    def test_frozen_steps_fence_exact_elapsed_ticks_and_preserve_reviewed_checks(self):
+        generated = checks.render(self.spec)
+        scenario = ROOT / "tests/scenarios/saints-dragons-feeding-restart.txt"
+        self.assertEqual(scenario.read_bytes().replace(b"\r\n", b"\n"), checks.header(generated) + b"\n" + generated)
+        self.assertEqual(hashlib.sha256(self.sprint_baseline().encode()).hexdigest(),
                          "de0727d803d7f73fbab1783808678d3497a1ebbcbe1dde440d2822acd87acc4e")
 
     def test_checked_in_witness_adds_readonly_observations_without_weakening_guards(self):
-        plain = checks.render(self.spec).decode()
+        plain = self.sprint_baseline()
         spec = self.reviewed_spec
         self.assertEqual({key: value for key, value in spec.items() if key not in ("name", "witness")},
                          {key: value for key, value in self.spec.items() if key != "name"})
@@ -193,7 +218,7 @@ class CooldownTests(unittest.TestCase):
         path = ROOT / "tests/scenarios/saints-dragons-feeding-correlated-ack.txt"
         self.assertEqual(path.read_bytes().replace(b"\r\n", b"\n"),
                          checks.header(generated) + b"\n" + generated)
-        plain = checks.render(self.spec).decode()
+        plain = self.sprint_baseline()
         lines = generated.decode().splitlines()
         sent = {}
         for row in spec["receipt"]:

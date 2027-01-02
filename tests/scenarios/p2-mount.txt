@@ -1,5 +1,7 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
-# Saint's Dragons 0.9.88: three saddle carriers, five saddle-free owner mounts.
+# Saint's Dragons 1.0.0c: six saddle carriers, two saddle-free owner mounts.
+# On an unsaddled carrier, the owner's empty-hand use opens equipment.
+# Check the empty saddle slot and menu marker before equipping in Survival.
 # Cindervane also exercises guest seating and the owner's controlling-seat reclaim.
 # Manual companion acceptance (requires a real companion client):
 # For each of the eight dragons below, mount and move through idle, locomotion,
@@ -49,7 +51,7 @@ cmd time set day
 cmd gamemode creative tester
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn stegonaut 1025 100 1025
-await 30 saintsdragons:stegonaut: spawned
+await-all 45 saintsdragons:stegonaut: spawned && \[bot\] entity dimensions ravager
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_stegonaut"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},tag=mount_stegonaut,limit=1] 1025.5 100 1025.5
@@ -64,11 +66,19 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd gamemode survival tester
 await 30 Set tester's game mode to Survival Mode
+bot menu-mark closed
+await 10 \[bot\] did: menu-mark closed$
 bot use-entity ravager 1025.5 100 1025.5 main
-await 30 Stegonaut won't let you ride without a saddle\.
+bot expect inventory-within 10 menu-after 54
+await 15 \[bot\] did: expect inventory-within 10 menu-after 54$
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+bot expect slot 17 minecraft:paper 1
+await 10 \[bot\] expect inventory ok slot 17 paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
 bot expect riding none
-wait 0.5
-expect \[bot\] expect riding ok none
+await 10 \[bot\] expect riding ok none
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 await 30 Replaced a slot on tester with \[Saddle\]
 bot use-entity ravager 1025.5 100 1025.5 main
@@ -100,7 +110,7 @@ await-cmd 45 Test passed && execute unless entity @e[tag=mount_stegonaut]
 cmd gamemode creative tester
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn atroxiia 1025 100 1025
-await 30 saintsdragons:atroxiia: spawned
+await-all 45 saintsdragons:atroxiia: spawned && \[bot\] entity dimensions ravager
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_atroxiia"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},tag=mount_atroxiia,limit=1] 1025.5 100 1025.5
@@ -115,11 +125,19 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd gamemode survival tester
 await 30 Set tester's game mode to Survival Mode
+bot menu-mark closed
+await 10 \[bot\] did: menu-mark closed$
 bot use-entity ravager 1025.5 100 1025.5 main
-await 30 Atroxiia won't let you ride without a saddle\.
+bot expect inventory-within 10 menu-after 54
+await 15 \[bot\] did: expect inventory-within 10 menu-after 54$
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+bot expect slot 17 minecraft:paper 1
+await 10 \[bot\] expect inventory ok slot 17 paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
 bot expect riding none
-wait 0.5
-expect \[bot\] expect riding ok none
+await 10 \[bot\] expect riding ok none
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 await 30 Replaced a slot on tester with \[Saddle\]
 bot use-entity ravager 1025.5 100 1025.5 main
@@ -151,7 +169,7 @@ await-cmd 45 Test passed && execute unless entity @e[tag=mount_atroxiia]
 cmd gamemode creative tester
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn cindervane 1025 100 1025
-await 30 saintsdragons:cindervane: spawned
+await-all 45 saintsdragons:cindervane: spawned && \[bot\] entity dimensions ravager
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_cindervane"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=mount_cindervane,limit=1] 1025.5 100 1025.5
@@ -166,11 +184,19 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd gamemode survival tester
 await 30 Set tester's game mode to Survival Mode
+bot menu-mark closed
+await 10 \[bot\] did: menu-mark closed$
 bot use-entity ravager 1025.5 100 1025.5 main
-await 30 Cindervane won't let you ride without a saddle\.
+bot expect inventory-within 10 menu-after 54
+await 15 \[bot\] did: expect inventory-within 10 menu-after 54$
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+bot expect slot 17 minecraft:paper 1
+await 10 \[bot\] expect inventory ok slot 17 paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
 bot expect riding none
-wait 0.5
-expect \[bot\] expect riding ok none
+await 10 \[bot\] expect riding ok none
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 await 30 Replaced a slot on tester with \[Saddle\]
 bot use-entity ravager 1025.5 100 1025.5 main
@@ -253,7 +279,7 @@ await-cmd 45 Test passed && execute unless entity @e[tag=mount_cindervane]
 cmd gamemode creative tester
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn varasuchus 1025 100 1025
-await 30 saintsdragons:varasuchus: spawned
+await-all 45 saintsdragons:varasuchus: spawned && \[bot\] entity dimensions ravager
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_varasuchus"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},tag=mount_varasuchus,limit=1] 1025.5 100 1025.5
@@ -268,16 +294,35 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd gamemode survival tester
 await 30 Set tester's game mode to Survival Mode
+bot menu-mark closed
+await 10 \[bot\] did: menu-mark closed$
+bot use-entity ravager 1025.5 100 1025.5 main
+bot expect inventory-within 10 menu-after 54
+await 15 \[bot\] did: expect inventory-within 10 menu-after 54$
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+bot expect slot 17 minecraft:paper 1
+await 10 \[bot\] expect inventory ok slot 17 paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot expect riding none
+await 10 \[bot\] expect riding ok none
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 await 30 Replaced a slot on tester with \[Saddle\]
+bot expect inventory-within 10 slot 36 minecraft:saddle 1
+await 15 expect inventory ok slot 36 (?:minecraft:)?saddle 1
 bot use-entity ravager 1025.5 100 1025.5 main
-wait 0.75
+await 30 \[bot\] sound: entity\.horse\.saddle
+await-cmd 30 following entity data: 1b$ && data get entity @e[tag=mount_varasuchus,limit=1] data.moddedmc.state[2]
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 expect inventory ok slot 36 (?:minecraft:)?air 0
+bot expect riding none
+await 15 \[bot\] expect riding ok none
+bot use-entity ravager 1025.5 100 1025.5 main
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=mount_varasuchus]
 bot expect riding ravager
 wait 0.5
 expect \[bot\] expect riding ok ravager
-bot expect slot 36 minecraft:saddle 1
-wait 0.5
-expect \[bot\] expect inventory ok slot 36
 bot input sneak
 wait 1
 bot expect riding none
@@ -288,15 +333,17 @@ cmd tp tester 1033.5 101 1025.5
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},tag=mount_varasuchus,limit=1] 1000 minecraft:generic_kill
 await 30 Applied 1000 damage to (Ravager|Spider)
 wait 3
-cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
-await 30 Test passed
+await-cmd 30 Item has the following entity data: "minecraft:saddle" && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}},limit=1] Item.id
+await-cmd 10 following entity data: 1$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}},limit=1] Item.count
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
 await-cmd 45 Test passed && execute unless entity @e[tag=mount_varasuchus]
 
 # Ignivorus
 cmd gamemode creative tester
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn ignivorus 1025 100 1025
-await 30 saintsdragons:ignivorus: spawned
+await-all 45 saintsdragons:ignivorus: spawned && \[bot\] entity dimensions ravager
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_ignivorus"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},tag=mount_ignivorus,limit=1] 1025.5 100 1025.5
@@ -339,7 +386,7 @@ await-cmd 45 Test passed && execute unless entity @e[tag=mount_ignivorus]
 cmd gamemode creative tester
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn raevyx 1025 100 1025
-await 30 saintsdragons:raevyx: spawned
+await-all 45 saintsdragons:raevyx: spawned && \[bot\] entity dimensions ravager
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_raevyx"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},tag=mount_raevyx,limit=1] 1025.5 100 1025.5
@@ -354,16 +401,35 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd gamemode survival tester
 await 30 Set tester's game mode to Survival Mode
+bot menu-mark closed
+await 10 \[bot\] did: menu-mark closed$
+bot use-entity ravager 1025.5 100 1025.5 main
+bot expect inventory-within 10 menu-after 54
+await 15 \[bot\] did: expect inventory-within 10 menu-after 54$
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+bot expect slot 17 minecraft:paper 1
+await 10 \[bot\] expect inventory ok slot 17 paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot expect riding none
+await 10 \[bot\] expect riding ok none
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 await 30 Replaced a slot on tester with \[Saddle\]
+bot expect inventory-within 10 slot 36 minecraft:saddle 1
+await 15 expect inventory ok slot 36 (?:minecraft:)?saddle 1
 bot use-entity ravager 1025.5 100 1025.5 main
-wait 0.75
+await 30 \[bot\] sound: entity\.horse\.saddle
+await-cmd 30 following entity data: 1b$ && data get entity @e[tag=mount_raevyx,limit=1] data.moddedmc.state[2]
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 expect inventory ok slot 36 (?:minecraft:)?air 0
+bot expect riding none
+await 15 \[bot\] expect riding ok none
+bot use-entity ravager 1025.5 100 1025.5 main
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=mount_raevyx]
 bot expect riding ravager
 wait 0.5
 expect \[bot\] expect riding ok ravager
-bot expect slot 36 minecraft:saddle 1
-wait 0.5
-expect \[bot\] expect inventory ok slot 36
 bot input sneak
 wait 1
 bot expect riding none
@@ -374,15 +440,17 @@ cmd tp tester 1033.5 101 1025.5
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},tag=mount_raevyx,limit=1] 1000 minecraft:generic_kill
 await 30 Applied 1000 damage to (Ravager|Spider)
 wait 3
-cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
-await 30 Test passed
+await-cmd 30 Item has the following entity data: "minecraft:saddle" && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}},limit=1] Item.id
+await-cmd 10 following entity data: 1$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}},limit=1] Item.count
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
 await-cmd 45 Test passed && execute unless entity @e[tag=mount_raevyx]
 
 # Volitans
 cmd gamemode creative tester
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn volitans 1025 100 1025
-await 30 saintsdragons:volitans: spawned
+await-all 45 saintsdragons:volitans: spawned && \[bot\] entity dimensions ravager
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_volitans"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},tag=mount_volitans,limit=1] 1025.5 100 1025.5
@@ -397,16 +465,35 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd gamemode survival tester
 await 30 Set tester's game mode to Survival Mode
+bot menu-mark closed
+await 10 \[bot\] did: menu-mark closed$
+bot use-entity ravager 1025.5 100 1025.5 main
+bot expect inventory-within 10 menu-after 54
+await 15 \[bot\] did: expect inventory-within 10 menu-after 54$
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+bot expect slot 17 minecraft:paper 1
+await 10 \[bot\] expect inventory ok slot 17 paper 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot expect riding none
+await 10 \[bot\] expect riding ok none
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 await 30 Replaced a slot on tester with \[Saddle\]
+bot expect inventory-within 10 slot 36 minecraft:saddle 1
+await 15 expect inventory ok slot 36 (?:minecraft:)?saddle 1
 bot use-entity ravager 1025.5 100 1025.5 main
-wait 0.75
+await 30 \[bot\] sound: entity\.horse\.saddle
+await-cmd 30 following entity data: 1b$ && data get entity @e[tag=mount_volitans,limit=1] data.moddedmc.state[2]
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 expect inventory ok slot 36 (?:minecraft:)?air 0
+bot expect riding none
+await 15 \[bot\] expect riding ok none
+bot use-entity ravager 1025.5 100 1025.5 main
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=mount_volitans]
 bot expect riding ravager
 wait 0.5
 expect \[bot\] expect riding ok ravager
-bot expect slot 36 minecraft:saddle 1
-wait 0.5
-expect \[bot\] expect inventory ok slot 36
 bot input sneak
 wait 1
 bot expect riding none
@@ -417,16 +504,21 @@ cmd tp tester 1033.5 101 1025.5
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},tag=mount_volitans,limit=1] 1000 minecraft:generic_kill
 await 30 Applied 1000 damage to (Ravager|Spider)
 wait 3
-cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
-await 30 Test passed
+await-cmd 30 Item has the following entity data: "minecraft:saddle" && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}},limit=1] Item.id
+await-cmd 10 following entity data: 1$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}},limit=1] Item.count
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
 await-cmd 45 Test passed && execute unless entity @e[tag=mount_volitans]
 
 # Nulljaw
 cmd gamemode creative tester
+# Its passenger hangs two blocks below the dragon. Leave air beneath the seat.
+cmd fill 1024 95 1024 1026 99 1026 minecraft:air
+await 30 Successfully filled|No blocks were filled
 cmd tp tester 1025.5 100 1028.5
 cmd saintsdragons spawn nulljaw 1025 100 1025
-await 30 saintsdragons:nulljaw: spawned
-cmd data merge entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["mount_nulljaw"]}
+await-all 45 saintsdragons:nulljaw: spawned && \[bot\] entity dimensions spider
+cmd data merge entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!mount_existing,x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] {NoAI:1b,NoGravity:1b,Motion:[0d,0d,0d],Tags:["mount_nulljaw"]}
 await 10 Modified entity data of (Ravager|Spider)
 cmd tp @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=mount_nulljaw,limit=1] 1025.5 100 1025.5
 await 30 Teleported (Ravager|Spider)

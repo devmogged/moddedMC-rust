@@ -1,0 +1,59 @@
+# 1.0.0c DragonFollowParentBehaviour.resolveParent and DragonEntity.tickFamily.
+# Only the unassigned Stegonaut may adopt the nearby female. One juvenile's
+# mother is loaded but distant, and the other's saved UUID has no loaded entity.
+mods target/mods/saints-dragons.mmc
+start frozen
+botstart familycheck
+await 90 \[bot\] joined as familycheck
+cmd gamemode creative familycheck
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set noon
+cmd forceload add 1024 1024 1087 1039
+await-cmd 90 ^Test passed && execute if loaded 1024 199 1024 if loaded 1040 199 1024 if loaded 1056 199 1024 if loaded 1072 199 1024
+cmd fill 1024 199 1024 1087 199 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1087 209 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd tp familycheck 1056.5 200 1026.5
+await 15 Teleported familycheck
+await-cmd 15 ^Completed overworld game time 38101: 0 tick\(s\)$ && tick query completed 38101
+cmd summon saintsdragons:stegonaut 1079.5 200 1032.5 {UUID:[I;38101,38102,38103,38104],Tags:["far_mother"],PersistenceRequired:1b,NoAI:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+cmd summon saintsdragons:stegonaut 1048.5 200 1032.5 {UUID:[I;38201,38202,38203,38204],Tags:["near_mother"],PersistenceRequired:1b,NoAI:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+cmd summon saintsdragons:stegonaut 1030.5 200 1027.5 {Tags:["far_child"],PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:24000},"saintsdragons:parent":{uuid:[I;38101,38102,38103,38104]}}}
+cmd summon saintsdragons:stegonaut 1030.5 200 1032.5 {Tags:["absent_child"],PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:24000},"saintsdragons:parent":{uuid:[I;38301,38302,38303,38304]}}}
+cmd summon saintsdragons:stegonaut 1030.5 200 1037.5 {Tags:["free_child"],PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:24000}}}
+await-cmd 15 ^Test passed && execute if data entity @e[tag=far_mother,limit=1] {UUID:[I;38101,38102,38103,38104]} if data entity @e[tag=near_mother,limit=1] {UUID:[I;38201,38202,38203,38204]} unless entity @e[nbt={UUID:[I;38301,38302,38303,38304]}]
+await-cmd 15 ^Test passed && execute if data entity @e[tag=far_child,limit=1] {data:{"saintsdragons:parent":{uuid:[I;38101,38102,38103,38104]}}} if data entity @e[tag=absent_child,limit=1] {data:{"saintsdragons:parent":{uuid:[I;38301,38302,38303,38304]}}} if entity @e[tag=free_child] unless data entity @e[tag=free_child,limit=1] data."saintsdragons:parent"
+cmd tick sprint 20t
+await-cmd 90 ^Completed overworld game time 38102: 20 tick\(s\)$ && tick query completed 38102
+await-cmd 15 ^The game time is 20 tick\(s\)$ && time query gametime
+# Check that both assigned juveniles actually ticked. The third proves adoption works.
+await-cmd 15 ^Test passed && execute if data entity @e[tag=far_child,limit=1] data."saintsdragons:growth".remaining unless data entity @e[tag=far_child,limit=1] {data:{"saintsdragons:growth":{remaining:24000}}} if data entity @e[tag=absent_child,limit=1] data."saintsdragons:growth".remaining unless data entity @e[tag=absent_child,limit=1] {data:{"saintsdragons:growth":{remaining:24000}}}
+await-cmd 15 following entity data: \[I; 38201, 38202, 38203, 38204\]$ && data get entity @e[tag=free_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38101, 38102, 38103, 38104\]$ && data get entity @e[tag=far_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38301, 38302, 38303, 38304\]$ && data get entity @e[tag=absent_child,limit=1] data."saintsdragons:parent".uuid
+bot quit
+cmd save-all flush
+await 90 Saved the game
+stop
+
+start frozen
+botstart familycheck
+await 90 \[bot\] joined as familycheck
+cmd tp familycheck 1056.5 200 1026.5
+await 15 Teleported familycheck
+cmd forceload add 1024 1024 1087 1039
+await-cmd 90 ^Test passed && execute if entity @e[tag=near_mother] if entity @e[tag=far_mother] if entity @e[tag=free_child] if entity @e[tag=far_child] if entity @e[tag=absent_child]
+await-cmd 15 ^Completed overworld game time 38103: 20 tick\(s\)$ && tick query completed 38103
+# Read the new bond before the first post-restart opportunity to adopt again.
+await-cmd 15 following entity data: \[I; 38201, 38202, 38203, 38204\]$ && data get entity @e[tag=free_child,limit=1] data."saintsdragons:parent".uuid
+cmd tick sprint 20t
+await-cmd 90 ^Completed overworld game time 38104: 40 tick\(s\)$ && tick query completed 38104
+await-cmd 15 ^The game time is 40 tick\(s\)$ && time query gametime
+await-cmd 15 following entity data: \[I; 38201, 38202, 38203, 38204\]$ && data get entity @e[tag=free_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38101, 38102, 38103, 38104\]$ && data get entity @e[tag=far_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38301, 38302, 38303, 38304\]$ && data get entity @e[tag=absent_child,limit=1] data."saintsdragons:parent".uuid
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

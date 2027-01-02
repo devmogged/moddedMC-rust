@@ -194,28 +194,13 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         // without spawning the food-drop hunting particles.
         crate::visuals::interaction_eat(world, dragon, "stegonaut");
     }
-    // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
-    if name != Some("stegonaut")
-        && let (Some(effects), Some(view), Some(body)) =
-            (EFFECTS.get(), dragon.view(), dragon.body())
-    {
-        let [x, _, z] = view.position;
-        let [min_x, min_y, min_z] = body.min;
-        let [max_x, max_y, max_z] = body.max;
-        let height = max_y - min_y;
-        let horizontal = ((max_x - min_x).min(max_z - min_z) * 0.35).max(0.15);
-        let vertical = (height * 0.25).max(0.15);
-        effects.particles_with_options(
-            world,
-            "minecraft:item",
-            [x, min_y + height * 0.65, z],
-            [horizontal, vertical, horizontal],
-            0.08,
-            12,
-            ParticleOption::Item(food),
-            None,
-        );
+    if name != Some("stegonaut") {
+        eating_particles(world, dragon, food);
     }
+    eat_sound(world, dragon, name);
+}
+
+pub(crate) fn eat_sound(world: World<'_>, dragon: Entity<'_>, name: Option<&str>) {
     if cfg!(feature = "original-assets")
         && let Some(name) = name
         && ambient_profile(name).is_some()
@@ -234,6 +219,36 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         );
     } else {
         play(world, dragon, "entity.generic.eat", 0.9, 0.8);
+    }
+}
+
+/// DragonHuntAndEatBehaviour.consumeOne is not an interaction handler:
+/// only player feeding plays the species' moving eat sound. Hunters are adults.
+pub(crate) fn hunt_eat(world: World<'_>, dragon: Entity<'_>, species: &str, food: &str) {
+    crate::visuals::interaction_eat(world, dragon, species);
+    play(world, dragon, "entity.generic.eat", 1.0, 1.0);
+    eating_particles(world, dragon, food);
+}
+
+fn eating_particles(world: World<'_>, dragon: Entity<'_>, food: &str) {
+    // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
+    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), dragon.view(), dragon.body()) {
+        let [x, _, z] = view.position;
+        let [min_x, min_y, min_z] = body.min;
+        let [max_x, max_y, max_z] = body.max;
+        let height = max_y - min_y;
+        let horizontal = ((max_x - min_x).min(max_z - min_z) * 0.35).max(0.15);
+        let vertical = (height * 0.25).max(0.15);
+        effects.particles_with_options(
+            world,
+            "minecraft:item",
+            [x, min_y + height * 0.65, z],
+            [horizontal, vertical, horizontal],
+            0.08,
+            12,
+            ParticleOption::Item(food),
+            None,
+        );
     }
 }
 
@@ -411,6 +426,10 @@ fn varasuchus_death_pitch(base: f32, roll: f32) -> f32 {
 fn moving_duration(sound: &str) -> Option<u32> {
     let (species, cue) = sound.strip_prefix("saintsdragons:")?.split_once('_')?;
     Some(match (species, cue) {
+        ("sylvestria", "clawing") => 72,
+        ("sylvestria", "clawing_air") => 27,
+        ("sylvestria", "feather_flare") => 45,
+        ("sylvestria", "feather_flare_air") => 60,
         ("cindervane", "grumble1") => 37,
         ("cindervane", "grumble2") => 27,
         ("cindervane", "grumble3") => 39,

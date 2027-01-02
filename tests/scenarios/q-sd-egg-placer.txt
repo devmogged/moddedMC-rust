@@ -11,10 +11,13 @@ cmd tp tester 1025.5 105 1025.5
 await 15 Teleported
 cmd forceload add 1024 1024 1039 1039
 await-cmd 60 Test passed && execute if loaded 1025 105 1027
-cmd fill 1024 104 1030 104 1030 minecraft:stone
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd fill 1024 105 1030 108 1030 minecraft:air
+cmd fill 1024 105 1024 1030 108 1030 minecraft:air
 await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 105 1025.5
+await 15 Teleported
+await-cmd 30 ^Test passed && execute unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..8]
 cmd advancement revoke tester only saintsdragons:hatch_stegonaut
 cmd item replace entity tester hotbar.0 with saintsdragons:stegonaut_egg
 await 15 Replaced a slot
@@ -24,11 +27,40 @@ await-cmd 15 Test passed && execute if block 1025 105 1027 saintsdragons:stegona
 await-cmd 15 has the following block data: \[I; && data get block 1025 105 1027 HatchAdvancementOwnerUUID
 cmd tp tester 1090.5 105 1025.5
 await 15 Teleported
+# Another eligible player stands close enough for the ordinary fallback award.
+# Only the actual placer, now outside the nearby award radius, should get credit.
+botstart bystander
+await 60 \[bot\] joined as bystander
+cmd gamemode creative bystander
+await 15 Set bystander
+cmd tp bystander 1027.5 105 1027.5
+await 15 Teleported
+await-cmd 15 ^Test passed && execute if entity @a[name=bystander,advancements={saintsdragons:hatch_stegonaut=false}] if entity @a[name=tester,advancements={saintsdragons:hatch_stegonaut=false}]
+# Only shorten incubation: placement and hatching both use the real server hooks.
 cmd data merge block 1025 105 1027 {HatchProgress:0.99999d}
 await 15 Modified block data
 await-cmd 30 Test passed && execute if block 1025 105 1027 minecraft:air
 await-cmd 30 Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..8]
 await-cmd 15 Test passed && execute if entity @a[name=tester,advancements={saintsdragons:hatch_stegonaut=true}]
-reject (?i)panic|panicked|\[bot\] error
+await-cmd 15 ^Test passed && execute if entity @a[name=bystander,advancements={saintsdragons:hatch_stegonaut=false}]
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..8,sort=nearest,limit=1] add placer_hatchling
+await 15 Added tag 'placer_hatchling'
+# "wild" is the native untamed marker; a tamed Stegonaut has a binary ownership record.
+await-cmd 15 following entity data: 119b$ && data get entity @e[tag=placer_hatchling,limit=1] data.moddedmc.state[0]
+await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=placer_hatchling,limit=1] data."saintsdragons:growth".remaining
+botselect bystander
+bot quit
+botselect tester
 bot quit
 stop
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd tp tester 1025.5 105 1025.5
+await 15 Teleported
+await-cmd 60 ^Test passed && execute if loaded 1025 105 1027 if entity @e[tag=placer_hatchling,type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},limit=1]
+await-cmd 15 following entity data: 119b$ && data get entity @e[tag=placer_hatchling,limit=1] data.moddedmc.state[0]
+await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=placer_hatchling,limit=1] data."saintsdragons:growth".remaining
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

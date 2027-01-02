@@ -555,6 +555,14 @@ scale. Its state supplies the live carrier's integer `entity` ID and hex
 Health follows the carrier and armor follows the first four equipment slots.
 The reserved preview marker must not be transferable or persisted as equipment.
 
+An optional `mountedPreview` uses the same identity marker and the live
+display whose rig declares `mounted_inventory` for that carrier. It owns a
+separate preview animation instance. A missing live rig produces no preview.
+The rectangle uses `x`, `y`, `width`, `height` and `scale`. `originX`,
+`originY` and `mouseY` are coordinates relative to the clipped rectangle.
+The mounted preview requires a reserved state slot and excludes fixed-model
+and rotating previews. The resource pack supplies all model and texture data.
+
 The Saint's Dragons Crucible uses the 0.9.88 GUI atlas and coordinates, including
 the charge gauge, processing panel, progress strips, locked grid and control
 button. Package using `scripts/pack-saints-dragons.ps1` with the released JAR.
@@ -678,6 +686,15 @@ The geometry and animation IDs resolve to `assets/example/geckolib/models/hinge.
 Animation `sound_effects` keyframes play locally on the same GeckoLib controller clock as the bones. An effect such as `"click"` resolves in the animation resource's namespace; an explicit ID such as `"minecraft:block.lever.click"` keeps its namespace. The sound is positional and is not played in standalone previews. Mods should leave gameplay sounds on the server and avoid also declaring those cues as local keyframes. The Saints Dragons port preserves the original dragon profiles' server-owned action and vocal sounds while playing Ivy's client animation cues locally.
 
 Optional `scale`, `y_offset` and `yaw_offset` fields adjust the rig relative to the item display. `transition_ticks` (0–20, default 3) controls the animation controller's blending duration. `hide_parts` lists item model IDs used only by the multipart stock model. The companion suppresses those IDs while the replacement rig's resources are available.
+
+An optional `clip_modes` object maps exact animation names to `loop`,
+`play_once` or `hold_on_last_frame`. For example,
+`"clip_modes":{"animation.hinge.swing":"play_once"}` forces one pass even
+when the animation file loops. Unlisted clips retain the file's playback
+mode. These settings apply to the default clip and named controllers alike.
+Unknown animation names or unsupported modes invalidate the rig. A continuous
+selection does not restart a completed one-shot. Stop the controller or
+select another clip before selecting the same one-shot again.
 
 A rig can declare an ordered `controllers` array with up to 16 entries, such as
 `[{"name":"movement"},{"name":"attack","transition_ticks":1}]`. Each entry has

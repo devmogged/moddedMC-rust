@@ -1,0 +1,78 @@
+# Nulljaw.hurt rejects a village defender as a retaliation target only during a raid.
+# Check the synchronous hurt callback before AI ticks can choose or clear a target.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+bot physics manual
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1035.5
+cmd forceload add 1015 1015 1040 1040
+await-cmd 60 ^Test passed && execute if loaded 1015 100 1015 if loaded 1040 100 1015 if loaded 1015 100 1040 if loaded 1040 100 1040
+cmd fill 1015 99 1015 1040 99 1040 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1015 100 1015 1040 110 1040 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd difficulty normal
+cmd gamerule minecraft:advance_time false
+cmd time set 10000
+cmd gamemode survival tester
+cmd tp tester 1037.5 100 1037.5 180 0
+await 20 ^\[bot\] teleported to .*1037\.5.*100\.0.*1037\.5
+cmd item replace entity tester hotbar.0 with minecraft:red_bed
+wait 0.5
+bot expect slot 36 minecraft:red_bed 1
+bot place 1037 99 1036 up
+await-cmd 15 Test passed && execute if block 1037 100 1036 minecraft:red_bed[part=foot] if block 1037 100 1035 minecraft:red_bed[part=head]
+await-cmd 15 No items were found && clear tester minecraft:red_bed 0
+cmd summon minecraft:villager 1037.5 100 1038.5 {Tags:["raid_villager"],PersistenceRequired:1b}
+await-cmd 30 Test passed && execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}]
+cmd data get entity @e[tag=raid_villager,limit=1] Brain.memories."minecraft:home"
+await 10 Villager has the following entity data: .*pos: \[I; 1037, 100, 1035\]
+cmd gamemode creative tester
+cmd tp tester 1025.5 100 1035.5
+await 20 ^\[bot\] teleported to .*1025\.5.*100\.0.*1035\.5
+cmd time set midnight
+cmd tick freeze
+await 10 frozen
+cmd saintsdragons spawn nulljaw 1025 100 1025
+await 10 saintsdragons:nulljaw: spawned
+cmd summon minecraft:iron_golem 1025.5 100 1028.5 {NoAI:1b,Tags:["nulljaw_target"]}
+await 10 Summoned new Iron Golem
+cmd tick sprint 10
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tp @e[type=saintsdragons:nulljaw,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported
+bot cmd raid check
+await 10 ^\[bot\] chat: .*Found no started raids$
+bot cmd raid start 1
+await 10 Created a raid in your local village
+bot cmd raid check
+await 10 ^\[bot\] chat: .*Found a started raid!
+cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_target,limit=1]
+await 10 Applied 1 damage to Spider
+# Tag the actual target, if any. The same probe must find the golem outside the raid.
+cmd execute as @e[type=saintsdragons:nulljaw,limit=1] on target run tag @s add selected_by_nulljaw
+await-cmd 5 ^Test passed && execute if entity @e[type=saintsdragons:nulljaw,limit=1] if entity @e[tag=nulljaw_target,limit=1] unless entity @e[tag=selected_by_nulljaw]
+bot cmd raid check
+await 10 ^\[bot\] chat: .*Found a started raid!
+bot cmd raid stop
+await 10 ^\[bot\] chat: .*Stopped raid$
+bot cmd raid check
+await 10 ^\[bot\] chat: .*Found no started raids$
+# Let hurt cooldown expire before the identical hit. Still no target.
+cmd tick sprint 12
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd execute as @e[type=saintsdragons:nulljaw,limit=1] on target run tag @s add selected_by_nulljaw
+await-cmd 5 ^Test passed && execute if entity @e[type=saintsdragons:nulljaw,limit=1] if entity @e[tag=nulljaw_target,limit=1] unless entity @e[tag=selected_by_nulljaw]
+cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_target,limit=1]
+await 10 Applied 1 damage to Spider
+cmd execute as @e[type=saintsdragons:nulljaw,limit=1] on target run tag @s add selected_by_nulljaw
+await-cmd 5 ^Test passed && execute if entity @e[tag=nulljaw_target,tag=selected_by_nulljaw]
+await-cmd 5 ^Test passed && execute as @e[type=saintsdragons:nulljaw,limit=1] on target if entity @s[tag=nulljaw_target]
+cmd tick unfreeze
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

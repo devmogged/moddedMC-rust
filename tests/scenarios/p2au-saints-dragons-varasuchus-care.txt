@@ -1,5 +1,5 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
-# 0.9.88: a roosting wild Varasuchus refuses interaction while asleep or waking.
+# 1.0.0c: a roosting wild Varasuchus refuses interaction while asleep or waking.
 # Its tamed adult accepts food from either hand, healing and restoring hunger.
 # Run with -Seed 1795251043527975348.
 start
@@ -37,7 +37,7 @@ wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 wait 0.5
 expect Dragon tamed\.
-cmd data merge entity @e[tag=vara_care,limit=1] {Health:150f,NoAI:1b,data:{"saintsdragons:hunger":{Hunger:50}}}
+cmd data merge entity @e[tag=vara_care,limit=1] {Health:150f,data:{"saintsdragons:hunger":{Hunger:50}}}
 cmd gamemode survival tester
 cmd item replace entity tester weapon.offhand with minecraft:salmon 3
 wait 0.5
@@ -56,8 +56,9 @@ expect has the following entity data: 60$
 cmd clear tester minecraft:salmon 0
 wait 0.5
 expect Found 2 matching item
-wait 2
-cmd item replace entity tester weapon.offhand with saintsdragons:hearty_dragon_meal
+await-cmd 10 entity data: 0$ && data get entity @e[tag=vara_care,limit=1] data."saintsdragons:varasuchus_combat".FeedingCooldownTicks
+# The handler checks the remaining stack after consuming one meal.
+cmd item replace entity tester weapon.offhand with saintsdragons:hearty_dragon_meal 2
 wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 wait 0.3
@@ -83,11 +84,11 @@ wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 wait 0.5
 expect Feeding Varasuchus\.\.\.
-wait 3
+await-cmd 10 entity data: 0$ && data get entity @e[tag=vara_care,limit=1] data."saintsdragons:varasuchus_combat".FeedingCooldownTicks
 bot use-entity ravager 1025.5 100 1025.5 off
 wait 0.5
 expect Feeding Varasuchus\.\.\.
-wait 3
+await-cmd 10 entity data: 0$ && data get entity @e[tag=vara_care,limit=1] data."saintsdragons:varasuchus_combat".FeedingCooldownTicks
 bot use-entity ravager 1025.5 100 1025.5 off
 wait 0.5
 expect Varasuchus is fully healed!

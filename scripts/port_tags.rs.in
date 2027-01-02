@@ -15,7 +15,11 @@ impl Mod for Probe {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        registry.add_command("port_check_tags", "Compare release tags with the active pack", 0)
+        registry.add_command(
+            "port_check_tags",
+            "Compare release tags with the active pack",
+            0,
+        )
     }
 
     fn command(&self, _: u64, command: Command<'_>) -> i32 {
@@ -42,11 +46,16 @@ impl Mod for Probe {
                 "block" => blocks.state(id).is_some(),
                 _ => false,
             };
+            let membership_only = matches!(registry, "entity_type" | "worldgen/biome");
             let check = |id: &str| {
-                if !registered(id) {
+                // Membership-only probes make no registration or spawn claim.
+                // Check both views of the active pack, including nested tags.
+                if !membership_only && !registered(id) {
                     'U'
                 } else if let Some(ids) = &members {
-                    if ids.binary_search_by(|m| m.as_str().cmp(id)).is_ok() {
+                    if ids.binary_search_by(|m| m.as_str().cmp(id)).is_ok()
+                        && (!membership_only || tags.contains(registry, tag, id))
+                    {
                         'Y'
                     } else {
                         'N'
@@ -90,7 +99,10 @@ impl Mod for Probe {
             }
         }
         for (index, chunk) in answers.as_bytes().chunks(256).enumerate() {
-            command.reply(&format!("port_tags {index} {}", String::from_utf8_lossy(chunk)));
+            command.reply(&format!(
+                "port_tags {index} {}",
+                String::from_utf8_lossy(chunk)
+            ));
         }
         1
     }

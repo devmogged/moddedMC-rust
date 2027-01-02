@@ -1,0 +1,76 @@
+# Saint's Dragons 1.0.0c. Keep the overworld active while Ivy fights in the Nether.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 40 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 0 0
+cmd execute in minecraft:the_nether run forceload add 1032 1032
+await-cmd 45 ^Test passed && execute in minecraft:the_nether if loaded 1032 100 1032
+cmd execute in minecraft:the_nether run fill 1024 99 1024 1039 106 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run fill 1025 100 1025 1038 105 1038 minecraft:air
+await 30 Successfully filled
+cmd execute in minecraft:the_nether run tp tester 1028.5 100 1028.5
+await-cmd 30 ^Test passed && execute in minecraft:the_nether positioned 1028.5 100 1028.5 if entity @a[name=tester,distance=..2]
+cmd tick freeze
+await 10 The game is frozen
+cmd execute in minecraft:the_nether run saintsdragons spawn ivy_oleander 1032 100 1028
+await 20 saintsdragons:ivy_oleander: spawned
+cmd execute in minecraft:the_nether run tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] add ivy_nether
+await 10 Added tag
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+cmd execute in minecraft:the_nether run tp @e[tag=ivy_nether,limit=1] 1032.5 100 1028.5 0 0
+await 10 Teleported Villager
+cmd execute in minecraft:the_nether run summon minecraft:pillager 1032.5 100 1030.0 {NoAI:1b,PersistenceRequired:1b,Health:20f,Tags:["ivy_foe"]}
+await 10 Summoned new Pillager
+cmd execute in minecraft:the_nether run damage @e[tag=ivy_nether,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_foe,limit=1]
+await 10 Target is invulnerable to the given damage type
+
+# Both close combos land their first hit five ticks after ten ticks of stance.
+cmd tick sprint 14t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if entity @e[tag=ivy_foe,nbt={Health:20f}]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 18(?:\.0|\.2)?f$ && execute in minecraft:the_nether run data get entity @e[tag=ivy_foe,limit=1] Health
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 18(?:\.0|\.2)?f$ && execute in minecraft:the_nether run data get entity @e[tag=ivy_foe,limit=1] Health
+
+# Queue urgent food at +16. Cancel later impacts but finish the 20 or 25 tick clip.
+cmd execute in minecraft:the_nether run data merge entity @e[tag=ivy_nether,limit=1] {Health:8f}
+await 10 Modified entity data of Villager
+cmd tick sprint 13t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 18(?:\.0|\.2)?f$ && execute in minecraft:the_nether run data get entity @e[tag=ivy_foe,limit=1] Health
+await-cmd 10 following entity data: "ivy_oleander\.animation\.orthodox_(left_jab_right_cross|jab_jab_hook)" && execute in minecraft:the_nether at @e[tag=ivy_nether,limit=1] as @e[type=minecraft:item_display,distance=..4,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd execute in minecraft:the_nether run tp @e[tag=ivy_foe,limit=1] 1032.5 100 1036.5
+await 10 Teleported Pillager
+
+# Safe at +29. A two-hit combo ends at +30, a three-hit combo at +35.
+# The first hit identifies which deadline applies. Heal exactly once at +72 or +77.
+cmd tick sprint 42t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if entity @e[tag=ivy_nether,nbt={Health:8f}]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd execute in minecraft:the_nether if entity @e[tag=ivy_foe,nbt={Health:18f}] run tag @e[tag=ivy_nether,nbt={Health:16f}] add ivy_paid_on_time
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+cmd execute in minecraft:the_nether if entity @e[tag=ivy_foe,nbt={Health:18.2f}] run tag @e[tag=ivy_nether,nbt={Health:8f}] add ivy_paid_on_time
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if entity @e[tag=ivy_nether,tag=ivy_paid_on_time]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if entity @e[tag=ivy_nether,nbt={Health:16f}]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if entity @e[tag=ivy_nether,nbt={Health:16f}]
+cmd tick unfreeze
+await 10 The game is running normally
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

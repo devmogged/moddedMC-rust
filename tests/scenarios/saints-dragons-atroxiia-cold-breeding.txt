@@ -1,0 +1,49 @@
+# 1.0.0c DragonBreedingInteractionHelper. Change only the biome around one tamed adult.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+bot physics off
+cmd op tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd time set noon
+cmd tp tester 1031.5 180 1033.5 180 0
+await 30 \[bot\] teleported to Vector3 \{ x: 1031\.5, y: 180\.0, z: 1033\.5 \}
+cmd forceload add 1031 1030
+await-cmd 60 ^Test passed && execute if loaded 1031 179 1030
+cmd fill 1024 179 1024 1039 179 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 180 1024 1039 187 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fillbiome 1024 176 1024 1039 187 1039 minecraft:desert
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd summon minecraft:ravager 1031.5 180 1030.5 {Tags:["cold_breeder"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 8
+await-cmd 15 ^Test passed && execute if data entity tester {SelectedItemSlot:8}
+bot expect entity-within 20 minecraft:ravager near 1031.5 180 1030.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1031.5 180 1030.5 main
+await 15 Dragon tamed
+cmd item replace entity tester hotbar.8 with minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with minecraft:salmon 3
+await-cmd 15 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:3}]
+bot input sneak
+await 15 \[bot\] did: input sneak
+bot use-entity ravager 1031.5 180 1030.5 off
+await 15 Atroxiia can only breed in a cold Overworld biome\.
+await-cmd 15 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:3}]
+await-cmd 15 ^Test passed && execute if entity @e[tag=cold_breeder,type=saintsdragons:atroxiia] unless data entity @e[tag=cold_breeder,limit=1] data."saintsdragons:breeding".love unless data entity @e[tag=cold_breeder,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+cmd fillbiome 1024 176 1024 1039 187 1039 minecraft:snowy_slopes
+await 30 biome entry/entries set|biomes set|biome entries set
+bot use-entity ravager 1031.5 180 1030.5 off
+await 15 Atroxiia is ready to breed!
+await-cmd 15 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:2}]
+await-cmd 15 Found 2 matching item && clear tester minecraft:salmon 0
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=cold_breeder,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+await-cmd 15 has the following entity data: (?:600|[1-5][0-9]{2})$ && data get entity @e[tag=cold_breeder,limit=1] data."saintsdragons:breeding".love
+bot input none
+bot quit
+stop

@@ -15,7 +15,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            Map<String, Atlas> atlases, TitleStyle titleStyle,
                            List<StateLabel> stateLabels, List<ColorBar> colorBars,
                            RotatingPreview rotatingPreview, String menuId, ManagedRecipeBook.Layout recipeBook,
-                           NumberField numberField) {
+                           NumberField numberField, MountedPreview mountedPreview) {
     public record Position(int index, int x, int y, String hideWhen, String frame, boolean scrollCount,
                            String emptyHint) {}
     public record Inventory(int x, int y, int hotbarY) {}
@@ -46,6 +46,8 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                 : atlases == null ? null : atlases.get(button.atlas());
     }
     public record RigPreview(String model, int x, int y, int width, int height, int scale) {}
+    public record MountedPreview(int x, int y, int width, int height, int scale,
+                                 int originX, int originY, int mouseY) {}
     public record Vital(String kind, int x, int y, int iconU, int iconV, int barU, int barV,
                         int fillU, int fillV, int valueX) {}
 
@@ -153,6 +155,15 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                 || !preview.model.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
                 || preview.scale < 1 || preview.scale > 128
                 || !fits(preview.x, preview.y, preview.width, preview.height, width, height))) return false;
+        if (mountedPreview != null) {
+            var p = mountedPreview;
+            if (preview != null || rotatingPreview != null || stateSlot < 0
+                    || p.scale < 1 || p.scale > 128
+                    || !fits(p.x, p.y, p.width, p.height, width, height)
+                    || p.originX < 0 || p.originX > p.width
+                    || p.originY < 0 || p.originY > p.height
+                    || p.mouseY < 0 || p.mouseY > p.height) return false;
+        }
         if (vitals != null) {
             if (preview == null || vitals.size() > 2) return false;
             for (var vital : vitals) {

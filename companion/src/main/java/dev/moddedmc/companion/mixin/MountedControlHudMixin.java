@@ -17,5 +17,6 @@ abstract class MountedControlHudMixin {
         BacktankHud.draw(graphics);
         PlayerActions.drawMountTips(graphics);
         TrainCabHud.draw(graphics, graphics.partialTicks());
+        dev.moddedmc.companion.rig.MountedAbilityHud.draw(graphics, graphics.partialTicks());
     }
 }

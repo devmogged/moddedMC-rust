@@ -1082,6 +1082,20 @@ public final class Testkit implements FabricClientGameTest {
             if (lights.stream().anyMatch(light -> light < minSky))
                 throw fail("ASSERTION", "Insufficient display skylight: " + lights);
             var result = Wire.object("model", model, "count", count, "sky_lights", lights);
+            if (a.has("min_membrane_surfaces")) {
+                int min = Wire.integer(a, "min_membrane_surfaces", 1, 65536);
+                if (!rig || expected != 1)
+                    throw new IllegalArgumentException("Expected a single animated display for the membrane probe");
+                try {
+                    int countDrawn = RenderProbes.renderedSurfaces(Identifier.parse(model));
+                    if (countDrawn < min)
+                        throw fail("ASSERTION", "Expected at least " + min + " rendered membrane surfaces for "
+                            + model + "; observed " + countDrawn);
+                    result.addProperty("membrane_surfaces", countDrawn);
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Rig membrane draw probe unavailable: " + error);
+                }
+            }
             if (a.has("pose") && a.get("pose").getAsBoolean()) {
                 try {
                     var poses = RenderProbes.displayPoses(mc, pos, radius, model);

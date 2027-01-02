@@ -1,0 +1,133 @@
+# 1.0.0c HakugumaBrain and HakugumaInteractionHandler. The operator sets up
+# a tame adult pair. All food is spent in Survival. Glass leaves exactly one
+# solid-render nest, regardless of which parent's UUID coordinates courtship.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-hakuguma/hakuguma.json saints-dragons/server/dragon_attributes/hakuguma.json
+start
+botstart cubkeeper
+await 90 \[bot\] joined as cubkeeper
+bot physics off
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival cubkeeper
+cmd forceload add 1024 1024 1039 1039
+await-cmd 90 ^Test passed && execute if loaded 1031 180 1030
+cmd fill 1024 179 1024 1039 179 1039 minecraft:glass
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1031 179 1030 minecraft:stone
+cmd fill 1024 180 1024 1039 189 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fillbiome 1024 176 1024 1039 187 1039 minecraft:desert
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd tp cubkeeper 1031.5 180 1033.5 180 0
+await 15 Teleported cubkeeper
+cmd summon minecraft:ravager 1030 180 1030.5 {Tags:["dam"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:hakuguma"},"saintsdragons:appearance":{female:1b,variant:0b}}}
+cmd summon minecraft:ravager 1033 180 1030.5 {Tags:["sire"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:hakuguma"},"saintsdragons:appearance":{female:0b,variant:0b}}}
+cmd tame @e[tag=dam,limit=1] cubkeeper
+await 15 Updated Hakuguma
+cmd tame @e[tag=sire,limit=1] cubkeeper
+await 15 Updated Hakuguma
+cmd item replace entity cubkeeper weapon.offhand with minecraft:rabbit 3
+await-cmd 15 ^Test passed && execute if entity @a[name=cubkeeper,gamemode=survival] if data entity cubkeeper Inventory[{Slot:-106b,id:"minecraft:rabbit",count:3}] if block 1031 180 1030 minecraft:air
+bot expect entity-within 20 minecraft:ravager near 1031.5 180 1030.5 within 3 count 2
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot input sneak
+await 15 \[bot\] did: input sneak
+bot use-entity ravager 1030 180 1030.5 off
+await 10 Hakuguma can only breed in a cold Overworld biome\.
+await-cmd 10 ^Test passed && execute if data entity cubkeeper Inventory[{Slot:-106b,id:"minecraft:rabbit",count:3}] unless data entity @e[tag=dam,limit=1] data."saintsdragons:breeding" unless data entity @e[tag=dam,limit=1] data."saintsdragons:hakuguma_feeding"
+cmd fillbiome 1024 176 1024 1039 187 1039 minecraft:snowy_slopes
+await 30 biome entry/entries set|biomes set|biome entries set
+bot use-entity ravager 1030 180 1030.5 off
+await 10 Hakuguma is ready to breed!
+await-cmd 10 following entity data: 33$ && data get entity @e[tag=dam,limit=1] data."saintsdragons:hakuguma_feeding".remaining
+bot use-entity ravager 1030 180 1030.5 off
+await 10 Hakuguma is still eating
+bot use-entity ravager 1033 180 1030.5 off
+await 10 Hakuguma is ready to breed!
+bot input none
+await-cmd 10 ^Test passed && execute if data entity cubkeeper Inventory[{Slot:-106b,id:"minecraft:rabbit",count:1}] if entity @e[tag=dam,nbt={data:{"saintsdragons:breeding":{love:600}}}] if entity @e[tag=sire,nbt={data:{"saintsdragons:breeding":{love:600}}}]
+cmd tick freeze
+await 15 frozen|froze
+cmd data merge entity @e[tag=dam,limit=1] {NoAI:0b}
+await 10 Modified entity data
+cmd data merge entity @e[tag=sire,limit=1] {NoAI:0b}
+await 10 Modified entity data
+cmd tick sprint 145t
+await 40 commands.tick.sprint.report
+await-cmd 10 ^Test passed && execute if data block 1031 180 1030 MotherUUID if data block 1031 180 1030 OwnerUUID if data block 1031 180 1030 BabyGender if entity @e[tag=dam,nbt={data:{"saintsdragons:breeding":{love:0}}}] if entity @e[tag=sire,nbt={data:{"saintsdragons:breeding":{love:0}}}]
+await-cmd 10 following entity data: 59[0-9]{2}$ && data get entity @e[tag=dam,limit=1] data."saintsdragons:breeding".cooldown
+await-cmd 10 following entity data: 59[0-9]{2}$ && data get entity @e[tag=sire,limit=1] data."saintsdragons:breeding".cooldown
+bot quit
+await 20 cubkeeper left the game
+stop
+
+start frozen
+botstart cubkeeper
+await 90 \[bot\] joined as cubkeeper
+bot physics off
+cmd tp cubkeeper 1031.5 180 1033.5
+await 15 Teleported cubkeeper
+await-cmd 90 ^Test passed && execute if loaded 1031 180 1030 if entity @e[tag=dam] if entity @e[tag=sire] if data block 1031 180 1030 MotherUUID if data block 1031 180 1030 OwnerUUID if data block 1031 180 1030 BabyGender
+await-cmd 10 following entity data: 59[0-9]{2}$ && data get entity @e[tag=dam,limit=1] data."saintsdragons:breeding".cooldown
+cmd data modify storage sd_test:bear mother set from entity @e[tag=dam,limit=1] UUID
+await-cmd 10 contents: \[I; && data get storage sd_test:bear mother
+cmd data modify storage sd_test:bear mother set from block 1031 180 1030 MotherUUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data modify storage sd_test:bear owner set from entity cubkeeper UUID
+await-cmd 10 contents: \[I; && data get storage sd_test:bear owner
+cmd data modify storage sd_test:bear owner set from block 1031 180 1030 OwnerUUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data modify storage sd_test:bear sex set from block 1031 180 1030 BabyGender
+await-cmd 10 contents: [01]b && data get storage sd_test:bear sex
+# Let the saved egg finish the configured incubation without editing its NBT.
+cmd tick sprint 240t
+await 60 commands.tick.sprint.report
+await-cmd 15 ^Test passed && execute if block 1031 180 1030 minecraft:air if entity @e[type=saintsdragons:hakuguma,tag=!dam,tag=!sire]
+cmd tag @e[type=saintsdragons:hakuguma,tag=!dam,tag=!sire] add cub
+await 10 Added tag
+await-cmd 10 ^Test passed && execute if data entity @e[tag=cub,limit=1] data."saintsdragons:parent".uuid if data entity @e[tag=cub,limit=1] data."saintsdragons:appearance".female if data entity @e[tag=cub,limit=1] data.moddedmc.state
+cmd data modify storage sd_test:bear mother set from entity @e[tag=cub,limit=1] data."saintsdragons:parent".uuid
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data modify storage sd_test:bear sex set from entity @e[tag=cub,limit=1] data."saintsdragons:appearance".female
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data merge entity @e[tag=cub,limit=1] {NoAI:1b}
+await 10 Modified entity data
+cmd tp @e[tag=cub,limit=1] 1031.5 180 1036.5
+cmd tick unfreeze
+await 15 normal|unfrozen
+bot expect entity-within 20 minecraft:ravager near 1031.5 180 1036.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+# The final hearty meal still gives 4800 ticks of growth. Crouching at a cub feeds it.
+await-cmd 10 following entity data: 239[0-9]{2}$ && data get entity @e[tag=cub,limit=1] data."saintsdragons:growth".remaining
+cmd item replace entity cubkeeper weapon.offhand with saintsdragons:hearty_dragon_meal
+await-cmd 10 ^Test passed && execute if entity @a[name=cubkeeper,gamemode=survival] if data entity cubkeeper Inventory[{Slot:-106b,id:"saintsdragons:hearty_dragon_meal",count:1}]
+bot input sneak
+await 15 \[bot\] did: input sneak
+bot use-entity ravager 1031.5 180 1036.5 off
+await 10 Hakuguma grows a bit stronger!
+await-cmd 10 ^Test passed && execute unless data entity cubkeeper Inventory[{Slot:-106b}] if entity @e[tag=cub,nbt={data:{"saintsdragons:hakuguma_feeding":{remaining:33}}}] unless data entity @e[tag=cub,limit=1] data."saintsdragons:breeding"
+await-cmd 10 following entity data: 191[0-9]{2}$ && data get entity @e[tag=cub,limit=1] data."saintsdragons:growth".remaining
+bot input none
+await 15 \[bot\] did: input none
+cmd save-all flush
+await 60 Saved the game
+bot quit
+await 20 cubkeeper left the game
+stop
+
+start frozen
+botstart cubkeeper
+await 90 \[bot\] joined as cubkeeper
+cmd tp cubkeeper 1031.5 180 1033.5
+await 15 Teleported cubkeeper
+await-cmd 90 ^Test passed && execute if loaded 1031 180 1036 if entity @e[tag=cub,nbt={data:{"saintsdragons:hakuguma_feeding":{remaining:33}}}] if data entity @e[tag=cub,limit=1] data."saintsdragons:parent".uuid unless data entity cubkeeper Inventory[{Slot:-106b}]
+await-cmd 10 following entity data: 191[0-9]{2}$ && data get entity @e[tag=cub,limit=1] data."saintsdragons:growth".remaining
+cmd data merge entity @e[tag=cub,limit=1] {NoAI:0b}
+await 10 Modified entity data
+cmd tick sprint 33t
+await 30 commands.tick.sprint.report
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=cub,limit=1] data."saintsdragons:hakuguma_feeding".remaining
+bot quit
+await 20 cubkeeper left the game
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

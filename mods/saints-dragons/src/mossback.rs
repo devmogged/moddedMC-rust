@@ -1,4 +1,4 @@
-//! Mossback.java and MossbackItem.java (0.9.88).
+//! Mossback.java and MossbackItem.java (1.0.0c).
 use std::collections::HashMap;
 
 use fastnbt::Value;
@@ -28,11 +28,22 @@ const NAVIGATION_GOALS: [(u32, u8, f64); 2] = [
     (native_goal_kind::WATER_AVOIDING_WANDER, 4, 0.8),
 ];
 
-/// Mossback.registerGoals: use the native goal lifecycle and destination scoring.
-pub fn register_navigation(
-    ai: MobAi,
-    registry: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
+pub fn register(ai: MobAi, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if cfg!(feature = "original-assets") {
+        // Animal has no wolf vocals. Hurt and death use our existing callbacks,
+        // while the walk keyframes supplement ordinary terrain footsteps.
+        EFFECTS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .mob_sounds(
+                registry,
+                KIND,
+                "",
+                "",
+                "",
+                moddedmc_api::abi::BLOCK_STEP_SOUND,
+            )?;
+    }
     for (goal, priority, speed) in NAVIGATION_GOALS {
         ai.add_navigation_goal(registry, KIND, goal, priority, speed)?;
     }

@@ -38,6 +38,15 @@ final class RenderProbes {
         return field.get(owner);
     }
 
+    static int renderedSurfaces(net.minecraft.resources.Identifier model) throws ReflectiveOperationException {
+        var displays = Class.forName("dev.moddedmc.companion.rig.DisplayRigs");
+        var rigs = (Map<?, ?>) field(displays, null, "rigs");
+        var rig = rigs.get(model);
+        if (rig == null) return 0;
+        var mesh = field(rig.getClass(), rig, "membrane");
+        return mesh == null ? 0 : (Integer) field(mesh.getClass(), mesh, "renderedSurfaces");
+    }
+
     static int itemLayerCount(ItemStackRenderState state) throws ReflectiveOperationException {
         return (Integer) field(ItemStackRenderState.class, state, "activeLayerCount");
     }

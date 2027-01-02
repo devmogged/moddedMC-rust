@@ -1,5 +1,6 @@
 //! Nulljaw bite, shulker hunting and coordinated aerial attack runs (0.9.88).
 
+use crate::codex::traits::bonuses;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -37,7 +38,7 @@ type GroupKey = (Uuid, Uuid);
 #[derive(Default)]
 struct Brain {
     last_hurt: Option<i32>,
-    next_scan: u64,
+    shulker_poll_cooldown: u8,
     group: Option<(GroupKey, Uuid)>,
     formation_leader: Option<Uuid>,
     bite: Option<Bite>,
@@ -135,6 +136,17 @@ struct Bite {
 }
 
 impl Brain {
+    // NulljawTargetingBehaviour.java:18-37 counts only searches that
+    // reach the shulker branch, after higher-priority targets return.
+    fn poll_shulker(&mut self) -> bool {
+        if self.shulker_poll_cooldown > 0 {
+            self.shulker_poll_cooldown -= 1;
+            return false;
+        }
+        self.shulker_poll_cooldown = 10;
+        true
+    }
+
     fn clear_projectile(&mut self) {
         self.projectile = None;
         self.projectile_track = ProjectileTrack::default();
@@ -279,7 +291,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     serde_json::json!({
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
-        "decision":brain.next_scan.saturating_sub(now),"projectile":brain.projectile,
+        "decision":brain.shulker_poll_cooldown,"projectile":brain.projectile,
         "phase":run.map(|r| format!("{:?}",r.phase))
     })
 }
@@ -879,14 +891,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::senses::set_combat_target(ai, world, mob, None);
         state(|s| leave(s, mob.id()));
     }
-    let now = tick_count();
-    if !brain(mob.id(), |b| {
-        if now < b.next_scan {
-            return false;
-        }
-        b.next_scan = now + 11;
-        true
-    }) {
+    if !brain(mob.id(), Brain::poll_shulker) {
         return false;
     }
     let nearest = near(world, view.position, 16.0, mob.id())
@@ -1177,11 +1182,33 @@ fn combat_waypoint(
 /// NulljawStatProfile.BreedBehaviour uses the same strict-air controller
 /// as combat, but never bypasses the planner for a tracked opponent.
 pub(crate) fn courtship(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) {
-    fly(world, mob, at, target, 0.22, false);
+    fly(world, mob, at, target, 0.22, false, None);
+}
+
+/// NulljawTacticalCombatBehaviour looks at the opponent (100 degrees per
+/// tick) independently of the flight waypoint. Keep the body as close to
+/// the course as the moving spider carrier's 75-degree head limit allows.
+fn formation_facing(course: f32, head: f32, [x, _, z]: Point) -> (f32, f32) {
+    let wrap = |angle: f32| (angle + 180.0).rem_euclid(360.0) - 180.0;
+    let head = if x.hypot(z) > 0.01 {
+        let wanted = z.atan2(x).to_degrees() as f32 - 90.0;
+        head + wrap(wanted - head).clamp(-100.0, 100.0)
+    } else {
+        head
+    };
+    (head + wrap(course - head).clamp(-75.0, 75.0), head)
 }
 
 /// Follow the shared asynchronous flight route for strict-air intents.
-fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64, tracking: bool) {
+fn fly(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    waypoint: Point,
+    speed: f64,
+    tracking: bool,
+    opponent: Option<(Point, f32)>,
+) {
     let Some(body) = mob.body() else { return };
     let direct = flight::offset(waypoint, at);
     let waypoint = if tracking && crate::flight_route::motion_clear(world, mob, body, at, direct) {
@@ -1206,12 +1233,16 @@ fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64
     } else {
         mob.view().map_or(0.0, |v| v.yaw)
     };
+    let (yaw, head_yaw) = match opponent {
+        Some((target, head)) => formation_facing(yaw, head, flight::offset(target, at)),
+        None => (yaw, yaw),
+    };
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         motion,
         yaw,
         body_yaw: yaw,
-        head_yaw: yaw,
+        head_yaw,
         ..EntityChange::default()
     });
     mob.reset_fall_distance();
@@ -1256,8 +1287,11 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         else {
             return;
         };
-        let damage =
-            crate::dragon_config::damage("nulljaw", "bite", 8.0) * hunger::melee_multiplier(mob);
+        let traits = bonuses(world, mob);
+        let damage = traits.melee(
+            crate::dragon_config::damage("nulljaw", "bite", 8.0),
+            hunger::melee_multiplier(mob),
+        );
         let Some(own_body) = mob.body() else { return };
         let width = own_body.max[0] - own_body.min[0];
         let height = own_body.max[1] - own_body.min[1];
@@ -1322,18 +1356,18 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
             .collect();
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
         for (target, _) in targets {
-            if ai.attack(world, mob, target, damage) {
-                entities.with_entity(world, target, |e| {
-                    if let Some(v) = e.view() {
-                        let push = scale(direction(view.yaw, view.pitch), 0.2);
-                        e.change(&EntityChange {
-                            mask: SET_MOTION,
-                            motion: flight::add(v.motion, [push[0], 0.05, push[2]]),
-                            ..EntityChange::default()
-                        });
-                    }
-                });
-            }
+            entities.with_entity(world, target, |e| {
+                if ai.attack(world, mob, target, traits.physical_hit(e, damage))
+                    && let Some(v) = e.view()
+                {
+                    let push = scale(direction(view.yaw, view.pitch), 0.2);
+                    e.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion: flight::add(v.motion, [push[0], 0.05, push[2]]),
+                        ..EntityChange::default()
+                    });
+                }
+            });
         }
     }
 }
@@ -1451,7 +1485,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             sight,
                             view.position,
                         );
-                        fly(world, mob, view.position, waypoint, speed, sight);
+                        fly(world, mob, view.position, waypoint, speed, sight, None);
                     }
                 }
                 return false;
@@ -1465,10 +1499,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             brain(mob.id(), |b| {
                 b.projectile_track = ProjectileTrack::default()
             });
-            let center = flight::add(
-                scale(flight::add(body.min, body.max), 0.5),
-                scale(v.motion, 2.0),
-            );
+            let target_center = scale(flight::add(body.min, body.max), 0.5);
+            let center = flight::add(target_center, scale(v.motion, 2.0));
             let reverse = target_uuid[15] & 1 != 0;
             let leader = brain(mob.id(), |b| *b.formation_leader.get_or_insert(own_uuid));
             let key = (leader, target_uuid);
@@ -1524,10 +1556,55 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 waypoint,
                 pack_combat_speed(mode, flight_speed),
                 false,
+                Some((target_center, view.head_yaw)),
             );
-            ai.look_at(mob, center);
+            ai.look_at(mob, target_center);
             false
         }
         _ => false,
+    }
+}
+
+#[test]
+fn nulljaw_stages_away_without_turning_its_back_on_the_target() {
+    // The outbound course is opposite the golem. Resetting the head to
+    // the course each tick loses sight before the dive can start.
+    let (body, head) = formation_facing(180.0, 0.0, [0.0, -2.0, 6.0]);
+    assert!(head.abs() < 0.001);
+    assert!((body - head).abs() <= 75.0);
+    // On the return leg the course can be followed without moving the head.
+    let (body, head) = formation_facing(15.0, head, [0.0, -2.0, 6.0]);
+    assert!((body - 15.0).abs() < 0.001);
+    assert!(head.abs() < 0.001);
+    let (_, turned) = formation_facing(0.0, head, [0.0, 0.0, -3.0]);
+    assert!((turned.abs() - 100.0).abs() < 0.001);
+}
+
+#[cfg(test)]
+mod shulker_hunt_tests {
+    use super::Brain;
+
+    fn scan_times(opportunities: impl IntoIterator<Item = u64>) -> Vec<u64> {
+        let mut brain = Brain::default();
+        let mut scans = Vec::new();
+        for tick in opportunities {
+            if brain.poll_shulker() {
+                scans.push(tick);
+            }
+        }
+        scans
+    }
+
+    #[test]
+    fn uninterrupted_hunting_skips_ten_polls_between_searches() {
+        assert_eq!(scan_times(0..=33), [0, 11, 22, 33]);
+    }
+
+    #[test]
+    fn interrupted_hunting_preserves_remaining_search_cooldown() {
+        // A retained target interrupts the first cooldown after three polls.
+        // The second interruption begins immediately after another search.
+        let opportunities = (0..=3).chain(100..=107).chain(300..=310);
+        assert_eq!(scan_times(opportunities), [0, 107, 310]);
     }
 }

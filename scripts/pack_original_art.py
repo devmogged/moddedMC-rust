@@ -54,7 +54,7 @@ JARS = {
     "railways": ["Steam_Rails-1.7.3+forge-mc1.20.1.jar", CREATE],
     "recruits": ["recruits-1.21.1-1.15.2.jar"],
     "refinedstorage": ["refinedstorage-fabric-3.2.1.jar"],
-    "saints-dragons": ["saintsdragons-0.9.88+fabric-1.20.1.jar"],
+    "saints-dragons": ["saintsdragons-1.0.0c+fabric-1.20.1.jar"],
     "siege-weapons": ["siegeweapons-1.20.1-0.2.5.jar"],
     "small-ships": ["smallships-2.0.2-fabric-1.20.1.jar"],
     "sophisticated-backpacks": ["sophisticatedbackpacks-26.3-3.26.23.2266.jar"],
@@ -65,7 +65,8 @@ CREATE_NOTICE = ("LICENSE.md_create-1.21.1", "assets/create/moddedmc/notices/cre
 CLIENT_1_20 = "minecraft-1.20.1-client.jar"
 CLIENT_1_21 = "minecraft-1.21.1-client.jar"
 # Extra inputs of the release packers and stagers.
-EXTRA = {"alexs-mobs": [CLIENT_1_20], "alexscaves": [CLIENT_1_20], "legendary-monsters": [CLIENT_1_21]}
+EXTRA = {"alexs-mobs": [CLIENT_1_20], "alexscaves": [CLIENT_1_20], "legendary-monsters": [CLIENT_1_21],
+         "saints-dragons": [CLIENT_1_20]}
 SOURCES = {"alexs-mobs": "alexs-mobs-1.22.9-src", "small-ships": "smallships-2.0.2-src"}
 KINDS = (("models", ".json"), ("textures", ".png"), ("sounds", ".ogg"), ("models", ".obj"), ("models", ".mtl"))
 REFERENCE = re.compile(r'"#?(?:([a-z0-9_.-]+):)?([a-z0-9_./-]+)"')
@@ -99,7 +100,11 @@ def build(crate, jars, cache, out):
         case "musketmod":
             script("pack-musketmod.ps1", "-ReleaseJar", jar, *to)
         case "saints-dragons":
-            script("pack-saints-dragons.ps1", "-Jar", jar, *to)
+            source = cache / "saints-dragons-src"
+            if not source.is_dir():
+                source = cache.parent / "saints-dragons-src"
+            script("pack-saints-dragons.ps1", "-Jar", jar, "-ReleaseSource", source,
+                   "-LegacyClient", cache / CLIENT_1_20, *to)
         case "small-ships":
             script("pack-small-ships-release.ps1", "-ReleaseJar", jar,
                    "-ReleaseSource", cache.parent / SOURCES[crate], *to)

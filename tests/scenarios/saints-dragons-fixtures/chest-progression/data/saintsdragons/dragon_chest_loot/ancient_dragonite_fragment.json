@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "entries": [
+    {
+      "loot_table": "minecraft:chests/bastion_treasure",
+      "item": "saintsdragons:ancient_dragonite_fragment",
+      "count": 2,
+      "chance": 0
+    },
+    {
+      "loot_table": "minecraft:chests/bastion_treasure",
+      "item": "saintsdragons:dragon_seal_stone",
+      "count": 3,
+      "chance": 1
+    }
+  ]
+}

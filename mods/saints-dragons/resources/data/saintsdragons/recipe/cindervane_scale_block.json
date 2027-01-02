@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "111",
+    "111",
+    "111"
+  ],
+  "key": {
+    "1": "saintsdragons:cindervane_scale"
+  },
+  "result": {
+    "id": "saintsdragons:cindervane_scale_block"
+  }
+}

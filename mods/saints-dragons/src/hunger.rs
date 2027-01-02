@@ -1,4 +1,4 @@
-//! `DragonHungerComponent` and the hunger-driven part of `DragonHappinessComponent` from 0.9.88.
+//! `DragonHungerComponent` and the hunger-driven part of `DragonHappinessComponent` from 1.0.0c.
 //! No species overrides the base healing amount (0), so hunger never heals a dragon.
 
 use std::{
@@ -24,7 +24,7 @@ const HIT_PENALTY: i32 = 2;
 const ANGRY_THRESHOLD: u8 = 60;
 
 /// The species that carry `DragonEntity` care components.
-pub const DRAGONS: [&str; 8] = [
+pub const DRAGONS: [&str; 10] = [
     "cindervane",
     "raevyx",
     "stegonaut",
@@ -33,6 +33,8 @@ pub const DRAGONS: [&str; 8] = [
     "volitans",
     "nulljaw",
     "atroxiia",
+    "sylvestria",
+    "hakuguma",
 ];
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -40,6 +42,8 @@ pub const DRAGONS: [&str; 8] = [
 struct Hunger {
     #[serde(rename = "Hunger")]
     hunger: i32,
+    #[serde(rename = "FeedingFromBowl")]
+    feeding_from_bowl: bool,
     #[serde(rename = "HungerDecayTicks")]
     decay: i32,
     #[serde(rename = "HappinessDecayTicks")]
@@ -50,6 +54,7 @@ impl Default for Hunger {
     fn default() -> Self {
         Self {
             hunger: MAX,
+            feeding_from_bowl: false,
             decay: 0,
             happiness_decay: 0,
         }
@@ -63,6 +68,7 @@ impl Hunger {
             .and_then(|nbt| fastnbt::from_bytes(&nbt).ok())
             .unwrap_or_default();
         hunger.hunger = hunger.hunger.clamp(0, MAX);
+        hunger.feeding_from_bowl &= hunger.hunger < MAX;
         hunger.decay = hunger.decay.max(0);
         hunger.happiness_decay = hunger.happiness_decay.max(0);
         hunger
@@ -79,19 +85,35 @@ impl Hunger {
         }
         let hungry = self.hunger < MAX;
         self.hunger = (self.hunger + amount.min(MAX)).min(MAX);
+        self.feeding_from_bowl &= self.hunger < MAX;
         hungry
     }
 
+    fn wants_bowl(&self) -> bool {
+        self.feeding_from_bowl || self.hunger <= 50
+    }
+
+    fn ate_from_bowl(&mut self) {
+        self.apply_feeding(20, true);
+        self.feeding_from_bowl = self.hunger < MAX;
+    }
+
     // DragonHungerComponent.tickDecay is called once per live entity tick.
-    fn tick_decay(&mut self, enabled: bool, controlled: bool, mut starve: impl FnMut() -> bool) {
+    fn tick_decay(
+        &mut self,
+        enabled: bool,
+        controlled: bool,
+        interval: i32,
+        mut starve: impl FnMut() -> bool,
+    ) {
         if !enabled {
             self.decay = 0;
             return;
         }
         self.decay = self.decay.saturating_add(if controlled { 2 } else { 1 });
         if self.hunger > 0 {
-            while self.decay >= DECAY_INTERVAL && self.hunger > 0 {
-                self.decay -= DECAY_INTERVAL;
+            while self.decay >= interval && self.hunger > 0 {
+                self.decay -= interval;
                 self.hunger -= 1;
             }
         } else {
@@ -159,7 +181,7 @@ fn multiplier(hunger: i32) -> f32 {
     match hunger {
         61.. => 1.0,
         ..=30 => 0.25,
-        _ => 0.25 + 0.75 * (hunger - 30) as f32 / 30.0,
+        _ => 0.25 + 0.75 * ((hunger - 30) as f32 / 30.0),
     }
 }
 
@@ -190,15 +212,28 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, species: &str) {
     let mut state = Hunger::load(mob);
     let before = state.hunger;
     let enabled = crate::config::gameplay("hungerDecayEnabled");
+    // An offline owner pauses decay, but a hungry tame dragon still checks bowls.
+    let owner = taming::owner(mob);
+    let offline = owner.is_some_and(|uuid| {
+        ENTITIES.get().and_then(|entities| {
+            entities.with_entity_uuid(world, uuid, |_, player| player.as_player().is_some())
+        }) != Some(true)
+    });
     if !enabled
-        || !MOBS
-            .get()
-            .and_then(|mobs| mobs.health(mob))
-            .is_some_and(|(health, _)| health <= 0.0)
+        || (!offline
+            && !MOBS
+                .get()
+                .and_then(|mobs| mobs.health(mob))
+                .is_some_and(|(health, _)| health <= 0.0))
     {
         state.tick_decay(
             enabled,
             enabled && ridden_by_player(world, mob, species),
+            if species == "sylvestria" && owner.is_none() && !crate::eggs::is_juvenile(mob) {
+                1_200
+            } else {
+                DECAY_INTERVAL
+            },
             || {
                 mob.hurt("minecraft:starve", STARVE_DAMAGE);
                 !MOBS
@@ -208,12 +243,23 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, species: &str) {
             },
         );
     }
+    if enabled
+        && owner.is_some()
+        && state.wants_bowl()
+        && crate::feeding_bowl::feed(world, mob, species)
+    {
+        state.ate_from_bowl();
+        taming::add_happiness(mob, 8);
+    }
     let refresh = tick_count()
         .wrapping_add(mob.id() as u64)
         .is_multiple_of(HAPPINESS_STEP as u64);
     let happiness = taming::happiness(mob).map(|happiness| {
-        let drop =
-            state.tick_happiness(crate::config::gameplay("happinessDecayEnabled"), happiness);
+        let enabled = crate::config::gameplay("happinessDecayEnabled");
+        if enabled && offline {
+            return happiness;
+        }
+        let drop = state.tick_happiness(enabled, happiness);
         if drop > 0 {
             taming::add_happiness(mob, -drop).unwrap_or(happiness)
         } else {
@@ -344,4 +390,27 @@ pub fn forget(id: i32) {
     {
         applied.remove(&id);
     }
+}
+
+#[test]
+fn bowl_feeding_resumes_above_threshold_until_full() {
+    let mut state = Hunger {
+        hunger: 51,
+        ..Hunger::default()
+    };
+    assert!(!state.wants_bowl());
+    state.hunger = 50;
+    assert!(state.wants_bowl());
+    state.ate_from_bowl();
+    assert_eq!(state.hunger, 70);
+    let bytes = fastnbt::to_bytes(&state).unwrap();
+    let mut resumed: Hunger = fastnbt::from_bytes(&bytes).unwrap();
+    assert!(resumed.wants_bowl());
+    resumed.ate_from_bowl();
+    assert!(resumed.wants_bowl());
+    resumed.ate_from_bowl();
+    assert_eq!(resumed.hunger, MAX);
+    assert!(!resumed.wants_bowl());
+    state.apply_feeding(30, true);
+    assert!(!state.wants_bowl());
 }

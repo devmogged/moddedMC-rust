@@ -1,5 +1,6 @@
 //! Stationary Skyfall damage and visual actors from Saints Dragons 0.9.88.
 use super::{Effect, spawn, spawn_with_uuid, uuid};
+use crate::codex::traits::bonuses;
 use crate::{ENTITIES, MOBS, abilities, vfx};
 use moddedmc_api::{
     content::World,
@@ -52,10 +53,12 @@ pub(crate) struct Ring {
 pub(crate) fn spawn_nova(world: World<'_>, mob: Entity<'_>, at: [f64; 3], air: bool) {
     let owner = MOBS.get().and_then(|mobs| mobs.uuid(mob));
     let id = uuid();
+    let damage =
+        bonuses(world, mob).elemental(crate::dragon_config::damage("ignivorus", "ultimate", 200.0));
     NOVAS.lock().unwrap_or_else(|e| e.into_inner()).insert(
         id,
         Runtime {
-            damage: crate::dragon_config::damage("ignivorus", "ultimate", 200.0),
+            damage,
             ..Default::default()
         },
     );

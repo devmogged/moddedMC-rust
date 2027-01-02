@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "category": "food",
+  "ingredient": "saintsdragons:raw_raevyx_meat",
+  "result": {
+    "id": "saintsdragons:cooked_raevyx_meat"
+  },
+  "experience": 0.35,
+  "cookingtime": 600
+}

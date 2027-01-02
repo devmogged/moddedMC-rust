@@ -1,7 +1,9 @@
 //! Cindervane retaliation, attack selection and navigation.
 pub(crate) mod air;
 mod cinder_air;
+pub(crate) mod encounters;
 
+use crate::codex::traits::bonuses;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -31,7 +33,7 @@ const IMMUNE: &[&str] = &[
 ];
 
 /// `CindervaneTargetingBehaviour.followRange`: `max(32, FOLLOW_RANGE)`; the attribute is 64.
-const FOLLOW_RANGE: f64 = 64.0;
+pub(crate) const FOLLOW_RANGE: f64 = 64.0;
 /// Cindervane's box width; its carrier's is narrower.
 const WIDTH: f64 = 2.5;
 /// `CindervaneStatProfile.GroundCombatBehaviour`.
@@ -47,8 +49,7 @@ const REPATH_TICKS: i32 = 5;
 #[derive(Default)]
 struct Combat {
     seen: u64,
-    /// The last `getLastHurtByMobTimestamp` acted on.
-    last_hurt: Option<i32>,
+    retaliation: crate::senses::Retaliation,
     decision: i32,
     repath: i32,
     chase_commit: i32,
@@ -463,12 +464,19 @@ pub fn damage_accepted(
     mob: Entity<'_>,
     damage_type: &str,
     amount: f32,
-    _health: f32,
-    _absorbed: f32,
+    health_lost: f32,
+    absorbed: f32,
 ) {
     let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
         return;
     };
+    if kind == crate::taming::sylvestria::KIND && amount > 0.0 {
+        crate::taming::sylvestria::hurt(world, mob);
+    }
+    if kind == crate::barbed_pagif::KIND {
+        crate::barbed_pagif::hurt(world, mob);
+        return;
+    }
     if kind == crate::mossback::KIND {
         crate::mossback::damage_accepted(world, mob, damage_type, amount);
         return;
@@ -477,12 +485,22 @@ pub fn damage_accepted(
         crate::ivy::damage_accepted(world, mob);
     }
     if is_dragon(kind) {
-        remember_successful_attacker(world, mob, kind == crate::CINDERVANE);
+        remember_successful_attacker(
+            world,
+            mob,
+            kind,
+            damage_type,
+            amount,
+            health_lost + absorbed,
+        );
         crate::family::damage_accepted(world, mob);
         crate::roost::wake(mob, false, 600);
     }
     if kind == "saintsdragons:nulljaw" {
         crate::combat_nulljaw::damage_accepted(world, mob);
+    }
+    if kind == crate::taming::sylvestria::KIND && amount > 0.0 {
+        crate::combat_sylvestria::hurt(world, mob);
     }
     if matches!(kind, "saintsdragons:winged" | "saintsdragons:whettled") {
         crate::swarm::damage_accepted(mob);
@@ -512,7 +530,14 @@ pub(crate) fn projectile_owner_in_world(world: World<'_>, projectile: Entity<'_>
     }
 }
 
-fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>, cindervane: bool) {
+fn remember_successful_attacker(
+    world: World<'_>,
+    mob: Entity<'_>,
+    kind: &str,
+    damage_type: &str,
+    amount: f32,
+    damage_taken: f32,
+) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
     };
@@ -530,8 +555,33 @@ fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>, cindervane: b
             crate::advancements::award(attacker, "encounter_dragon", "encounter_dragon");
         }
         mobs.remember_attacker(mob, attacker);
-        if cindervane {
+        if kind == crate::CINDERVANE {
             crate::recovery::accepted_living_hit(mob);
+            // DragonEntity.hurt scores actual health and absorption lost, not raw damage.
+            if abilities::enemy(world, mob, attacker)
+                && let Some(uuid) = mobs.uuid(attacker)
+                && let Some(now) = world.game_time()
+            {
+                let severity = mobs
+                    .health(mob)
+                    .map_or(0.25, |(_, max)| encounters::severity(amount, max));
+                crate::senses::record_cindervane_damage(
+                    mob.id(),
+                    uuid,
+                    now,
+                    damage_taken,
+                    severity,
+                );
+            }
+        }
+        if matches!(kind, crate::CINDERVANE | "saintsdragons:volitans")
+            && let Some(hurt) = ai.last_hurt_by(mob)
+            && hurt.0 == attacker.id()
+        {
+            let projectile = damage_tag(damage_type, "minecraft:is_projectile")
+                || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true))
+                    == Some(true);
+            crate::senses::record_accepted_hit(mob.id(), hurt, projectile);
         }
         true
     };
@@ -610,6 +660,19 @@ pub fn hurt_final(
     match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
         Some(crate::ivy::KIND) => {
             crate::ivy::hurt_final(world, mob, damage_type, amount, lethal, absorption)
+        }
+        Some(kind) if crate::spawns::DRAGONS.contains(&kind) => {
+            let Some(health) = MOBS.get().and_then(|m| m.health(mob)) else {
+                return amount;
+            };
+            if health.0 > health.1 * 0.25 {
+                return amount;
+            }
+            bonuses(world, mob).incoming(
+                health,
+                amount,
+                damage_tag(damage_type, "minecraft:bypasses_invulnerability"),
+            )
         }
         _ => amount,
     }
@@ -716,6 +779,211 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
+// CindervaneTargetingBehaviour.Source, in descending order of precedence.
+const OWNER_HURT: u8 = 0;
+const OWNER_ATTACKED: u8 = 1;
+const PROTECT_BABY: u8 = 2;
+const PACK_DEFENSE: u8 = 3;
+const RETALIATION: u8 = 4;
+
+fn retention_range(priority: u8) -> f64 {
+    match priority {
+        PROTECT_BABY => 16.0,
+        PACK_DEFENSE => 36.0 * 2.0,
+        _ => FOLLOW_RANGE,
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum HitResponse {
+    Target(u64),
+    Investigate(u64),
+    Remembered,
+}
+
+fn retaliation_deferred(retained: Option<u8>, executing: bool) -> bool {
+    retained.is_some_and(|priority| priority < RETALIATION || executing)
+}
+
+// DragonTargetingBehaviour.pollRetaliation consumes an unseen traced shot
+// immediately. Other eligible hits wait until the current fight can yield.
+fn poll_retaliation(
+    events: &mut crate::senses::Retaliation,
+    stamp: i32,
+    tick: i32,
+    attacker_distance: Option<f64>,
+    unseen_shot: bool,
+    retained: Option<u8>,
+    executing: bool,
+) -> Option<HitResponse> {
+    let distance = attacker_distance?;
+    if unseen_shot {
+        let _ = events.poll(stamp, tick);
+        return None;
+    }
+    if retaliation_deferred(retained, executing) {
+        return None;
+    }
+    let age = events.poll(stamp, tick)?;
+    if distance <= FOLLOW_RANGE {
+        Some(HitResponse::Target(age))
+    } else if retained.is_none() {
+        Some(HitResponse::Investigate(age))
+    } else {
+        None
+    }
+}
+
+fn select_retaliation(
+    response: Option<(i32, HitResponse)>,
+    retained: Option<u8>,
+    executing: bool,
+    select: impl FnOnce(Option<i32>, bool) -> Option<i32>,
+) -> Option<(i32, HitResponse)> {
+    if retaliation_deferred(retained, executing) {
+        return None;
+    }
+    let fresh = response.as_ref().map(|(id, _)| *id);
+    // A fresh in-range hit and a retained retaliation both precede the
+    // recognition fallback, but neither overrides a stronger recent attacker.
+    let allow_remembered =
+        retained != Some(RETALIATION) && !matches!(response, Some((_, HitResponse::Target(_))));
+    if let Some(id) = select(fresh, allow_remembered)
+        && Some(id) != fresh
+    {
+        // Only the fresh attacker supplies a combat observation.
+        return Some((id, HitResponse::Remembered));
+    }
+    response
+}
+
+#[test]
+fn cindervane_ranks_deferred_damage_without_transferring_hit_evidence() {
+    let mut events = crate::senses::Retaliation::default();
+    let mut hits = encounters::Encounters::default();
+    hits.record([1; 16], 10, 12.0, 0.75);
+    hits.record([2; 16], 11, 1.0, 0.25);
+    let mut decide = |tick, retained| {
+        let response = poll_retaliation(&mut events, 11, tick, Some(8.0), false, retained, false)
+            .map(|action| (2, action));
+        select_retaliation(response, retained, false, |fresh, allow_remembered| {
+            assert!(!allow_remembered);
+            assert!(retained.is_none());
+            assert_eq!(fresh, Some(2));
+            hits.scan(i64::from(tick), true, false)?
+                .strongest(None, |id, _| Some(i32::from(id[0])))
+        })
+    };
+    assert_eq!(decide(11, Some(OWNER_HURT)), None);
+    assert_eq!(decide(15, None), Some((1, HitResponse::Remembered)));
+    assert_eq!(events.poll(11, 16), None);
+    assert_eq!(
+        select_retaliation(
+            Some((2, HitResponse::Target(4))),
+            None,
+            false,
+            |fresh, _| fresh
+        ),
+        Some((2, HitResponse::Target(4)))
+    );
+    assert_eq!(
+        select_retaliation(
+            Some((2, HitResponse::Target(100))),
+            None,
+            false,
+            |_, allow_remembered| {
+                assert!(!allow_remembered);
+                None
+            }
+        ),
+        Some((2, HitResponse::Target(100)))
+    );
+}
+
+#[test]
+fn cindervane_reacquires_after_owner_defense_without_replaying_a_stale_hit() {
+    let mut events = crate::senses::Retaliation::default();
+    let mut hits = encounters::Encounters::default();
+    hits.record([1; 16], 10, 8.0, 0.5);
+    let mut decide = |tick, retained, recognized: bool| {
+        let response = poll_retaliation(&mut events, 10, tick, Some(8.0), false, retained, false)
+            .map(|action| (1, action));
+        select_retaliation(response, retained, false, |fresh, allow_remembered| {
+            assert_eq!(fresh, None);
+            let scores = hits.scan(i64::from(tick), false, retained.is_some())?;
+            scores.select(None, fresh, allow_remembered, |id, incumbent, event| {
+                assert!(!incumbent && event.is_none());
+                recognized.then_some((i32::from(id[0]), 8.0))
+            })
+        })
+    };
+    assert_eq!(decide(10, Some(OWNER_HURT), true), None);
+    assert_eq!(decide(111, None, true), Some((1, HitResponse::Remembered)));
+    assert_eq!(decide(116, Some(RETALIATION), true), None);
+    assert_eq!(decide(117, None, false), None);
+    assert_eq!(decide(122, None, true), Some((1, HitResponse::Remembered)));
+}
+
+#[test]
+fn cindervane_defers_eligible_hits_until_retention_ends() {
+    let mut events = crate::senses::Retaliation::default();
+    let mut poll = |tick, distance, current, busy| {
+        poll_retaliation(&mut events, 20, tick, distance, false, current, busy)
+    };
+    assert_eq!(poll(20, None, None, false), None);
+    for priority in [OWNER_HURT, OWNER_ATTACKED, PROTECT_BABY, PACK_DEFENSE] {
+        assert_eq!(poll(21, Some(8.0), Some(priority), false), None);
+    }
+    assert_eq!(poll(22, Some(8.0), Some(RETALIATION), true), None);
+    assert_eq!(
+        poll(23, Some(8.0), Some(RETALIATION), false),
+        Some(HitResponse::Target(3))
+    );
+    assert_eq!(poll(24, Some(8.0), None, false), None);
+}
+
+#[test]
+fn cindervane_consumes_traced_shots_even_while_committed() {
+    let mut events = crate::senses::Retaliation::default();
+    assert_eq!(
+        poll_retaliation(&mut events, 20, 20, Some(8.0), true, Some(OWNER_HURT), true),
+        None
+    );
+    assert_eq!(events.poll(20, 21), None);
+    // Without a valid retained target, a running ability alone cannot defer the hit.
+    assert_eq!(
+        poll_retaliation(&mut events, 22, 23, Some(8.0), false, None, true),
+        Some(HitResponse::Target(1))
+    );
+}
+
+#[test]
+fn cindervane_distant_hit_is_only_a_lead_without_a_retained_target() {
+    let mut events = crate::senses::Retaliation::default();
+    let mut poll = |stamp, tick, distance, current| {
+        poll_retaliation(
+            &mut events,
+            stamp,
+            tick,
+            Some(distance),
+            false,
+            current,
+            false,
+        )
+    };
+    assert_eq!(
+        poll(20, 21, FOLLOW_RANGE, None),
+        Some(HitResponse::Target(1))
+    );
+    assert_eq!(poll(22, 23, 65.0, Some(RETALIATION)), None);
+    assert_eq!(poll(22, 24, 65.0, None), None);
+    assert_eq!(
+        poll(25, 125, 65.0, None),
+        Some(HitResponse::Investigate(100))
+    );
+    assert_eq!(poll(26, 127, 65.0, None), None);
+}
+
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     if phase != goal_phase::TICK {
@@ -733,49 +1001,161 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return false;
     }
-    let usable = |id| {
+    let target_distance = |id| {
         entities
             .with_entity(world, id, |target| {
-                abilities::enemy(world, mob, target)
-                    || (holding(mob, id) && !crate::abilities::impact_ally(world, mob, target))
+                if abilities::enemy(world, mob, target)
+                    || (holding(mob, id)
+                        && target.flags() & ENTITY_ALIVE != 0
+                        && !crate::abilities::impact_ally(world, mob, target))
+                {
+                    Some(distance(target.view()?.position, view.position))
+                } else {
+                    None
+                }
             })
-            .unwrap_or(false)
+            .flatten()
     };
-    if let Some(target) = ai.target(mob) {
-        let kept = usable(target)
-            && locate(world, target)
-                .is_some_and(|(at, _)| distance(at, view.position) <= FOLLOW_RANGE);
-        if !kept {
+    let retained = ai.target(mob).and_then(|target| {
+        let priority = crate::senses::ground_target_priority(mob);
+        if target_distance(target).is_some_and(|d| d <= retention_range(priority)) {
+            Some(priority)
+        } else {
             crate::senses::set_combat_target(ai, world, mob, None);
+            None
         }
-    }
-    if crate::taming::order_name(mob) != "stay"
-        && let Some(id) = crate::senses::owner_target(world, mob, true, usable)
-            .or_else(|| crate::senses::owner_attack(world, mob, usable))
+    });
+    let defend = |id, priority| {
+        let immediate = priority != PACK_DEFENSE || retained.is_none_or(|old| priority < old);
+        let busy = !immediate && recovery_ability_active(mob);
+        crate::senses::choose_ground_target(world, mob, id, priority, immediate, busy)
+    };
+    if let Some(event) =
+        crate::senses::cindervane_owner_defense(world, mob, view.position, FOLLOW_RANGE)
     {
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+        let priority = if event.hurt {
+            OWNER_HURT
+        } else {
+            OWNER_ATTACKED
+        };
+        let previous = ai.target(mob);
+        if defend(event.target, priority) {
+            crate::senses::remember_retaliation(world, mob, previous, event.age);
+        }
         return false;
     }
-    if let Some((protecting, threat)) = crate::cindervane_wild::defend(world, mob) {
-        if let Some(threat) = threat {
-            crate::senses::set_combat_target(ai, world, mob, Some(threat));
-            return false;
-        }
-        if protecting {
-            crate::senses::set_combat_target(ai, world, mob, None);
-            return false;
-        }
-    }
-    if !crate::taming::is_tamed(mob) && crate::cindervane_wild::protecting(mob.id()) {
+    let defense = crate::cindervane_wild::defend(world, mob);
+    if let Some((protecting, Some(threat))) = defense {
+        defend(
+            threat,
+            if protecting {
+                PROTECT_BABY
+            } else {
+                PACK_DEFENSE
+            },
+        );
         return false;
     }
-    if let Some((attacker, timestamp)) = ai.last_hurt_by(mob) {
-        let new = with_combat(mob, |c| c.last_hurt.replace(timestamp) != Some(timestamp));
-        if new && usable(attacker) {
-            crate::senses::set_combat_target(ai, world, mob, Some(attacker));
+    // Protecting babies without an active threat still permits self-defense.
+    let last = ai
+        .last_hurt_by(mob)
+        .and_then(|hurt| mob.age().map(|tick| (hurt, tick)));
+    let (pending, executing) = with_combat(mob, |c| {
+        let pending =
+            last.filter(|(hurt, tick)| c.retaliation.pending_age(hurt.1, *tick).is_some());
+        (pending, c.abilities.busy() || c.abilities.fire_active())
+    });
+    let response = pending.and_then(|(hurt, tick)| {
+        let range = target_distance(hurt.0);
+        let unseen_shot =
+            range.is_some() && crate::senses::retaliation_attacker(world, mob, hurt).is_none();
+        with_combat(mob, |c| {
+            poll_retaliation(
+                &mut c.retaliation,
+                hurt.1,
+                tick,
+                range,
+                unseen_shot,
+                retained,
+                executing,
+            )
+        })
+        .map(|action| (hurt.0, action))
+    });
+    if let Some((id, action)) =
+        select_retaliation(response, retained, executing, |fresh, allow_remembered| {
+            crate::senses::strongest_cindervane_attacker(world, mob, fresh, last, allow_remembered)
+        })
+    {
+        if let HitResponse::Investigate(age) = action {
+            crate::senses::note_distant_hit(world, mob, id, age);
+        } else {
+            let previous = ai.target(mob);
+            if crate::senses::choose_ground_target(world, mob, id, RETALIATION, true, false)
+                && let HitResponse::Target(age) = action
+            {
+                crate::senses::remember_retaliation(world, mob, previous, age);
+            }
         }
+        return false;
+    }
+    if defense == Some((true, None))
+        && retained.is_some_and(|priority| priority > OWNER_ATTACKED && priority != RETALIATION)
+    {
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     false
+}
+
+/// CindervaneBrain runs escape in CORE alongside FIGHT. Our escape and
+/// combat goals both claim movement: yield only for the committed bite or
+/// when a visible target is in reach and the bite can actually start.
+/// A distant target or a cooldown must not trap this dragon underwater.
+pub(crate) fn water_bite_claims_movement(
+    world: World<'_>,
+    mob: Entity<'_>,
+    position: [f64; 3],
+) -> bool {
+    if active_attack(mob) == Some(Attack::Bite) {
+        return true;
+    }
+    let Some(target) = MOB_AI.get().and_then(|ai| ai.target(mob)) else {
+        return false;
+    };
+    let Some((at, width)) = locate(world, target) else {
+        return false;
+    };
+    let gap = (distance(at, position) - (WIDTH + width) * 0.5).max(0.0);
+    if !with_combat(mob, |c| {
+        c.abilities
+            .ready_ground_bite(moddedmc_api::tick_count(), gap)
+            .is_some()
+    }) {
+        return false;
+    }
+    let Some(center) = ENTITIES
+        .get()
+        .and_then(|entities| entities.with_entity(world, target, |e| e.body()))
+        .flatten()
+        .map(|b| std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5))
+    else {
+        return false;
+    };
+    clear_attack_line(world, mob, position, center)
+}
+
+fn clear_attack_line(
+    world: World<'_>,
+    mob: Entity<'_>,
+    position: [f64; 3],
+    center: [f64; 3],
+) -> bool {
+    let origin = mob.body().map_or(position, |b| {
+        std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
+    });
+    world
+        .raycast(origin, center, Some(mob.id()))
+        .is_some_and(|(block, _)| block.is_none())
 }
 
 pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -825,7 +1205,10 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         with_combat(mob, |c| c.abilities = attacks);
         return;
     }
-    let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || air::water(world, position);
+    let wet = mob.water_contact().map_or_else(
+        || mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || air::water(world, position),
+        |(in_water, _, _)| in_water,
+    );
     if wet || target.is_none() {
         attacks.end_ai_fire();
     }
@@ -871,12 +1254,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     else {
         return;
     };
-    let origin = mob.body().map_or(position, |b| {
-        std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
-    });
-    let visible = world
-        .raycast(origin, center, Some(mob.id()))
-        .is_some_and(|(block, _)| block.is_none());
+    let visible = clear_attack_line(world, mob, position, center);
     if let Some(view) = mob.view() {
         let mut course = with_combat(mob, |c| std::mem::take(&mut c.air));
         let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
@@ -923,6 +1301,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             false
         }
     });
+    let bite_only = wet || crate::hunt::bite_only(world, mob, target);
     if gap <= TURN_RANGE && dx * dx + dz * dz > 1.0e-6 {
         let toward = dz.atan2(dx).to_degrees() as f32 - 90.0;
         let turned = yaw + (wrap(toward - yaw)).clamp(-TURN_DEGREES, TURN_DEGREES);
@@ -936,7 +1315,12 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     // `SetWalkTargetToAttackTargetBehaviour`: walk until within the stop range.
     let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, target, at, width);
     let movement_gap = (distance(anchor, position) - (WIDTH + anchor_width) * 0.5).max(0.0);
-    if movement_gap > MELEE_STOP_RANGE || !visible {
+    let stop_range = if bite_only {
+        abilities::GROUND_BITE_RANGE
+    } else {
+        MELEE_STOP_RANGE
+    };
+    if movement_gap > stop_range || !visible {
         let repath = with_combat(mob, |c| {
             c.repath -= 1;
             if c.repath > 0 {
@@ -950,6 +1334,24 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         }
     } else {
         ai.stop(mob);
+    }
+    // Release order matters: a passive hunt or a water fight cannot
+    // open with Fire Body or fall through to the normal attack scorer.
+    if bite_only {
+        let now = moddedmc_api::tick_count();
+        let started = with_combat(mob, |c| {
+            c.abilities.update_ai_fire(now, gap, visible, wet, false);
+            if c.decision > 0 {
+                c.decision -= 1;
+                return false;
+            }
+            visible && c.abilities.ground_bite(now, target, gap)
+        });
+        if started {
+            crate::audio::attack(world, mob, Attack::Bite);
+            ai.stop(mob);
+        }
+        return;
     }
     let nearby_enemies = mob.body().map_or(1, |body| {
         let min = std::array::from_fn(|i| body.min[i] - if i == 1 { 4.0 } else { 6.5 });

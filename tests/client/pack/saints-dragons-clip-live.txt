@@ -1,0 +1,52 @@
+# Original 1.0.0c assets and MODDEDMC_TESTKIT_RIGS=1. Only the real mob writes its display.
+seed 3783
+area -12 145 -14 12 162 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -12 10 149 6 minecraft:smooth_stone
+cmd fill -10 150 -12 10 160 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-10.5],"yaw":0,"pitch":0}
+cmd saintsdragons spawn sylvestria 0 150 0
+expect saintsdragons:sylvestria: spawned \d+
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},limit=1] add live_syl
+cmd tp @e[tag=live_syl,limit=1] 0.5 150 0.5 0 0
+client-step 8 wait_ticks {"ticks":8}
+cmd tag @e[type=minecraft:item_display,nbt={item:{id:"saintsdragons:sylvestria_display"}},limit=1] add live_body
+cmd data get entity @e[tag=live_body,limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clips".movement
+expect following entity data: ["']animation\.sylvestria\.(idle|walk|run|prowl)["']
+client assert_item_displays {"pos":[0,150,0],"display_radius":5,"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client screenshot {"name":"syl-alive","hide_hud":true}
+cmd damage @e[tag=live_syl,limit=1] 10000 minecraft:generic
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity @e[tag=live_body,limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clip"
+expect following entity data: ["']animation\.sylvestria\.die["']
+cmd data get entity @e[tag=live_body,limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clips".interaction
+expect following entity data: ["']animation\.sylvestria\.die["']
+cmd execute as @e[tag=live_body,limit=1] unless data entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".movement unless data entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".flight
+expect ^Test passed
+client assert_item_displays {"pos":[0,150,0],"display_radius":5,"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client screenshot {"name":"syl-falling","hide_hud":true}
+# The last key is at 22.5 ticks. The same display must hold through the 51-tick sound.
+client-step 23 wait_ticks {"ticks":23}
+cmd data get entity @e[tag=live_body,limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clips".interaction
+expect following entity data: ["']animation\.sylvestria\.die["']
+client assert_item_displays {"pos":[0,150,0],"display_radius":5,"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client screenshot {"name":"syl-held","hide_hud":true}
+client-step 18 wait_ticks {"ticks":18}
+cmd execute if entity @e[tag=live_body,limit=1]
+expect ^Test passed
+client assert_item_displays {"pos":[0,150,0],"display_radius":5,"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client screenshot {"name":"syl-late","hide_hud":true}
+client-step 5 wait_ticks {"ticks":5}
+cmd execute unless entity @e[tag=live_body]
+expect ^Test passed
+client assert_item_displays {"pos":[0,150,0],"display_radius":8,"model":"saintsdragons:sylvestria_display","count":0,"rig":true}
+client screenshot {"name":"syl-removed","hide_hud":true}
+client assert_no_render_errors
+stop

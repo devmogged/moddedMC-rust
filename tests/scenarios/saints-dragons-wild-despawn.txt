@@ -1,0 +1,80 @@
+# DragonEntity.checkDespawn. Start in a fresh frozen world. The marked Stegonauts
+# carry the spawner's saved compound at the actual spawn time (game tick zero).
+# NoAI keeps them stationary while the normal dragon lifecycle runs. All five
+# share a force-loaded chunk, including the ordinary unmarked summon.
+mods target/mods/saints-dragons.mmc
+start frozen
+await 30 moddedmc: loaded saints-dragons
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1032 1032
+await-cmd 60 \bWILD_LOADED$ && execute if loaded 1032 244 1032 unless entity @a run say WILD_LOADED
+cmd fill 1024 242 1024 1039 250 1039 minecraft:air
+cmd fill 1024 242 1024 1039 242 1039 minecraft:stone
+cmd fill 1030 243 1024 1039 243 1039 minecraft:stone
+cmd fill 1030 180 1030 1034 184 1034 minecraft:air
+cmd fill 1030 179 1030 1034 179 1034 minecraft:stone
+await-cmd 15 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd summon saintsdragons:stegonaut 1032.5 244 1032.5 {UUID:[I;6000,0,0,1],Tags:["wd_edge"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,data:{"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:0L}}}
+cmd summon saintsdragons:stegonaut 1026.5 243 1032.5 {UUID:[I;6000,0,0,2],Tags:["wd_near"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,data:{"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:0L}}}
+cmd summon saintsdragons:stegonaut 1037.5 244 1032.5 {UUID:[I;6000,0,0,3],Tags:["wd_named"],CustomName:"Ember",NoAI:1b,NoGravity:1b,PersistenceRequired:1b,data:{"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:0L}}}
+cmd summon saintsdragons:stegonaut 1032.5 244 1026.5 {UUID:[I;6000,0,0,4],Tags:["wd_stunted"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:20000,stunted:1b},"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:0L}}}
+cmd summon saintsdragons:stegonaut 1032.5 244 1037.5 {UUID:[I;6000,0,0,5],Tags:["wd_plain"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+await-cmd 15 ^Test passed\. Count: 5$ && execute if entity @e[nbt={NoAI:1b,NoGravity:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"saintsdragons:stegonaut"}}}]
+await-cmd 15 ^Test passed\. Count: 4$ && execute if entity @e[nbt={data:{"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:0L}}}]
+await-cmd 15 \bWILD_CONTROLS$ && execute if entity @e[tag=wd_named,nbt={CustomName:"Ember"}] if entity @e[tag=wd_stunted,nbt={data:{"saintsdragons:growth":{stunted:1b}}}] if entity @e[tag=wd_plain] unless data entity @e[tag=wd_plain,limit=1] data."saintsdragons:wild_spawn" run say WILD_CONTROLS
+await-cmd 15 ^Completed overworld game time 64001: 0 tick\(s\)$ && tick query completed 64001
+cmd tick step 1
+await-cmd 15 ^Completed overworld game time 64002: 1 tick\(s\)$ && tick query completed 64002
+await-cmd 15 ^The game time is 1 tick\(s\)$ && time query gametime
+# Growth protection permanently clears the mark on the first lifecycle tick.
+await-cmd 15 \bWILD_STUNTED$ && execute if entity @e[tag=wd_stunted,nbt={UUID:[I;6000,0,0,4],data:{"saintsdragons:growth":{stunted:1b}}}] unless data entity @e[tag=wd_stunted,limit=1] data."saintsdragons:wild_spawn" run say WILD_STUNTED
+cmd tick sprint 5998t
+await-cmd 180 ^Completed overworld game time 64003: 5999 tick\(s\)$ && tick query completed 64003
+await-cmd 15 ^The game time is 5999 tick\(s\)$ && time query gametime
+await-cmd 15 \bWILD_5999$ && execute unless entity @a if entity @e[tag=wd_edge,nbt={UUID:[I;6000,0,0,1],data:{"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:0L}}}] if entity @e[tag=wd_near,nbt={UUID:[I;6000,0,0,2],data:{"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:0L}}}] run say WILD_5999
+
+# At the deadline the live player is exactly 64 blocks below wd_edge.
+# wd_near is inside the sphere (63^2 + 6^2 = 4005). Neither can move.
+botstart wd_keeper
+await 30 \[bot\] joined as wd_keeper
+bot physics manual
+await 15 \[bot\] did: physics manual
+cmd gamemode survival wd_keeper
+cmd tp wd_keeper 1032.5 180 1032.5
+await 20 Teleported wd_keeper
+await-cmd 20 \bWILD_RADIUS$ && execute if entity @a[name=wd_keeper,gamemode=survival,x=1032.5,y=180,z=1032.5,distance=..0,nbt={Health:20f}] if entity @e[tag=wd_edge,x=1032.5,y=244,z=1032.5,distance=..0] if entity @e[tag=wd_near,x=1026.5,y=243,z=1032.5,distance=..0] run say WILD_RADIUS
+await-cmd 15 ^The game time is 5999 tick\(s\)$ && time query gametime
+cmd tick step 1
+await-cmd 15 ^Completed overworld game time 64004: 6000 tick\(s\)$ && tick query completed 64004
+await-cmd 15 ^The game time is 6000 tick\(s\)$ && time query gametime
+await-cmd 15 \bWILD_6000$ && execute if entity @a[name=wd_keeper,gamemode=survival,x=1032.5,y=180,z=1032.5,distance=..0,nbt={Health:20f}] unless entity @e[tag=wd_edge] unless entity @e[nbt={UUID:[I;6000,0,0,1]}] if entity @e[tag=wd_near,nbt={UUID:[I;6000,0,0,2],data:{"saintsdragons:wild_spawn":{WildDespawns:1b}}}] run say WILD_6000
+await-cmd 15 following entity data: 6000L$ && data get entity @e[tag=wd_near,limit=1] data."saintsdragons:wild_spawn".LastPlayerNearTime
+await-cmd 15 \bWILD_KEPT$ && execute if entity @e[tag=wd_named,nbt={UUID:[I;6000,0,0,3],CustomName:"Ember"}] unless data entity @e[tag=wd_named,limit=1] data."saintsdragons:wild_spawn" if entity @e[tag=wd_stunted] if entity @e[tag=wd_plain] run say WILD_KEPT
+bot quit
+await-cmd 30 \bWILD_ALONE$ && execute unless entity @a run say WILD_ALONE
+cmd save-all flush
+await 90 Saved the game
+stop
+
+# Reload the same actors without re-marking or moving them. Only wd_near
+# remains armed. Its fresh 6000-tick absence must elapse in full.
+start frozen
+await 30 moddedmc: loaded saints-dragons
+cmd forceload add 1032 1032
+await-cmd 60 \bWILD_REOPEN$ && execute if loaded 1032 244 1032 unless entity @a unless entity @e[tag=wd_edge] if entity @e[tag=wd_near,nbt={UUID:[I;6000,0,0,2],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:6000L}}}] run say WILD_REOPEN
+await-cmd 15 ^Completed overworld game time 64005: 6000 tick\(s\)$ && tick query completed 64005
+await-cmd 15 ^The game time is 6000 tick\(s\)$ && time query gametime
+cmd tick sprint 5999t
+await-cmd 180 ^Completed overworld game time 64006: 11999 tick\(s\)$ && tick query completed 64006
+await-cmd 15 ^The game time is 11999 tick\(s\)$ && time query gametime
+await-cmd 15 \bWILD_11999$ && execute unless entity @a if entity @e[tag=wd_near,nbt={UUID:[I;6000,0,0,2],data:{"saintsdragons:wild_spawn":{WildDespawns:1b,LastPlayerNearTime:6000L}}}] run say WILD_11999
+cmd tick step 1
+await-cmd 15 ^Completed overworld game time 64007: 12000 tick\(s\)$ && tick query completed 64007
+await-cmd 15 ^The game time is 12000 tick\(s\)$ && time query gametime
+await-cmd 15 \bWILD_12000$ && execute unless entity @e[tag=wd_near] unless entity @e[nbt={UUID:[I;6000,0,0,2]}] unless entity @e[tag=wd_edge] if entity @e[tag=wd_named,nbt={UUID:[I;6000,0,0,3],CustomName:"Ember"}] if entity @e[tag=wd_stunted,nbt={UUID:[I;6000,0,0,4],data:{"saintsdragons:growth":{stunted:1b}}}] if entity @e[tag=wd_plain,nbt={UUID:[I;6000,0,0,5]}] run say WILD_12000
+await-cmd 15 ^Test passed\. Count: 3$ && execute if entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}}]
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

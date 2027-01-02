@@ -63,9 +63,7 @@ expect You forcibly pluck a scale from Cindervane
 cmd cindervane find 1025 160 1025
 wait 0.5
 expect health=75.0
-cmd data get entity tester Inventory[{Slot:-106b}].components
-wait 0.5
-expect minecraft:damage: 1, minecraft:max_damage: 64
+await-cmd 5 entity data: 1$ && data get entity tester Inventory[{Slot:-106b,id:"saintsdragons:scale_plucker"}].components."minecraft:damage"
 bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect already been forcibly plucked
@@ -75,9 +73,7 @@ bot use-entity ravager 1025.5 160 1025.5 off
 bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.2
 expect Brushing raised the dragon.s happiness
-cmd data get entity tester Inventory[{Slot:-106b}].components
-wait 0.5
-expect minecraft:damage: 1, minecraft:max_damage: 256
+await-cmd 5 entity data: 1$ && data get entity tester Inventory[{Slot:-106b,id:"saintsdragons:golden_dragon_brush"}].components."minecraft:damage"
 cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_brush[minecraft:unbreakable={},minecraft:damage=1]
 wait 0.5
 bot use-entity ravager 1025.5 160 1025.5 off
@@ -99,5 +95,40 @@ expect state=tamed
 bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect already been forcibly plucked
+# Only changes to default components appear in saved stacks. Verify ModItems'
+# 256 and 64 durability by using the last two points on two fresh dragons.
+cmd gamemode creative tester
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+cmd tp tester 1019.5 160 1027.5
+cmd summon minecraft:ravager 1019.5 160 1025.5 {NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+bot expect entity-within 10 minecraft:ravager near 1019.5 160 1025.5 within 1 count 1
+await 15 expect entity ok minecraft:ravager
+bot use-entity ravager 1019.5 160 1025.5 off
+await 5 Dragon tamed
+cmd tp tester 1031.5 160 1027.5
+cmd summon minecraft:ravager 1031.5 160 1025.5 {NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+bot expect entity-within 10 minecraft:ravager near 1031.5 160 1025.5 within 1 count 1
+await 15 expect entity ok minecraft:ravager
+bot use-entity ravager 1031.5 160 1025.5 off
+await 5 Dragon tamed
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with saintsdragons:golden_dragon_brush[minecraft:damage=254]
+cmd item replace entity tester weapon.offhand with saintsdragons:scale_plucker[minecraft:damage=62]
+await-cmd 5 entity data: 62$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+bot use-entity ravager 1031.5 160 1025.5 main
+await 5 Brushed off (6|7|8|9|10) scales
+await-cmd 5 entity data: 255$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot use-entity ravager 1031.5 160 1025.5 off
+await 5 You forcibly pluck a scale
+await-cmd 5 entity data: 63$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+cmd tp tester 1019.5 160 1027.5
+await 5 Teleported tester
+bot use-entity ravager 1019.5 160 1025.5 main
+await 5 Brushed off (6|7|8|9|10) scales
+await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]
+bot use-entity ravager 1019.5 160 1025.5 off
+await 5 You forcibly pluck a scale
+await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:-106b}]
 bot quit
 stop

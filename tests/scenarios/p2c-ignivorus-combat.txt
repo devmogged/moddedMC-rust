@@ -1,16 +1,16 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 45 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 121 1033.5
-cmd forceload add 1007 1007 1051 1057
-wait 12
-cmd fill 1007 119 1007 1051 119 1057 minecraft:stone
+cmd forceload add 1007 1007 1051 1073
+await-cmd 60 ^Test passed && execute if loaded 1007 100 1007 if loaded 1051 100 1007 if loaded 1007 100 1073 if loaded 1051 100 1073
+cmd fill 1007 119 1007 1051 119 1073 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd fill 1007 120 1007 1051 129 1057 minecraft:air
+cmd fill 1007 120 1007 1051 129 1073 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd time set noon
 await 10 Set minecraft:overworld to 6000
@@ -23,25 +23,27 @@ cmd data get entity @e[tag=ignivorus_probe,limit=1] Health
 wait 0.5
 expect has the following entity data: 450(?:\.0+)?f
 cmd tp @e[tag=ignivorus_probe,limit=1] 1025.5 120 1025.5 0 0
-cmd summon minecraft:iron_golem 1025.5 120 1028.25 {NoAI:1b,Tags:["ignivorus_target"]}
+# DragonEntity.isAlly excludes village defenders. Use a hostile with the same 100 HP.
+cmd summon minecraft:husk 1025.5 120 1031.0 {NoAI:1b,attributes:[{id:"minecraft:max_health",base:100d},{id:"minecraft:armor",base:0d},{id:"minecraft:knockback_resistance",base:1d}],Health:100f,Tags:["ignivorus_target"]}
 wait 0.25
 cmd damage @e[tag=ignivorus_probe,limit=1] 1 minecraft:mob_attack by @e[tag=ignivorus_target,limit=1]
-wait 1.4
-cmd data get entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".last
-cmd data get entity @e[tag=ignivorus_target,limit=1] Health
-wait 0.5
-expect has the following entity data: "(Slam|Bite)"
-expect Iron Golem has the following entity data: [0-9]{1,2}(?:\.[0-9]+)?f
+await 10 Applied 1 damage to Ravager
+await-cmd 45 has the following entity data: "(Slam|Bite)" && data get entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".last
+await-cmd 45 Husk has the following entity data: [0-9]{1,2}(?:\.[0-9]+)?f && data get entity @e[tag=ignivorus_target,limit=1] Health
 cmd tick freeze
 await 10 The game is frozen
 # Keep the observing player out of the native projectile's flight path.
-cmd tp tester 1036.5 121 1033.5
+cmd tp tester 1032.5 123 1059.5
 cmd data modify entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".next_decision set value 2147483647L
 cmd data remove entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".attack
 cmd tp @e[tag=ignivorus_probe,limit=1] 1025.5 120 1025.5 0 0
-cmd tp @e[tag=ignivorus_target,limit=1] 1025.5 120 1048.5
-cmd data merge entity @e[tag=ignivorus_target,limit=1] {Health:100f}
-cmd summon minecraft:iron_golem 1031.5 120 1048.5 {NoAI:1b,Tags:["ignivorus_blast_probe"]}
+cmd tp @e[tag=ignivorus_target,limit=1] 1025.5 124.5 1064.5
+cmd data merge entity @e[tag=ignivorus_target,limit=1] {NoGravity:1b,Health:100f,Motion:[0.0d,0.0d,0.0d],Fire:0s}
+cmd summon minecraft:husk 1031.5 124.5 1064.5 {NoAI:1b,NoGravity:1b,attributes:[{id:"minecraft:max_health",base:100d},{id:"minecraft:armor",base:0d},{id:"minecraft:knockback_resistance",base:1d}],Health:100f,Tags:["ignivorus_blast_probe"]}
+# Keep the target still at 39 blocks to leave the level-one cast room to turn.
+# Equidistant village defender is excluded from the level-one impact.
+cmd summon minecraft:iron_golem 1019.5 124.5 1064.5 {NoAI:1b,NoGravity:1b,Tags:["blast_ally"]}
+await 10 Summoned new Iron Golem
 cmd data modify entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".phase_two set value 1b
 cmd data modify entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".charge set value 3
 cmd data modify entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".age set value 0
@@ -49,12 +51,21 @@ cmd data modify entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:igniv
 cmd data get entity @e[tag=ignivorus_probe,limit=1] data."saintsdragons:ignivorus_combat".attack
 wait 0.5
 expect has the following entity data: "Fireball"
+# Check two hostiles and the protected village defender at the same
+# health before the cast. The stationary airborne fixture avoids a
+# last-tick alignment veto; a shoot cue alone doesn't prove impact.
+await-cmd 5 Husk has the following entity data: 100(?:\.0+)?f && data get entity @e[tag=ignivorus_target,limit=1] Health
+await-cmd 5 Husk has the following entity data: 100(?:\.0+)?f && data get entity @e[tag=ignivorus_blast_probe,limit=1] Health
+await-cmd 5 Iron Golem has the following entity data: 100(?:\.0+)?f && data get entity @e[tag=blast_ally,limit=1] Health
+cmd tick sprint 34t
+await-all 90 commands\.tick\.sprint\.report && \[bot\] entity sound: saintsdragons:ignivorus_level1_shoots && \[bot\] sound: entity\.generic\.explode
+# Level one: radius eight, 70 immediate damage. Check before another
+# combat decision or a second burn tick can contaminate the result.
+await-cmd 5 Husk has the following entity data: (?:29|30)(?:\.0+)?f && data get entity @e[tag=ignivorus_target,limit=1] Health
+await-cmd 5 Husk has the following entity data: (?:29|30)(?:\.0+)?f && data get entity @e[tag=ignivorus_blast_probe,limit=1] Health
+await-cmd 5 Iron Golem has the following entity data: 100(?:\.0+)?f && data get entity @e[tag=blast_ally,limit=1] Health
 cmd tick unfreeze
 await 10 The game is running normally
-wait 3
-cmd data get entity @e[tag=ignivorus_blast_probe,limit=1] Health
-wait 0.5
-expect Iron Golem has the following entity data: (?:[0-2]?[0-9]|30)(?:\.0+)?f
-reject (?i)panic|panicked
+reject-log (?i)panic|panicked|failed to register|\[bot\] error
 bot quit
 stop

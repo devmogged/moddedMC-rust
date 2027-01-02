@@ -4,52 +4,84 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1025.5 100 1028.5
 cmd forceload add 1007 1007 1043 1043
-wait 5
+await-cmd 60 ^Test passed && execute if loaded 1007 99 1007 if loaded 1007 99 1043 if loaded 1043 99 1007 if loaded 1043 99 1043
 cmd fill 1007 99 1007 1043 99 1043 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1007 100 1007 1043 110 1043 minecraft:air
 await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 100 1028.5
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1028\.5
 cmd saintsdragons spawn volitans 1025 100 1025
-await 30 saintsdragons:volitans: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},sort=nearest,limit=1] add burrow_probe
+await-all 45 saintsdragons:volitans: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025.5,y=100,z=1025.5,distance=..6,sort=nearest,limit=1] add burrow_probe
+await 10 Added tag
+cmd tick freeze
+await 8 The game is frozen
 cmd tp @e[tag=burrow_probe,limit=1] 1025.5 100 1025.5 0 0
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
 wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
-wait 0.5
-expect Dragon tamed\.
+await 15 Dragon tamed\.
 cmd item replace entity tester weapon.offhand with minecraft:air
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+bot expect inventory-within 10 slot 36 minecraft:saddle 1
+await 15 expect inventory ok slot 36 (?:minecraft:)?saddle 1
 bot use-entity ravager 1025.5 100 1025.5 main
-wait 0.75
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 expect inventory ok slot 36 (?:minecraft:)?air 0
+cmd tick unfreeze
+await 8 The game is running normally
+bot use-entity ravager 1025.5 100 1025.5 main
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=burrow_probe]
+# Let any landing recovery finish before rider input.
+cmd tick sprint 30t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=burrow_probe]
 bot expect riding ravager
 wait 0.5
 expect \[bot\] expect riding ok ravager
 bot input none
 cmd summon minecraft:iron_golem 1031.5 100 1025.5 {NoAI:1b,Tags:["burst_probe"]}
 await 10 Summoned new Iron Golem
+cmd summon minecraft:husk 1019.5 100 1025.5 {NoAI:1b,Health:100.0f,attributes:[{id:"minecraft:max_health",base:100.0d}],Tags:["burst_hostile"]}
+await 10 Summoned new Husk
+await-cmd 10 ^Test passed && execute if entity @e[tag=burst_probe,nbt={Health:100.0f}] if entity @e[tag=burst_hostile,nbt={Health:100.0f}]
 bot action saintsdragons:ability_secondary pressed
 bot action saintsdragons:ability_secondary released
-wait 1
+await 10 \[bot\] entity sound: saintsdragons:volitans_enter_burrow
+cmd tick sprint 20t
+await 30 commands\.tick\.sprint\.report
 await-cmd 5 has the following entity data: "?burrow"? && data get entity @e[tag=burrow_probe,limit=1] data."saintsdragons:volitans_combat".last
+# Bracket the 28-tick burst while both the server and world are running.
+cmd tick rate 5
 bot action saintsdragons:ability_secondary pressed
 bot action saintsdragons:ability_secondary released
-wait 0.25
+await 10 \[bot\] entity sound: saintsdragons:volitans_burrow_exit
 bot action moddedmc:double_tap/forward pressed
-wait 2
-cmd execute if entity @e[tag=burrow_probe,x=1025.5,y=100,z=1025.5,distance=..2]
-wait 0.5
-expect Test passed
+await 10 \[bot\] did: action moddedmc:double_tap/forward pressed
+cmd tick sprint 15t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if entity @e[tag=burst_probe,nbt={Health:100.0f}] if entity @e[tag=burst_hostile,nbt={Health:100.0f}]
+cmd tick sprint 20t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=burrow_probe,x=1025.5,y=100,z=1025.5,distance=..2]
+await-cmd 5 Husk has the following entity data: [0-9]{1,2}(?:\.[0-9]+)?f$ && data get entity @e[tag=burst_hostile,limit=1] Health
 await-cmd 5 Iron Golem has the following entity data: [0-9]{1,2}(?:\.[0-9]+)?f && data get entity @e[tag=burst_probe,limit=1] Health
-wait 2
+await-cmd 10 ^Test passed && execute as @e[tag=burst_probe,limit=1] on attacker if entity @s[tag=burrow_probe]
+cmd tick rate 20
+cmd tick sprint 40t
+await 30 commands\.tick\.sprint\.report
 # An attack started during a dash is admitted by the release's independent
 # movement and action controllers. Backward dash travels away from the target.
 bot action moddedmc:double_tap/back pressed
+await 10 \[bot\] entity sound: saintsdragons:volitans_dash_backwards
 bot action moddedmc:mounted_attack pressed
 await-cmd 5 has the following entity data: "?bite"? && data get entity @e[tag=burrow_probe,limit=1] data."saintsdragons:volitans_combat".last
 reject (?i)panic|panicked|\[bot\] error

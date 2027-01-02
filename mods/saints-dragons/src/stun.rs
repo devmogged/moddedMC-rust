@@ -1,11 +1,6 @@
 //! 0.9.88 `DragonTamingStunComponent`: Atroxiia, Ignivorus, Raevyx and Volitans are tamed by
 //! weakening them to their stun health and feeding them while they are held down.
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, PoisonError},
-};
-
 use moddedmc_api::{
     abi::EntityBody,
     content::World,
@@ -13,7 +8,6 @@ use moddedmc_api::{
     entities::Entity,
     interaction::{UseMob, UseResult},
     mob_ai::goal_phase,
-    tick_count,
 };
 use serde::{Deserialize, Serialize};
 
@@ -162,26 +156,16 @@ impl Stun {
     }
 }
 
-#[derive(Default)]
-struct State {
-    fed: HashMap<i32, u64>,
-}
-
-static STATE: Mutex<Option<State>> = Mutex::new(None);
-
-fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    f(STATE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_or_insert_default())
-}
-
 fn profile(kind: &str) -> Option<&'static Profile> {
     PROFILES.iter().find(|profile| profile.kind == kind)
 }
 
 pub fn uses_stun(species: &str) -> bool {
     profile(&format!("saintsdragons:{species}")).is_some()
+}
+
+pub(crate) fn taming_stunned(mob: Entity<'_>) -> bool {
+    Stun::load(mob).is_some()
 }
 
 pub(crate) fn volitans_stunned(mob: Entity<'_>) -> bool {
@@ -231,10 +215,6 @@ fn threshold(profile: &Profile, max: f32) -> f32 {
     };
     (crate::dragon_config::extra(profile.kind, "taming_stun_health", f64::from(fallback)) as f32)
         .clamp(0.0, max)
-}
-
-pub fn forget(id: i32) {
-    with(|state| state.fed.remove(&id));
 }
 
 fn clear_stun(mob: Entity<'_>) {
@@ -436,11 +416,23 @@ fn chance(profile: &Profile, item: &str) -> f64 {
         )
 }
 
-// RaevyxInteractionHandler.java:72-94, 234-259 checks food after consumption, as does
-// AtroxiiaInteractionHandler.java:78-97 for wild dragons (the tamed path at 256-258 checks before).
+// In 1.0.0c only tamed Atroxiia captures the food before payment.
+// The other adult handlers inspect the remaining stack, which may be empty.
 fn adult_food<'a>(kind: &str, tamed: bool, item: &'a str, remaining: u32) -> &'a str {
-    let after = kind == "saintsdragons:raevyx" || (kind == "saintsdragons:atroxiia" && !tamed);
-    if after && remaining == 0 { "" } else { item }
+    if remaining == 0 && !(tamed && kind == "saintsdragons:atroxiia") {
+        ""
+    } else {
+        item
+    }
+}
+
+fn adult_heal(profile: &Profile, food: &str) -> f32 {
+    let (normal, hearty, beef) = profile.heals;
+    match food {
+        taming::HEARTY_MEAL => hearty,
+        "minecraft:beef" => beef,
+        _ => normal,
+    }
 }
 
 /// The interaction handlers' food branch for the stun species. None leaves the click to the
@@ -451,19 +443,17 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !TAGS.get()?.contains("item", profile.foods, item) {
         return None;
     }
-    // shortcut: baby food taming and growth are a separate mechanic; babies ignore food here.
+    // Taming dispatches juvenile care to baby::interact before this adult handler.
     if crate::eggs::is_juvenile(mob) {
         return None;
     }
     let (health, max) = mobs.health(mob)?;
-    let now = tick_count();
     let tamed = taming::is_tamed(mob);
     let volitans = profile.kind == "saintsdragons:volitans";
     let ignivorus = profile.kind == "saintsdragons:ignivorus";
     let atroxiia = profile.kind == "saintsdragons:atroxiia";
     let raevyx = profile.kind == "saintsdragons:raevyx";
-    let shared_cooldown = volitans || ignivorus || atroxiia || raevyx;
-    if shared_cooldown && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
+    if tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
         return None;
     }
     let legacy = crate::dragon_config::legacy_taming(profile.kind);
@@ -472,11 +462,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &text(profile.dazed, profile.display), true);
         return Some(UseResult::Consume);
     }
-    let busy = with(|state| {
-        state.fed.retain(|_, until| *until > now);
-        state.fed.contains_key(&mob.id())
-    });
-    if (!volitans && !raevyx && busy) || (shared_cooldown && !crate::baby::start_eating(mob, 0)) {
+    if !crate::baby::start_eating(mob, 0) {
         mobs.message(player, &text(profile.still_eating, profile.display), true);
         return Some(UseResult::Consume);
     }
@@ -495,11 +481,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     } else {
         profile.cooldowns.0
     };
-    if shared_cooldown && !crate::baby::start_eating(mob, cooldown) {
+    if !crate::baby::start_eating(mob, cooldown) {
         return Some(UseResult::Consume);
-    }
-    if !volitans && !raevyx {
-        with(|state| state.fed.insert(mob.id(), now + cooldown));
     }
     if !click.creative {
         click.stack.shrink(1);
@@ -515,12 +498,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if hearty && !atroxiia {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
-        let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match food {
-            taming::HEARTY_MEAL => hearty_heal,
-            "minecraft:beef" => beef,
-            _ => normal,
-        };
+        let heal = adult_heal(profile, food);
         mobs.heal(mob, heal);
         if atroxiia || raevyx {
             taming::feed_particles(click.world, mob, false);
@@ -540,12 +518,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     if legacy {
         clear_stun(mob);
-        let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match food {
-            taming::HEARTY_MEAL => hearty_heal,
-            "minecraft:beef" => beef,
-            _ => normal,
-        };
+        let heal = adult_heal(profile, food);
         mobs.heal(mob, heal);
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -627,4 +600,54 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &text(profile.failed, profile.display), true);
     }
     Some(UseResult::Success)
+}
+
+#[cfg(test)]
+mod food_tests {
+    use super::*;
+
+    #[test]
+    fn adult_food_payment_order() {
+        let meal = taming::HEARTY_MEAL;
+        for kind in [
+            "saintsdragons:ignivorus",
+            "saintsdragons:volitans",
+            "saintsdragons:raevyx",
+        ] {
+            for tamed in [false, true] {
+                assert_eq!(adult_food(kind, tamed, meal, 0), "");
+                // Two Survival items or one Creative item leave a meal.
+                assert_eq!(adult_food(kind, tamed, meal, 1), meal);
+            }
+        }
+        let atroxiia = "saintsdragons:atroxiia";
+        assert_eq!(adult_food(atroxiia, false, meal, 0), "");
+        assert_eq!(adult_food(atroxiia, true, meal, 0), meal);
+    }
+
+    #[test]
+    fn adult_special_food_uses_remaining_stack_for_heal_and_taming() {
+        let meal = taming::HEARTY_MEAL;
+        for (kind, item, special_heal, special_chance, base_chance) in [
+            (
+                "saintsdragons:ignivorus",
+                "minecraft:beef",
+                16.0,
+                20.0,
+                14.2857,
+            ),
+            ("saintsdragons:ignivorus", meal, 30.0, 25.0, 14.2857),
+            ("saintsdragons:volitans", meal, 28.0, 30.0, 20.0),
+        ] {
+            let p = profile(kind).unwrap();
+            let last = adult_food(kind, true, item, 0);
+            let more = adult_food(kind, true, item, 1);
+            assert!((adult_heal(p, last) - 10.0).abs() < f32::EPSILON);
+            assert!((adult_heal(p, more) - special_heal).abs() < f32::EPSILON);
+            let last = adult_food(kind, false, item, 0);
+            let more = adult_food(kind, false, item, 1);
+            assert!((chance(p, last) - base_chance).abs() < 1e-8);
+            assert!((chance(p, more) - special_chance).abs() < 1e-8);
+        }
+    }
 }

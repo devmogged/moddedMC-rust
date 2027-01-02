@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "W W",
+    "WWW"
+  ],
+  "key": {
+    "W": "saintsdragons:worldroot_ingot"
+  },
+  "result": {
+    "count": 1,
+    "id": "saintsdragons:dragon_feeding_bowl"
+  }
+}

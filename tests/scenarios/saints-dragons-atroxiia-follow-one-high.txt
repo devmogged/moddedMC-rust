@@ -1,0 +1,20 @@
+# Grounded Atroxiia owner-follow, native vs the pinned 0.9.88 Fabric reference.
+# Original: dry center X1063.71; both raised banks X1050.28, Y200 after 400 and 800 ticks.
+# Stock native stops about 2.39 blocks earlier on snow. Check approach/stop, not exact paths or pixels.
+mods target/mods/saints-dragons.mmc
+start
+steps saints-atroxiia-follow-arena
+cmd fill 1050 199 1044 1055 200 1050 powder_snow
+await 20 Successfully filled
+steps saints-atroxiia-follow-owner
+cmd tick sprint 400t
+await 150 commands.tick.sprint.report
+cmd data get entity @e[tag=qpathfollow,limit=1] Pos
+await 20 ^Ravager has the following entity data: \[(?:104[6-9]|105[01])(?:\.\d+)?d, 200(?:\.0+)?d,
+cmd tick sprint 400t
+await 150 commands.tick.sprint.report
+cmd data get entity @e[tag=qpathfollow,limit=1] Pos
+await 20 ^Ravager has the following entity data: \[(?:104[6-9]|105[01])(?:\.\d+)?d, 200(?:\.0+)?d,
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

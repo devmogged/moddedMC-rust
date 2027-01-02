@@ -1,0 +1,102 @@
+# The rider attacks first. Once damage has expired, equal-severity attackers
+# at equal distance compete on last combat contact. The live target is the
+# pig, but its recognized rider also gets continuing combat contact.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 ^Test passed && execute if loaded 1024 160 1024
+cmd fill 1024 159 1024 1039 159 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 160 1024 1039 167 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1030.5 160 1035.5
+cmd gamemode survival tester
+cmd kill @e[type=minecraft:ravager,x=1031,y=160,z=1026,distance=..30]
+await-cmd 30 ^Test passed && execute unless entity @e[type=minecraft:ravager,x=1031,y=160,z=1026,distance=..30]
+cmd tick freeze
+await 5 The game is frozen
+cmd cindervane spawn 1031 160 1026
+await 10 cindervane: spawned [0-9]+, state set true
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1031,y=160,z=1026,distance=..3,limit=1] add encounter_dragon
+await 10 Added tag
+# At sqrt(9^2 + 1^2) blocks the body gaps are 7.36 (pig) and 7.51
+# (player/husk). Keep them above Fire Body/Slash Grab and below the
+# 8-block Magma Volley threshold with normal perception and combat AI.
+# A zero walk attribute alone does not hold the carrier in place on a chase.
+# Keep a low fence below eye height and immobilize it without disabling AI.
+cmd fill 1028 160 1029 1034 160 1029 minecraft:oak_fence
+await 10 Successfully filled
+cmd attribute @e[tag=encounter_dragon,limit=1] minecraft:movement_speed base set 0
+cmd effect give @e[tag=encounter_dragon,limit=1] minecraft:slowness 100 255 true
+cmd attribute @e[tag=encounter_dragon,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:pig 1030.5 160 1035.5 {NoAI:1b,Tags:["encounter_pig"]}
+await 10 Summoned new Pig
+cmd ride tester mount @e[tag=encounter_pig,limit=1]
+await 10 now riding|started riding
+# Screen only the husk. Its eye, center and feet are behind the pillar.
+cmd fill 1032 160 1034 1033 163 1034 minecraft:stone
+await 10 Successfully filled
+cmd summon minecraft:husk 1032.5 160 1035.5 {NoAI:1b,Tags:["encounter_husk"]}
+await 10 Summoned new Husk
+cmd tick sprint 3t
+await 30 commands\.tick\.sprint\.report
+cmd tp @e[tag=encounter_dragon,limit=1] 1031.5 160 1026.5 0 0
+await-cmd 5 ^Test passed && execute as tester on vehicle if entity @s[tag=encounter_pig]
+cmd damage @e[tag=encounter_dragon,limit=1] 4 minecraft:player_attack by tester
+await 5 Applied 4 damage to Ravager
+await-cmd 5 ^Test passed && execute as @e[tag=encounter_dragon,limit=1] on attacker if entity @s[name=tester]
+cmd tick sprint 24t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 cindervane: found 1: [^;]*attack=none fire=idle target=pig; && cindervane find 1031 160 1026
+await-cmd 5 ^Test passed && execute as @e[tag=encounter_dragon,limit=1] on target if entity @s[tag=encounter_pig]
+# The weaker hit loses to the visible incumbent. Hide the husk until its
+# damage also expires so it cannot take over while the first hit decays.
+cmd damage @e[tag=encounter_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=encounter_husk,limit=1]
+await 5 Applied 1 damage to Ravager
+await-cmd 5 ^Test passed && execute as @e[tag=encounter_dragon,limit=1] on attacker if entity @s[tag=encounter_husk]
+cmd tick sprint 110t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 cindervane: found 1: [^;]*attack=none fire=idle target=pig; && cindervane find 1031 160 1026
+cmd fill 1032 160 1034 1033 163 1034 minecraft:air
+await 10 Successfully filled
+cmd tick sprint 32t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 cindervane: found 1: [^;]*attack=none fire=idle target=pig; && cindervane find 1031 160 1026
+await-cmd 5 ^Test passed && execute as tester on vehicle if entity @s[tag=encounter_pig]
+# Break live aim for longer than the eight-tick sight grace. Remove the
+# tracked pig behind cover so its own sight memory cannot select the winner.
+cmd fill 1024 160 1031 1039 167 1031 minecraft:stone
+await 10 Successfully filled
+cmd tick sprint 14t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 cindervane: found 1: [^;]*attack=none fire=idle target=none; && cindervane find 1031 160 1026
+await-cmd 5 ^Test passed && execute as tester on vehicle if entity @s[tag=encounter_pig]
+cmd ride tester dismount
+await 10 stopped riding
+cmd kill @e[tag=encounter_pig]
+cmd tp tester 1030.5 160 1035.5
+cmd tp @e[tag=encounter_dragon,limit=1] 1031.5 160 1026.5 0 0
+# Reopen both sight lines together. Only contact while mounted can put
+# the first attacker ahead of the more recent husk at this distance.
+await-cmd 5 ^Test passed && execute positioned 1030.5 160 1035.5 if entity @a[name=tester,gamemode=survival,distance=..0.1] positioned 1032.5 160 1035.5 if entity @e[tag=encounter_husk,distance=..0.1]
+cmd fill 1024 160 1031 1039 167 1031 minecraft:air
+await 10 Successfully filled
+cmd tick sprint 12t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 cindervane: found 1: [^;]*attack=none fire=idle target=player; && cindervane find 1031 160 1026
+await-cmd 5 ^Test passed && execute as @e[tag=encounter_dragon,limit=1] on target if entity @s[name=tester]
+# Verify the other contender was eligible without giving it a fresh hit.
+cmd effect give tester minecraft:invisibility 30 0 true
+await 10 Applied 1 effect\(s\) to tester
+cmd tick sprint 20t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 cindervane: found 1: [^;]*attack=none fire=idle target=husk; && cindervane find 1031 160 1026
+await-cmd 5 ^Test passed && execute as @e[tag=encounter_dragon,limit=1] on target if entity @s[tag=encounter_husk]
+reject-log (?i)panic|panicked|\[bot\] error
+bot quit
+stop

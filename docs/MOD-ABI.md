@@ -2007,6 +2007,8 @@ for a walker that would inherit special flight or other carrier movement.
 The engine installs ordinary move control on spawn and load, uses the gravity
 attribute, and falls back to living travel. Explicit travel and control callbacks
 still take precedence. This does not change navigation, goals or fall damage.
+For a Ravager carrier, ground steering also leaves the movement-speed
+base under the logical kind's control during idle, targeting and immobility.
 Only the registering mod can select ground steering. Duplicate registrations
 and combinations with the v1 or v2 swimming controllers are rejected.
 

@@ -3,18 +3,22 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 100 1028.5
-cmd forceload add 1025 1025
-wait 3
+await 15 Teleported tester
+cmd forceload add 1013 1013 1037 1037
+await-cmd 60 ^Test passed && execute if loaded 1013 99 1013 if loaded 1013 99 1037 if loaded 1037 99 1013 if loaded 1037 99 1037
 cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 20 Successfully filled|No blocks were filled
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 20 Successfully filled|No blocks were filled
 cmd time set midnight
 cmd saintsdragons spawn varasuchus 1025 100 1025
-await 5 saintsdragons:varasuchus: spawned
+await 15 saintsdragons:varasuchus: spawned
+await-cmd 15 ^Test passed && execute positioned 1025 100 1025 if entity @e[type=minecraft:ravager,distance=..6]
 cmd data merge entity @e[type=minecraft:ravager,x=1025,y=100,z=1025,distance=..6,limit=1] {Tags:["phase_probe"],data:{"saintsdragons:roost":{home:[1025,100,1025],anchor:[1025,100,1025]},"saintsdragons:sleep":{SleepPressure:100f,age:600L,delay:0L},"saintsdragons:varasuchus_combat":{PhaseTwo:1b,MeleeMode:0b}}}
 await 5 Modified entity data
 cmd tp @e[tag=phase_probe,limit=1] 1025.5 100 1025.5

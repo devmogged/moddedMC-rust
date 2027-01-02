@@ -6,7 +6,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry, block_light,
+    Pos, RegistrationError, Registry, block_light, block_physics,
     content::{
         Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, UNLOADED, UNLOADED_STATE,
         UPDATE_ALL, World,
@@ -16,7 +16,9 @@ use moddedmc_api::{
         ENTITY_ALIVE, ENTITY_PLAYER, ENTITY_SNEAKING, Entity, EntityChange, SET_BODY_YAW,
         SET_HEAD_YAW, SET_YAW,
     },
-    interaction::{UseItem, UseMob, UseOnBlock, UseResult},
+    interaction::{
+        PlayerBlockAction, PlayerBlockPermission, UseItem, UseMob, UseOnBlock, UseResult,
+    },
     items::{Item, ItemDefaults},
     mobs::{self, MobLoot},
     tick_count,
@@ -112,6 +114,12 @@ impl Encounter {
         self.wave > 0 && !self.complete
     }
 
+    // DraconianNucleusBlockEntity.isHarvestable: finishing all waves unlocks a
+    // natural nucleus; a controller nucleus can also be moved while dormant.
+    fn harvestable(&self) -> bool {
+        self.complete || (self.owner.is_some() && self.wave == 0)
+    }
+
     fn smoke_active(&self, now: i64) -> bool {
         self.encounter_active() && self.effects_start.is_some_and(|start| now >= start)
     }
@@ -128,6 +136,7 @@ static LAST_USED: LazyLock<Mutex<HashMap<[i8; 16], u64>>> = LazyLock::new(Mutex:
 static LOOT: OnceLock<MobLoot> = OnceLock::new();
 
 pub fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    block_physics::require()?;
     block_light::require()?;
     let _ = LOOT.set(mobs::require_loot()?);
     Ok(())
@@ -201,6 +210,9 @@ pub fn register(
         },
         None,
     )?;
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, BLOCK, 0.5, 0.5, false, "minecraft:slime_block")?;
     let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     register_light(&states, |selector, level| {
         light.set_emission(reg, selector, level)
@@ -264,6 +276,19 @@ fn states() -> Option<(u32, u32)> {
         content.state("saintsdragons:draconian_nucleus[harvestable=true]")?,
     );
     Some(*STATE_IDS.get_or_init(|| ids))
+}
+
+/// Deny a locked Survival break before drops or durability change. Confirm the
+/// encounter itself too: an old or mismatched open state is not authorization.
+pub fn allow_break(event: &PlayerBlockPermission<'_>) -> bool {
+    if event.action == PlayerBlockAction::Place || event.creative {
+        return true;
+    }
+    let Some((locked, open)) = states() else {
+        return false;
+    };
+    event.state != locked
+        && (event.state != open || load(event.world, event.position).harvestable())
 }
 
 fn track(world: World<'_>, pos: Pos) {
@@ -1135,6 +1160,27 @@ mod cancellation_tests {
                 assert_eq!(discards.get(), 1);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod harvest_tests {
+    use super::Encounter;
+
+    #[test]
+    fn harvest_requires_completed_waves_or_an_idle_controller() {
+        let mut data = Encounter::default();
+        assert!(!data.harvestable());
+        data.owner = Some([1; 16]);
+        assert!(data.harvestable());
+        for wave in 1..=3 {
+            data.wave = wave;
+            assert!(!data.harvestable());
+        }
+        data.owner = None;
+        assert!(!data.harvestable());
+        data.complete = true;
+        assert!(data.harvestable());
     }
 }
 

@@ -1,0 +1,42 @@
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-sylvestria-speed/sylvestria.json saints-dragons/server/dragon_attributes/sylvestria.json
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 45 ^Test passed && execute if loaded 1031 220 1031
+cmd fill 1024 219 1024 1039 219 1039 minecraft:stone
+cmd fill 1024 220 1024 1039 231 1039 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd summon saintsdragons:sylvestria 1027.5 220 1031.5 {Tags:["syl_speed"],PersistenceRequired:1b,NoAI:1b}
+cmd summon saintsdragons:stegonaut 1032.5 220 1031.5 {Tags:["other_speed"],PersistenceRequired:1b,NoAI:1b}
+cmd summon minecraft:ravager 1037.5 220 1031.5 {Tags:["vanilla_speed"],PersistenceRequired:1b,NoAI:1b}
+await-cmd 10 ^Test passed && execute if entity @e[type=saintsdragons:sylvestria,tag=syl_speed] if entity @e[type=saintsdragons:stegonaut,tag=other_speed] if entity @e[tag=vanilla_speed]
+cmd attribute @e[tag=vanilla_speed,limit=1] minecraft:movement_speed base set 0.11
+cmd attribute @e[tag=other_speed,limit=1] minecraft:movement_speed base set 0.4
+await-cmd 5 is 0\.11$ && attribute @e[tag=vanilla_speed,limit=1] minecraft:movement_speed base get
+await-cmd 5 is 0\.4$ && attribute @e[tag=other_speed,limit=1] minecraft:movement_speed base get
+cmd tick step 20
+await-cmd 15 is 0\.27690043[0-9]+$ && attribute @e[tag=vanilla_speed,limit=1] minecraft:movement_speed base get
+await-cmd 5 is 0\.31215766[0-9]+$ && attribute @e[tag=other_speed,limit=1] minecraft:movement_speed base get
+await-cmd 5 is 0\.19$ && attribute @e[tag=syl_speed,limit=1] minecraft:movement_speed base get
+cmd save-all flush
+await 20 Saved the game
+stop
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 45 ^Test passed && execute if entity @e[tag=syl_speed]
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 ^Test passed && execute if entity @e[type=saintsdragons:sylvestria,tag=syl_speed] if entity @e[type=saintsdragons:stegonaut,tag=other_speed] if entity @e[tag=vanilla_speed]
+cmd attribute @e[tag=vanilla_speed,limit=1] minecraft:movement_speed base set 0.11
+cmd attribute @e[tag=other_speed,limit=1] minecraft:movement_speed base set 0.4
+await-cmd 5 is 0\.11$ && attribute @e[tag=vanilla_speed,limit=1] minecraft:movement_speed base get
+await-cmd 5 is 0\.4$ && attribute @e[tag=other_speed,limit=1] minecraft:movement_speed base get
+cmd tick step 20
+await-cmd 15 is 0\.27690043[0-9]+$ && attribute @e[tag=vanilla_speed,limit=1] minecraft:movement_speed base get
+await-cmd 5 is 0\.31215766[0-9]+$ && attribute @e[tag=other_speed,limit=1] minecraft:movement_speed base get
+await-cmd 5 is 0\.19$ && attribute @e[tag=syl_speed,limit=1] minecraft:movement_speed base get
+stop
+reject-log (?i)panicked|trapped|failed to register

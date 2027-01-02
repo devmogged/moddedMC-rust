@@ -1,4 +1,4 @@
-//! `DragonBabyComponent` from 0.9.88: food taming for a wild juvenile, growth from feeding a
+//! `DragonBabyComponent`: food taming for a wild juvenile, growth from feeding a
 //! tamed one, and stunting a tamed juvenile's growth with raw moop.
 
 use std::{
@@ -16,6 +16,8 @@ use crate::{MOBS, TAGS, ai::random, eggs, taming};
 const STUNTING_FOOD: &str = "saintsdragons:raw_moop";
 /// `applyBabyGrowth(…, 2400, 4800)`, the same for every species.
 const GROWTH: (i32, i32) = (2400, 4800);
+/// HakugumaStatProfile.Animation.EAT_TICKS, shared by taming, growth and breeding.
+pub(crate) const HAKUGUMA_EAT_TICKS: u64 = 33;
 const TAMED_COOLDOWN: u64 = 22;
 const NULLJAW: &str = "saintsdragons:nulljaw";
 const NULLJAW_COOLDOWN: u64 = 24;
@@ -73,6 +75,7 @@ fn saved_feeding_key(kind: &str) -> Option<&'static str> {
         "saintsdragons:raevyx" => RAEVYX_FEEDING,
         "saintsdragons:ignivorus" => "saintsdragons:ignivorus_feeding",
         "saintsdragons:atroxiia" => "saintsdragons:atroxiia_feeding",
+        "saintsdragons:hakuguma" => "saintsdragons:hakuguma_feeding",
         "saintsdragons:stegonaut" => "saintsdragons:stegonaut_feeding",
         _ => return None,
     })
@@ -107,6 +110,14 @@ fn display(species: &str) -> String {
 fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
     let hearty = item == taming::HEARTY_MEAL;
     match kind {
+        "saintsdragons:hakuguma" => Some((
+            if hearty {
+                crate::dragon_config::food_chance(kind, "hearty", 33.3333)
+            } else {
+                crate::dragon_config::food_chance(kind, "base", 20.0)
+            },
+            HAKUGUMA_EAT_TICKS,
+        )),
         crate::CINDERVANE => Some((
             crate::dragon_config::cindervane_food_chance(item),
             taming::CINDERVANE_FEED_COOLDOWN,
@@ -194,6 +205,12 @@ pub fn eating_clip(id: i32) -> Option<&'static str> {
     (tick_count().saturating_sub(*started) < 40).then_some("eat")
 }
 
+pub(crate) fn sylvestria_eating_clip(id: i32) -> Option<&'static str> {
+    let fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
+    let (started, _) = fed.as_ref()?.get(&id)?;
+    (tick_count().saturating_sub(*started) < 13).then_some("eat")
+}
+
 /// Both adult and baby Cindervane eat clips last 1.6667 seconds.
 pub(crate) fn cindervane_eating_clip(id: i32) -> Option<&'static str> {
     let fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -232,12 +249,16 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         crate::wild::VARASUCHUS_FEED_COOLDOWN
     } else if species == "cindervane" {
         taming::CINDERVANE_FEED_COOLDOWN
+    } else if species == "hakuguma" {
+        HAKUGUMA_EAT_TICKS
     } else if species == "stegonaut" {
         44
     } else if species == "volitans" {
         24
     } else if species == "ignivorus" {
         23
+    } else if species == "sylvestria" {
+        13
     } else if species == "atroxiia" {
         40
     } else {
@@ -269,10 +290,9 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &format!("{name} will stay small forever"), true);
         return Some(UseResult::Success);
     }
-    let food = (!nulljaw && species != "stegonaut" && item == taming::HEARTY_MEAL)
-        || TAGS
-            .get()?
-            .contains("item", &format!("saintsdragons:foods/{species}"), item);
+    let food = TAGS
+        .get()?
+        .contains("item", &format!("saintsdragons:foods/{species}"), item);
     if !food
         || (tamed
             && matches!(
@@ -282,6 +302,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                     | "volitans"
                     | "ignivorus"
                     | "atroxiia"
+                    | "hakuguma"
                     | "raevyx"
                     | "cindervane"
             )
@@ -371,12 +392,17 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         taming::feed_particles(click.world, mob, true);
     }
     mobs.message(player, &message, true);
-    Some(UseResult::Success)
+    Some(if species == "hakuguma" {
+        // HakugumaInteractionHandler.handleFeeding returns CONSUME for cubs.
+        UseResult::Consume
+    } else {
+        UseResult::Success
+    })
 }
 
 /// In 0.9.88, these tamed-feeding handlers inspect the item after shrinking
 /// it. A last Survival meal is an empty Java ItemStack at that point.
-/// Atroxiia and the wild-juvenile taming helper capture the meal before
+/// Atroxiia, Hakuguma and the wild-juvenile taming helper capture the meal before
 /// consuming it instead. Creative feeding leaves the count unchanged.
 fn hearty_after_payment(species: &str, tamed: bool, hearty: bool, remaining: u32) -> bool {
     hearty
@@ -393,7 +419,13 @@ fn feeding_regeneration(species: &str, tamed: bool, hearty: bool) -> bool {
         && !(tamed
             && matches!(
                 species,
-                "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "cindervane" | "varasuchus"
+                "stegonaut"
+                    | "volitans"
+                    | "ignivorus"
+                    | "atroxiia"
+                    | "hakuguma"
+                    | "cindervane"
+                    | "varasuchus"
             ))
 }
 
@@ -433,6 +465,18 @@ mod tests {
         // Atroxiia's tamed handler captures the item before payment too.
         assert!(hearty_after_payment("atroxiia", true, true, 0));
         assert!(!hearty_after_payment("atroxiia", true, false, 0));
+        // Hakuguma captures the last meal before payment and only wild cubs regenerate.
+        assert!(hearty_after_payment("hakuguma", true, true, 0));
+        assert!(feeding_regeneration("hakuguma", false, true));
+        assert!(!feeding_regeneration("hakuguma", true, true));
+        assert_eq!(
+            wild_chance("saintsdragons:hakuguma", "minecraft:rabbit"),
+            Some((20.0, 33))
+        );
+        assert_eq!(
+            wild_chance("saintsdragons:hakuguma", taming::HEARTY_MEAL),
+            Some((33.3333, 33))
+        );
         // Nulljaw's caller never classifies a food as hearty.
         assert!(!hearty_after_payment("nulljaw", true, false, 0));
         // Raevyx's regeneration checks the same post-payment classification.
@@ -450,7 +494,12 @@ mod tests {
 
     #[test]
     fn saved_meal_remains_busy_until_the_last_loaded_tick() {
-        for (species, duration) in [("ignivorus", 23), ("atroxiia", 40), ("stegonaut", 44)] {
+        for (species, duration) in [
+            ("ignivorus", 23),
+            ("atroxiia", 40),
+            ("stegonaut", 44),
+            ("hakuguma", 33),
+        ] {
             let kind = format!("saintsdragons:{species}");
             assert_eq!(
                 saved_feeding_key(&kind),

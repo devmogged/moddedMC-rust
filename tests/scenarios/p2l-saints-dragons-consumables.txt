@@ -3,8 +3,7 @@ mods target\mods\saints-dragons-incubator\saints-dragons.mmc
 start
 expect registered content item saintsdragons:potion_of_searing
 botstart tester
-wait 2
-expect \[bot\] fetched content resource pack
+await 30 \[bot\] fetched content resource pack
 cmd gamemode survival tester
 cmd recipe give tester saintsdragons:cooked_moop_from_smoking
 wait 0.5
@@ -18,17 +17,13 @@ bot use-item main
 # ModPotions.TIDEGUARD: both effects are applied on completed consumption.
 # Wait for server ticks rather than assuming a wall-clock drinking duration.
 await-cmd 10 tester has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace) && data get entity tester active_effects
-bot expect slot 36 minecraft:air 0
-wait 0.5
-expect \[bot\] expect inventory ok slot 36 air 0
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 36 air 0
 cmd effect clear tester
 cmd item replace entity tester hotbar.0 with saintsdragons:potion_of_searing
 wait 0.5
 bot use-item main
-wait 2.5
-cmd data get entity tester active_effects
-wait 0.5
-expect tester has the following entity data: (?=.*minecraft:fire_resistance)(?=.*minecraft:strength)
+await-cmd 12 tester has the following entity data: (?=.*minecraft:fire_resistance)(?=.*minecraft:strength) && data get entity tester active_effects
 cmd attribute tester minecraft:attack_damage get
 wait 0.5
 expect Attack Damage for entity tester is 10
@@ -43,17 +38,14 @@ await-cmd 5 following entity data: "saintsdragons:hearty_dragon_meal" && data ge
 cmd item replace entity tester hotbar.0 with saintsdragons:raw_mossback
 wait 0.5
 bot use-item main
-wait 2.5
-cmd data get entity tester active_effects
-wait 0.5
-expect tester has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness)(?=.*minecraft:nausea)
-bot expect slot 36 minecraft:air 0
-wait 0.5
-expect \[bot\] expect inventory ok slot 36 air 0
+await-cmd 12 tester has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness)(?=.*minecraft:nausea) && data get entity tester active_effects
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 36 air 0
 cmd effect clear tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
-wait 3
+cmd forceload add 1020 1020 1030 1030
+await-cmd 60 ^Test passed && execute if loaded 1020 104 1020 if loaded 1020 104 1030 if loaded 1030 104 1020 if loaded 1030 104 1030
 cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1020 105 1020 1030 108 1030 minecraft:air
@@ -91,12 +83,19 @@ cmd item replace entity tester hotbar.0 with saintsdragons:raw_moop
 wait 0.5
 bot use 1027 105 1025 up
 wait 0.5
-bot expect slot 36 minecraft:air 0
-wait 0.5
-expect \[bot\] expect inventory ok slot 36 air 0
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 36 air 0
 cmd data get block 1027 105 1025 Items[0].id
 wait 0.5
 expect has the following block data: "saintsdragons:raw_moop"
+# Mossback has its own campfire recipe; check it independently of the smoker.
+cmd setblock 1027 105 1026 minecraft:campfire[lit=true]
+cmd item replace entity tester hotbar.0 with saintsdragons:raw_mossback
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:raw_mossback"}]
+bot use 1027 105 1026 up
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 36 air 0
+await-cmd 10 has the following block data: "saintsdragons:raw_mossback" && data get block 1027 105 1026 Items[0].id
 cmd setblock 1026 105 1027 minecraft:brewing_stand
 cmd setblock 1024 105 1027 minecraft:brewing_stand
 cmd item replace block 1026 105 1027 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
@@ -108,7 +107,7 @@ cmd item replace block 1024 105 1027 container.4 with minecraft:blaze_powder
 # Stay in the loaded chunk, outside pickup range of the campfire output.
 cmd tp tester 1021.5 105 1025.5
 cmd tick sprint 700t
-wait 10
+await-cmd 60 has the following entity data: "saintsdragons:cooked_mossback" && data get entity @e[type=minecraft:item,x=1027,y=105,z=1026,distance=..4,nbt={Item:{id:"saintsdragons:cooked_mossback"}},limit=1] Item.id
 cmd data get block 1027 105 1027 Items[{Slot:2b}].id
 wait 0.5
 expect has the following block data: "saintsdragons:cooked_mossback"

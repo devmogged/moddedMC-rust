@@ -1,0 +1,11 @@
+# Only the five adult hunt interactions use these release lengths.
+# The source art, audio, and archive are never emitted.
+sha256 = "f215b2da83596f94071dec419804c4969c23c3a09853d55a06bed9bf104d5e43"
+namespace = "saintsdragons"
+
+[clips]
+cindervane = ["entity/cindervane/cindervane", "animation.cindervane.eat"]
+ignivorus = ["entity/ignivorus/ignivorus", "animation.ignivorus.eat"]
+raevyx = ["entity/raevyx/raevyx", "animation.raevyx.eat"]
+varasuchus = ["entity/varasuchus/varasuchus", "animation.varasuchus.eat"]
+volitans = ["entity/volitans/volitans", "animation.volitans.eat"]

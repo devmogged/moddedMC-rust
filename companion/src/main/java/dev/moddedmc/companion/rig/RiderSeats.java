@@ -118,8 +118,14 @@ public final class RiderSeats {
         }
         Vec3 up = anchor != null && fresh(anchor.tick(), mount.tickCount, anchor.maxAge())
                 ? toWorld(anchor.up(), Mth.rotLerp(delta, mount.yRotO, mount.getYRot())) : null;
+        String cameraClip = tag.getStringOr("moddedmc:rig_clip", "");
+        if (path.equals("sylvestria_display")) {
+            cameraClip = tag.getCompound("moddedmc:rig_clips")
+                    .map(layers -> layers.getStringOr("flight", ""))
+                    .orElse("");
+        }
         return new CameraRig(path.substring(0, path.length() - "_display".length()),
-                tag.getStringOr("moddedmc:rig_clip", ""), bank, up,
+                cameraClip, bank, up,
                 Math.clamp(tag.getIntOr("moddedmc:rig_dive_hold", 0), 0, 60),
                 tag.getBooleanOr("moddedmc:rig_beaming", false));
     }

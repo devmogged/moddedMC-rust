@@ -1,0 +1,25 @@
+# Leave four blocks beyond the search radius for seeded biome sampling.
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:advance_weather false
+cmd time set noon
+cmd weather clear
+botstart tester
+await 60 \[bot\] joined as tester
+bot physics off
+cmd gamemode creative tester
+cmd forceload add -52 -52 51 51
+cmd tp tester 0.5 230 0.5
+await 20 Teleported tester
+await-cmd 90 ^Test passed && execute if loaded -52 200 -52 if loaded 51 200 51 if loaded -52 200 51 if loaded 51 200 -52
+cmd fill -52 200 -52 51 200 51 minecraft:grass_block
+await 30 Successfully filled
+cmd fillbiome -52 196 -52 -17 203 51 minecraft:meadow
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome -16 196 -52 19 203 51 minecraft:meadow
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 20 196 -52 51 203 51 minecraft:meadow
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd tp tester 0.5 201 0.5
+await 20 Teleported tester
+cmd tick rate 100

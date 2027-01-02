@@ -1,0 +1,30 @@
+# Hakuguma adult and baby Kintsugi. Requires the full 1.0.0c pack.
+seed 1512
+area -8 145 -8 20 158 8
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -8 18 155 6 minecraft:air
+cmd fill -6 149 -8 18 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd summon minecraft:ravager 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,1512],Rotation:[180f,0f],data:{"moddedmc":{"mob":"saintsdragons:hakuguma"},"saintsdragons:appearance":{"female":1b,"variant":0b,"custom_variant":"saintsdragons:hakuguma_kintsugi"}}}
+cmd attribute 00000000-0000-0000-0000-0000000005e8 minecraft:movement_speed base set 0
+client camera {"pos": [0.5, 150, -7.5], "yaw": 0, "pitch": 0}
+client-step 20 wait_ticks {"ticks":20}
+client entity_bounds {"entity": "00000000-0000-0000-0000-0000000005e8", "ranges": {"width": [2.498, 2.502], "height": [2.748, 2.752], "eye_height": [2.3355, 2.3394999999999997]}}
+client screenshot {"name": "hakuguma-kintsugi-female", "hide_hud": true}
+client assert_no_render_errors
+cmd summon minecraft:ravager 6.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,1513],Rotation:[180f,0f],data:{"moddedmc":{"mob":"saintsdragons:hakuguma"},"saintsdragons:appearance":{"female":1b,"variant":0b,"custom_variant":"saintsdragons:hakuguma_kintsugi"},"saintsdragons:growth":{"remaining":24000}}}
+cmd attribute 00000000-0000-0000-0000-0000000005e9 minecraft:scale base set 0.5
+cmd attribute 00000000-0000-0000-0000-0000000005e9 minecraft:movement_speed base set 0
+client camera {"pos": [6.5, 150, -6.5], "yaw": 0, "pitch": 5}
+client-step 20 wait_ticks {"ticks":20}
+client entity_bounds {"entity": "00000000-0000-0000-0000-0000000005e9", "ranges": {"width": [1.248, 1.252], "height": [1.373, 1.377], "eye_height": [1.16675, 1.17075]}}
+client screenshot {"name": "hakuguma-baby-shared", "hide_hud": true}
+client assert_no_render_errors
+client disconnect
+stop

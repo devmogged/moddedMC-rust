@@ -1,0 +1,104 @@
+# Pending-family handoff (do not count this as a random-spawn odds test).
+# The only seeded mod state is mother's pending count. The native implementation
+# generates the child, its parent link and variant serialization on its own.
+# -Seed 7526
+mods target/mods/saints-dragons.mmc
+datapack tests/fixtures/saints-family-variant family_variant
+start
+botstart familycheck
+await 90 \[bot\] joined as familycheck
+cmd gamemode creative familycheck
+cmd gamerule minecraft:spawn_mobs false
+cmd tp familycheck 1051.5 130 1051.5
+await 15 Teleported familycheck
+cmd forceload add 1040 1040 1055 1055
+await-cmd 90 ^Test passed && execute if loaded 1042 125 1042 if loaded 1054 134 1054
+cmd fill 1041 125 1041 1054 138 1054 minecraft:glass hollow
+await 15 Successfully filled|No blocks were filled
+cmd fill 1042 125 1042 1053 125 1053 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd tick freeze
+await 15 frozen|froze
+cmd saintsdragons spawn cindervane 1046 126 1046
+await 15 saintsdragons:cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1046,y=126,z=1046,distance=..4,sort=nearest,limit=1] add family_mother
+await 10 Added tag
+cmd data merge entity @e[tag=family_mother,limit=1] {PersistenceRequired:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:family_spawn":{count:1}}}
+await 10 Modified entity data
+cmd tick unfreeze
+await 12 normal|unfrozen
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:ravager,tag=!family_mother,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}}] unless data entity @e[tag=family_mother,limit=1] data."saintsdragons:family_spawn"
+cmd tag @e[type=minecraft:ravager,tag=!family_mother,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1046,y=126,z=1046,distance=..14,sort=nearest,limit=1] add family_child
+await 10 Added tag
+cmd setvariant @e[tag=family_child,limit=1] family_witness
+await 15 Updated Cindervane
+await-cmd 15 ^Test passed && execute if data entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid if data entity @e[tag=family_child,limit=1] data."saintsdragons:growth".remaining if entity @e[tag=family_child,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}] unless entity @e[type=minecraft:ravager,tag=!family_child,tag=!family_mother,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}}]
+# Save complete UUID arrays, not entity IDs or a single integer component.
+cmd setblock 1043 125 1043 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{family_check:1b}}}]}
+await 10 Changed the block|Set the block|Successfully set
+cmd data modify block 1043 125 1043 Items[0].components."minecraft:custom_data".mother set from entity @e[tag=family_mother,limit=1] UUID
+await 10 Modified block data
+cmd data modify block 1043 125 1043 Items[0].components."minecraft:custom_data".child set from entity @e[tag=family_child,limit=1] UUID
+await 10 Modified block data
+cmd data modify storage moddedmc_test:family mother set from block 1043 125 1043 Items[0].components."minecraft:custom_data".mother
+cmd data modify storage moddedmc_test:family child set from block 1043 125 1043 Items[0].components."minecraft:custom_data".child
+await-cmd 10 contents: \[I; && data get storage moddedmc_test:family mother
+await-cmd 10 contents: \[I; && data get storage moddedmc_test:family child
+# Negative control: copying the mother over the child's distinct UUID must change probe.
+cmd data modify storage moddedmc_test:family probe set from storage moddedmc_test:family child
+cmd data modify storage moddedmc_test:family probe set from entity @e[tag=family_mother,limit=1] UUID
+await 10 ^Modified storage moddedmc_test:family$
+# A missing field also makes a modify fail, so require every source to exist first.
+await-cmd 10 ^Test passed && execute if data storage moddedmc_test:family mother if data storage moddedmc_test:family child if data entity @e[tag=family_mother,limit=1] UUID if data entity @e[tag=family_child,limit=1] UUID if data entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid
+cmd data modify storage moddedmc_test:family probe set from storage moddedmc_test:family mother
+cmd data modify storage moddedmc_test:family probe set from entity @e[tag=family_mother,limit=1] UUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data modify storage moddedmc_test:family probe set from entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data modify storage moddedmc_test:family probe set from storage moddedmc_test:family child
+cmd data modify storage moddedmc_test:family probe set from entity @e[tag=family_child,limit=1] UUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data get entity @e[tag=family_mother,limit=1] UUID
+await 10 following entity data: \[I;
+cmd data get entity @e[tag=family_child,limit=1] UUID
+await 10 following entity data: \[I;
+cmd data get entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid
+await 10 following entity data: \[I;
+cmd data get entity @e[tag=family_child,limit=1] data."saintsdragons:appearance".custom_variant
+await 10 following entity data: .*qa:family_witness
+bot quit
+stop
+start
+botstart familycheck
+await 90 \[bot\] joined as familycheck
+cmd tp familycheck 1051.5 130 1051.5
+await 15 Teleported familycheck
+await-cmd 90 ^Test passed && execute if loaded 1046 126 1046 if entity @e[tag=family_mother] if entity @e[tag=family_child]
+wait 1
+await-cmd 15 ^Test passed && execute if data entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid if data entity @e[tag=family_child,limit=1] data."saintsdragons:growth".remaining if entity @e[tag=family_child,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}] unless entity @e[type=minecraft:ravager,tag=!family_child,tag=!family_mother,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}}]
+# Rehydrate scratch comparisons from the reference arrays saved inside the barrel's paper.
+cmd data modify storage moddedmc_test:family mother set from block 1043 125 1043 Items[0].components."minecraft:custom_data".mother
+cmd data modify storage moddedmc_test:family child set from block 1043 125 1043 Items[0].components."minecraft:custom_data".child
+await-cmd 10 contents: \[I; && data get storage moddedmc_test:family mother
+await-cmd 10 contents: \[I; && data get storage moddedmc_test:family child
+# A missing field also makes a modify fail, so require every source to exist first.
+await-cmd 10 ^Test passed && execute if data storage moddedmc_test:family mother if data storage moddedmc_test:family child if data entity @e[tag=family_mother,limit=1] UUID if data entity @e[tag=family_child,limit=1] UUID if data entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid
+cmd data modify storage moddedmc_test:family probe set from storage moddedmc_test:family mother
+cmd data modify storage moddedmc_test:family probe set from entity @e[tag=family_mother,limit=1] UUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data modify storage moddedmc_test:family probe set from entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data modify storage moddedmc_test:family probe set from storage moddedmc_test:family child
+cmd data modify storage moddedmc_test:family probe set from entity @e[tag=family_child,limit=1] UUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd data get entity @e[tag=family_mother,limit=1] UUID
+await 10 following entity data: \[I;
+cmd data get entity @e[tag=family_child,limit=1] UUID
+await 10 following entity data: \[I;
+cmd data get entity @e[tag=family_child,limit=1] data."saintsdragons:parent".uuid
+await 10 following entity data: \[I;
+cmd data get entity @e[tag=family_child,limit=1] data."saintsdragons:appearance".custom_variant
+await 10 following entity data: .*qa:family_witness
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

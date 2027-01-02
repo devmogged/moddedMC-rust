@@ -8,8 +8,8 @@ cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 cmd tp tester 1038.5 301 1040.5
 cmd forceload add 1007 1007 1051 1063
-await-cmd 60 ^Test passed && execute if loaded 1025 299 1025 if loaded 1025 299 1049
-cmd fill 1007 299 1007 1051 1063 minecraft:stone
+await-cmd 60 ^Test passed && execute if loaded 1007 299 1007 if loaded 1051 299 1007 if loaded 1007 299 1063 if loaded 1051 299 1063
+cmd fill 1007 299 1007 1051 299 1063 minecraft:stone
 await 60 Successfully filled|No blocks were filled
 cmd saintsdragons spawn ignivorus 1025 300 1025
 await 10 saintsdragons:ignivorus: spawned

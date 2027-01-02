@@ -1,0 +1,83 @@
+# Explicit protocol clicks with the declared hand, not a Fabric mouse/renderer test.
+mods target/mods/saints-dragons.mmc
+start
+botstart qa_hands
+await 100 \[bot\] joined as qa_hands
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 12 8
+await-cmd 60 ^Test passed && execute if loaded 0 149 0
+cmd fill 0 149 0 12 149 8 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 0 150 0 12 160 8 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd tp qa_hands 2.5 150 3 180 0
+await 20 \[bot\] teleported to .*2\.5
+cmd saintsdragons spawn cindervane 2 150 1
+await-all 45 saintsdragons:cindervane: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=saintsdragons:cindervane,sort=nearest,limit=1] add offhand_test
+await 10 Added tag
+cmd data merge entity @e[tag=offhand_test,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=offhand_test,limit=1] 2.5 150 1.5
+cmd gamemode survival qa_hands
+await-cmd 15 ^Test passed && execute if entity @a[name=qa_hands,gamemode=survival]
+cmd item replace entity qa_hands weapon.mainhand with minecraft:air
+cmd item replace entity qa_hands weapon.offhand with saintsdragons:creative_dragon_tame_meal
+bot expect inventory-within 15 slot 36 minecraft:air 0
+await 20 expect inventory ok slot 36 (?:minecraft:)?air 0
+bot expect inventory-within 15 slot 45 saintsdragons:creative_dragon_tame_meal 1
+await 20 expect inventory ok slot 45 saintsdragons:creative_dragon_tame_meal 1
+bot use-entity ravager 2.5 150 1.5 off
+await 15 requires Creative mode
+await-cmd 15 \[B; 119b, 105b, 108b, 100b\] && data get entity @e[tag=offhand_test,limit=1] data.moddedmc.state
+await-cmd 15 ^Test passed && execute if entity @a[name=qa_hands] unless entity @a[name=qa_hands,advancements={saintsdragons:tame_cindervane=true}]
+cmd gamemode creative qa_hands
+await-cmd 15 ^Test passed && execute if entity @a[name=qa_hands,gamemode=creative]
+bot use-entity ravager 2.5 150 1.5 off
+await 15 Dragon tamed
+await-cmd 15 ^Test passed && execute if entity @a[name=qa_hands,advancements={saintsdragons:tame_cindervane=true}]
+bot use-entity ravager 2.5 150 1.5 off
+await 15 already yours
+cmd tp qa_hands 9.5 150 3 180 0
+await 20 \[bot\] teleported to .*9\.5
+cmd saintsdragons spawn cindervane 9 150 1
+await-all 45 saintsdragons:cindervane: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=saintsdragons:cindervane,tag=!offhand_test,sort=nearest,limit=1] add mainhand_test
+await 10 Added tag
+cmd data merge entity @e[tag=mainhand_test,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=mainhand_test,limit=1] 9.5 150 1.5
+cmd item replace entity qa_hands weapon.offhand with minecraft:air
+cmd item replace entity qa_hands weapon.mainhand with saintsdragons:creative_dragon_tame_meal
+bot expect inventory-within 15 slot 45 minecraft:air 0
+await 20 expect inventory ok slot 45 (?:minecraft:)?air 0
+bot expect inventory-within 15 slot 36 saintsdragons:creative_dragon_tame_meal 1
+await 20 expect inventory ok slot 36 saintsdragons:creative_dragon_tame_meal 1
+bot use-entity ravager 9.5 150 1.5 main
+await 15 Dragon tamed
+await-cmd 15 ^Test passed && execute if entity @a[name=qa_hands,advancements={saintsdragons:tame_cindervane=true}]
+bot use-entity ravager 9.5 150 1.5 main
+await 15 already yours
+# Distinguish actually spending a Survival saddle and mounting from an animation/receipt.
+cmd gamemode survival qa_hands
+await-cmd 15 ^Test passed && execute if entity @a[name=qa_hands,gamemode=survival]
+cmd item replace entity qa_hands weapon.mainhand with minecraft:saddle
+bot expect inventory-within 15 slot 36 minecraft:saddle 1
+await 20 expect inventory ok slot 36 (?:minecraft:)?saddle 1
+bot use-entity ravager 9.5 150 1.5 main
+await-cmd 20 \[B; 1b, 0b, 1b, && data get entity @e[tag=mainhand_test,limit=1] data.moddedmc.state
+bot expect inventory-within 15 slot 36 minecraft:air 0
+await 20 expect inventory ok slot 36 (?:minecraft:)?air 0
+bot use-entity ravager 9.5 150 1.5 main
+await-cmd 20 ^Test passed && execute as qa_hands on vehicle if entity @s[tag=mainhand_test]
+bot expect riding ravager
+await 20 expect riding ok ravager
+bot quit
+stop
+start
+botstart qa_hands
+await 100 \[bot\] joined as qa_hands
+await-cmd 30 ^Test passed && execute if entity @a[name=qa_hands,advancements={saintsdragons:tame_cindervane=true}]
+await-cmd 30 \[B; 1b, 0b, 1b, && data get entity @e[tag=mainhand_test,limit=1] data.moddedmc.state
+await-cmd 30 \[B; 1b, 0b, 0b, && data get entity @e[tag=offhand_test,limit=1] data.moddedmc.state
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

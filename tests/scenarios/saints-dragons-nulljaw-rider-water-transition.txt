@@ -1,0 +1,87 @@
+# From a flat-air control, pitch down into a fixed water tank, steer horizontally below its surface, and pitch up into air.
+# Both legs must move away from their own stationary noncolliding anchor; no teleport or changes to the basin after mounting.
+# Nulljaw.handleRiderFlight in 0.9.88 aims motion with pitch. Exercise water entry/exit, not merely action registration.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 30 tester joined the game
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd forceload add 1015 1015 1040 1040
+await-cmd 55 ^Test passed$ && execute if loaded 1015 300 1015 if loaded 1040 300 1040
+cmd fill 1015 292 1015 1039 299 1040 minecraft:stone
+await 25 Successfully filled|No blocks were filled
+cmd fill 1016 293 1016 1038 299 1039 minecraft:water
+await 25 Successfully filled
+cmd tp tester 1025.5 303 1023.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*303\.0.*1023\.5
+cmd saintsdragons spawn nulljaw 1025 303 1025
+await 30 saintsdragons:nulljaw: spawned
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] add nw
+await 10 Added tag
+cmd data merge entity @e[tag=nw,limit=1] {NoAI:1b,NoGravity:1b,Motion:[0d,0d,0d]}
+cmd tp @e[tag=nw,limit=1] 1025.5 303 1025.5 0 0
+await 10 Teleported
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity spider 1025.5 303 1025.5 off
+await 15 Dragon tamed
+bot use-entity spider 1025.5 303 1025.5 main
+wait 1
+bot expect riding spider
+await 8 \[bot\] expect riding ok spider$
+cmd data merge entity @e[tag=nw,limit=1] {NoAI:0b}
+await-cmd 7 ^Test passed$ && execute if entity @e[tag=nw,limit=1] unless entity @e[tag=nw,nbt={NoAI:1b},limit=1]
+bot look 0 0
+bot input none
+cmd tick rate 12
+await 10 Set the target tick rate
+cmd say NJ_DRY
+await 8 INFO \[Not Secure\] \[Server\] NJ_DRY$
+await-cmd 5 ^Test passed$ && execute as @e[tag=nw,limit=1] at @s if block ~ ~ ~ minecraft:air
+cmd data get entity @e[tag=nw,limit=1] Pos
+await 6 ^Spider has the following entity data: \[.*\]$
+cmd execute at @e[tag=nw,limit=1] run summon minecraft:armor_stand ~ ~ ~ {Tags:["nj_anchor_dry"],Marker:1b,Invisible:1b,NoGravity:1b,Invulnerable:1b}
+await 8 Summoned new Armor Stand
+bot input forward
+await 5 \[bot\] did: input forward$
+wait 1.1
+await-cmd 6 ^Test passed\. Count: 1$ && execute at @e[tag=nj_anchor_dry,limit=1] if entity @e[tag=nw,distance=1.0..7.0,limit=1]
+cmd data get entity @e[tag=nw,limit=1] Pos
+await 6 ^Spider has the following entity data: \[.*\]$
+bot look 0 90
+await 5 \[bot\] did: look 0 90$
+await-cmd 25 ^Test passed$ && execute as @e[tag=nw,limit=1] at @s if block ~ ~ ~ minecraft:water if block ~ ~1 ~ minecraft:water
+bot input none
+bot look 0 0
+bot expect riding spider
+await 8 \[bot\] expect riding ok spider$
+cmd say NJ_WET
+await 8 INFO \[Not Secure\] \[Server\] NJ_WET$
+cmd data get entity @e[tag=nw,limit=1] Pos
+await 6 ^Spider has the following entity data: \[.*\]$
+cmd execute at @e[tag=nw,limit=1] run summon minecraft:armor_stand ~ ~ ~ {Tags:["nj_anchor_wet"],Marker:1b,Invisible:1b,NoGravity:1b,Invulnerable:1b}
+await 8 Summoned new Armor Stand
+bot input forward
+await 5 \[bot\] did: input forward$
+wait 1.1
+await-cmd 6 ^Test passed\. Count: 1$ && execute at @e[tag=nj_anchor_wet,limit=1] if entity @e[tag=nw,distance=1.0..7.0,limit=1]
+cmd data get entity @e[tag=nw,limit=1] Pos
+await 6 ^Spider has the following entity data: \[.*\]$
+await-cmd 5 ^Test passed$ && execute as @e[tag=nw,limit=1] at @s if block ~ ~ ~ minecraft:water
+bot look 0 -90
+await 5 \[bot\] did: look 0 -90$
+await-cmd 25 ^Test passed$ && execute as @e[tag=nw,limit=1] at @s if block ~ ~ ~ minecraft:air if block ~ ~-1 ~ minecraft:air
+bot input none
+bot expect riding spider
+await 8 \[bot\] expect riding ok spider$
+cmd say NJ_EXIT
+await 8 INFO \[Not Secure\] \[Server\] NJ_EXIT$
+cmd data get entity @e[tag=nw,limit=1] Pos
+await 6 ^Spider has the following entity data: \[.*\]$
+bot input sneak
+await 12 \[bot\] teleported to
+bot expect riding none
+await 10 \[bot\] expect riding ok none$
+stop
+reject-log panicked at|FATAL|\[bot\] error:|Incorrect argument for command

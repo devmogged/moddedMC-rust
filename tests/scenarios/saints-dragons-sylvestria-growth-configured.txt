@@ -1,0 +1,77 @@
+# Sylvestria 1.0.0c. Accelerated incubation and one shortened age timer.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-sylvestria/sylvestria.json saints-dragons/server/dragon_attributes/sylvestria.json
+start
+botstart syltest
+await 90 \[bot\] joined as syltest
+cmd gamemode creative syltest
+cmd gamerule minecraft:spawn_mobs false
+cmd tp syltest 1048.5 126 1051.5
+cmd forceload add 1040 1040 1055 1055
+await-cmd 90 ^Test passed && execute if loaded 1042 125 1042 if loaded 1054 134 1054
+cmd fill 1041 125 1041 1054 137 1054 minecraft:glass hollow
+await 20 Successfully filled|No blocks were filled
+cmd fill 1042 125 1042 1053 125 1053 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd setblock 1044 126 1046 saintsdragons:sylvestria_egg[hatch=1]
+await-cmd 15 ^Test passed && execute if block 1044 126 1046 saintsdragons:sylvestria_egg[hatch=1]
+cmd tick freeze
+await 15 frozen|froze
+cmd data merge block 1044 126 1046 {HatchProgress:0.66664d,BabyGender:1b}
+cmd tick step 1
+await-cmd 15 ^Test passed && execute if block 1044 126 1046 saintsdragons:sylvestria_egg[hatch=2]
+cmd data merge block 1044 126 1046 {HatchProgress:0.99999d}
+cmd tick step 1
+await-cmd 30 ^Test passed && execute if block 1044 126 1046 minecraft:air if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},x=1044,y=126,z=1046,distance=..4,sort=nearest,limit=1]
+cmd tick unfreeze
+await 15 normal|unfrozen
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},x=1044,y=126,z=1046,distance=..4,sort=nearest,limit=1] add syl_female
+await 15 Added tag
+await-cmd 15 ^Test passed && execute if entity @e[tag=syl_female,nbt={data:{"saintsdragons:appearance":{female:1b}}}] if data entity @e[tag=syl_female,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: 140f$ && data get entity @e[tag=syl_female,limit=1] Health
+await-cmd 15 (?:^| )140(?:\.0+)?$ && attribute @e[tag=syl_female,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=syl_female,limit=1] minecraft:armor base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=syl_female,limit=1] minecraft:flying_speed base get
+await-cmd 15 (?:^| )0\.250*$ && attribute @e[tag=syl_female,limit=1] minecraft:scale base get
+cmd setblock 1051 126 1046 saintsdragons:sylvestria_egg[hatch=1]
+await-cmd 15 ^Test passed && execute if block 1051 126 1046 saintsdragons:sylvestria_egg[hatch=1]
+cmd tick freeze
+await 15 frozen|froze
+cmd data merge block 1051 126 1046 {HatchProgress:0.66664d,BabyGender:0b}
+cmd tick step 1
+await-cmd 15 ^Test passed && execute if block 1051 126 1046 saintsdragons:sylvestria_egg[hatch=2]
+cmd data merge block 1051 126 1046 {HatchProgress:0.99999d}
+cmd tick step 1
+await-cmd 30 ^Test passed && execute if block 1051 126 1046 minecraft:air if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},x=1051,y=126,z=1046,distance=..4,sort=nearest,limit=1]
+cmd tick unfreeze
+await 15 normal|unfrozen
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},x=1051,y=126,z=1046,distance=..4,sort=nearest,limit=1] add syl_male
+await 15 Added tag
+await-cmd 15 ^Test passed && execute if entity @e[tag=syl_male,nbt={data:{"saintsdragons:appearance":{female:0b}}}] if data entity @e[tag=syl_male,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: 140f$ && data get entity @e[tag=syl_male,limit=1] Health
+await-cmd 15 (?:^| )140(?:\.0+)?$ && attribute @e[tag=syl_male,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=syl_male,limit=1] minecraft:armor base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=syl_male,limit=1] minecraft:flying_speed base get
+await-cmd 15 (?:^| )0\.21250*$ && attribute @e[tag=syl_male,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0\.190*$ && attribute @e[tag=syl_male,limit=1] minecraft:movement_speed base get
+cmd tick freeze
+await 15 frozen|froze
+# Let the last in-flight entity update retire before installing the exact timer.
+wait 0.5
+cmd data modify entity @e[tag=syl_male,limit=1] data."saintsdragons:growth".remaining set value 40
+await 15 Modified entity data
+await-cmd 15 following entity data: 40$ && data get entity @e[tag=syl_male,limit=1] data."saintsdragons:growth".remaining
+cmd tick unfreeze
+await 15 normal|unfrozen
+await-cmd 30 ^Test passed && execute if entity @e[tag=syl_male,limit=1] unless data entity @e[tag=syl_male,limit=1] data."saintsdragons:growth"
+await-cmd 15 (?:^| )200(?:\.0+)?$ && attribute @e[tag=syl_male,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )7(?:\.0+)?$ && attribute @e[tag=syl_male,limit=1] minecraft:armor base get
+await-cmd 15 (?:^| )0\.850*$ && attribute @e[tag=syl_male,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0\.90*$ && attribute @e[tag=syl_male,limit=1] minecraft:flying_speed base get
+await-cmd 15 (?:^| )0\.190*$ && attribute @e[tag=syl_male,limit=1] minecraft:movement_speed base get
+await-cmd 15 (?:^| )140(?:\.0+)?$ && attribute @e[tag=syl_female,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0\.250*$ && attribute @e[tag=syl_female,limit=1] minecraft:scale base get
+await-cmd 15 ^Test passed && execute if data entity @e[tag=syl_female,limit=1] data."saintsdragons:growth".remaining
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
