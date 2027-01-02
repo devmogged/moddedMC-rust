@@ -608,6 +608,7 @@ jobs:
             mods/createaddition/src
             mods/curios/resources/data/curios/curios/slots
             tests/fixtures
+            tests/oracle
             tests/scenarios
       - name: Verify pinned importer block data
         run: |
@@ -643,6 +644,7 @@ jobs:
           }
 
           start_suite "importer-tests" env PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -B scripts/run_port_tests.py -j auto -p 'test_port_*.py,test_colab_bootstrap.py' --slowest 10
+          start_suite "receipt-verifiers" python3 -B -m unittest discover -s tests/oracle -p 'test_*.py'
           start_suite "node-tests" bash -c 'node --test .github/scripts/*.test.mjs scripts/*.test.mjs'
           start_suite "python-checks" bash -c 'set -euo pipefail; python3 scripts/abi-index.py --check; python3 scripts/test_site_perf.py; python3 scripts/test_site_contributors.py'
           start_suite "pwsh-tests" bash -c '

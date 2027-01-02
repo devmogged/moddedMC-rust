@@ -4,6 +4,8 @@ mods target\mods\port-chunky.mmc
 datapack tests/scenarios/chunky-fixtures/worldgen chunky-worldgen
 start
 expect moddedmc: loaded port-chunky
+cmd datapack disable "file/chunky-worldgen"
+await 15 Disabling data pack \[file/chunky-worldgen\]
 cmd datapack enable "file/chunky-worldgen" last
 await 15 Loaded datapack 'chunky-worldgen'
 stop
@@ -64,5 +66,5 @@ cmd chunky confirm
 await 10 Saved task cancelled for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky continue
 await 10 No task is running for chunky_test:marker_world
-reject (?i)panicked|\[bot\] error:
+reject-log (?i)panicked|\[bot\] error:
 stop

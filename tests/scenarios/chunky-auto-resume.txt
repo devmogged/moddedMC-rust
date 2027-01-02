@@ -1,5 +1,5 @@
 mods target/mods/port-chunky.mmc
-config-file chunky-fixtures/auto-resume.json port-chunky/chunky.json
+config-file ../fixtures/chunky-fixtures/auto-resume.json port-chunky/chunky.json
 start
 expect moddedmc: loaded port-chunky
 cmd chunky center 8000 8800

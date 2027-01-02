@@ -5,8 +5,9 @@
   python scripts/pack_original_art.py --visual-stage-plan PLAN --plan-sha256 SHA256
 
 Needs permission from each mod's rights holder. The releases stay in the ignored cache/ and only
-the packages in --out contain their art. Ports with their own release packer use it. After that
-every package gets the models, textures and sounds it refers to but does not carry.
+the packages in --out contain their art. Ports with their own release packer use it.
+Farmer's Delight and Recruits carry their complete owned art. Chunky includes its icon.
+Other packages get the models, textures and sounds they reference but do not carry.
 Alex's Mobs and Small Ships need alexs-mobs-1.22.9-src and smallships-2.0.2-src checkouts
 beside the JAR directory. Legendary Monsters also needs JDK 25 or later on PATH.
 """
@@ -50,6 +51,7 @@ JARS = {
     "lootr": ["lootr-fabric-26.4-1.26.43.126.jar"],
     "musketmod": ["musketmod-1.21.1-neoforge-1.5.4.jar"],
     "polymorph": ["polymorph-neoforge-1.1.0+1.21.1.jar"],
+    "port-chunky": ["Chunky-Fabric-1.5.123.jar"],
     "quark": ["Quark-4.1-490.jar"],
     "railways": ["Steam_Rails-1.7.3+forge-mc1.20.1.jar", CREATE],
     "recruits": ["recruits-1.21.1-1.15.2.jar"],
@@ -122,8 +124,152 @@ def build(crate, jars, cache, out):
             script("pack-mod.ps1", "-Crate", crate, *to)
 
 
+# These ports also construct resource names dynamically. Only their own
+# audited primary releases may supply the complete client assets.
+OWNED_RELEASES = {
+    "farmersdelight": ("farmersdelight", "139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c"),  # XTVZDOol
+    "recruits": ("recruits", "4d36a1832043b3992e6323a7bb6dc0fce7852eed7ddc0bcd22451856a4115b9d"),  # IYZdzeH9
+    "port-chunky": ("chunky", "f12775feb3c408640d9c603f0d3d1e65ba498bc18c9fcdfc3573982edbdd5f7d"),  # bxJB76HB
+}
+FD_POT_BLOB = "b860c2f2dc2f14edafcaadbd85013a3a96e9b80f"  # reviewed port texture with the empty bowl slot
+FD_MODELS = {"models/block/template_crop_with_rope.json", "models/item/skillet.json",
+             "models/item/skillet_cooking.json"}
+FD_EFFECT = re.compile(r"sounds/block/(?:cooking_pot/boil_(?:water[12]|soup[123])|cutting_board/knife[12]|"
+                       r"skillet/(?:add_food[12]|sizzle[123]|attack_(?:strong|weak)))\.ogg")
+
+
+def owned_art(crate, jar):
+    from port_jar import identifier, safe_path
+
+    namespace, expected = OWNED_RELEASES[crate]
+    prefix = f"assets/{namespace}/"
+    files = {}
+    with safe_path(Path(jar)).open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != expected:
+            raise ValueError(f"{crate} primary release SHA-256 mismatch")
+        source.seek(0)
+        with ZipFile(source) as archive:
+            for entry in archive.infolist():
+                name = entry.filename
+                if entry.is_dir() or not name.startswith(prefix):
+                    continue
+                path = name[len(prefix):]
+                if (entry.orig_filename != name or not all(map(identifier, path.split("/")))
+                        or ((entry.external_attr >> 16) & 0o170000) not in (0, 0o100000)):
+                    raise ValueError(f"invalid release asset: {name}")
+                if crate == "port-chunky":
+                    if path != "icon.png":
+                        continue
+                elif not (path.startswith("textures/") and path.endswith((".png", ".png.mcmeta"))
+                          or path.startswith(("blockstates/", "lang/", "models/", "particles/")) and path.endswith(".json")
+                          or path == "sounds.json" or crate == "farmersdelight" and FD_EFFECT.fullmatch(path)):
+                    continue
+                if name in files or not 0 < entry.file_size <= ASSET_LIMIT:
+                    raise ValueError(f"duplicate, empty or oversized release asset: {name}")
+                files[name] = archive.read(entry)
+        source.seek(0)
+        if not files or hashlib.file_digest(source, "sha256").hexdigest() != expected:
+            raise ValueError(f"empty or changed {crate} release")
+    return files
+
+
+def relocate_pot(files, read):
+    prefix = "assets/farmersdelight/"
+    texture = "textures/gui/cooking_pot.png"
+    adapted = "textures/gui/moddedmc/cooking_pot.png"
+    table = prefix + "moddedmc/screens.json"
+    current = read(prefix + texture)
+    saved = read(prefix + adapted)
+    if current is None:
+        if saved is not None:
+            raise ValueError("orphaned port cooking pot texture")
+        return
+    if current == files[prefix + texture] and saved is None:
+        return
+    layouts = exact_visual_json(read(table) or b"{}", table)
+    pot = layouts.get("cooking_pot")
+    relocated = current == files[prefix + texture]
+    image = saved if relocated else current
+    blob = b"blob " + str(len(image)).encode() + b"\0" + image
+    if (hashlib.sha1(blob).hexdigest() != FD_POT_BLOB or not isinstance(pot, dict)
+            or pot.get("texture") != (adapted if relocated else texture)
+            or saved is not None and saved != image):
+        raise ValueError("unrecognized cooking pot texture or screen mapping")
+    if not relocated:
+        pot["texture"] = adapted
+        files[table] = json.dumps(layouts, ensure_ascii=False).encode()
+        files[prefix + adapted] = image
+
+
+def fill_owned(package, jars):
+    from port_jar import safe_path
+
+    crate = package.stem
+    if crate not in OWNED_RELEASES or len(jars) != 1 or package.suffix != ".mmc":
+        raise ValueError("expected one primary release and its own native package")
+    prefix = f"assets/{OWNED_RELEASES[crate][0]}/"
+    before = visual_sha(safe_path(package))
+    with ZipFile(package) as archive:
+        entries = visual_zip_entries(archive)
+
+        def read(name):
+            entry = entries.get(name)
+            if entry is None:
+                return None
+            if entry.orig_filename != name or not 0 < entry.file_size <= ASSET_LIMIT:
+                raise ValueError(f"invalid native asset: {name}")
+            return archive.read(entry)
+
+        if exact_visual_json(read("mod.json") or b"{}", "mod.json").get("id") != crate:
+            raise ValueError(f"wrong native package owner for {crate}")
+        files = owned_art(crate, jars[0])
+        pot = prefix + "textures/gui/cooking_pot.png"
+        if crate == "farmersdelight" and pot in files:
+            relocate_pot(files, read)
+        added, replacements = {}, {}
+        for name, raw in files.items():
+            current = read(name)
+            path = name[len(prefix):]
+            if current is None:
+                added[name] = raw
+                continue
+            if raw == current:
+                continue
+            if crate == "farmersdelight" and (name == pot or path == "moddedmc/screens.json"):
+                pass  # both were checked together in relocate_pot
+            elif path.endswith((".json", ".png.mcmeta")):
+                release = exact_visual_json(raw, name)
+                port = exact_visual_json(current, name)
+                if path.startswith("lang/") or path == "sounds.json":
+                    merged = release | port
+                    if merged != release:
+                        raw = current if merged == port else json.dumps(merged, ensure_ascii=False).encode()
+                elif release != port:
+                    if crate != "farmersdelight" or path not in FD_MODELS:
+                        raise ValueError(f"unreviewed model or metadata conflict: {name}")
+                    # Keep the working 26.x crop geometry and skillet item
+                    # models active, retaining the legacy JSON outside models/.
+                    backup = prefix + "moddedmc/originals/" + path
+                    prior = read(backup)
+                    if prior is None:
+                        added[backup] = raw
+                    elif prior != raw:
+                        raise ValueError(f"conflicting original model: {backup}")
+                    continue
+            else:
+                raise ValueError(f"unreviewed media conflict: {name}")
+            if raw != current:
+                if len(raw) > ASSET_LIMIT:
+                    raise ValueError(f"merged asset exceeds package limit: {name}")
+                replacements[name] = raw
+    return publish_fill(package, added, replacements, before=before)
+
+
 def fill(package, jars, vanilla=frozenset()):
     """Add the original art that a package names but does not carry. Returns the added paths."""
+    if Path(package).stem in OWNED_RELEASES or (jars and any(
+            Path(jars[0]).name == JARS[crate][0] for crate in OWNED_RELEASES)):
+        return fill_owned(Path(package), jars)
     with ZipFile(package) as archive:
         carried = {name: archive.read(name) for name in archive.namelist()}
     archives = [ZipFile(jar) for jar in jars]
@@ -244,7 +390,11 @@ def fill(package, jars, vanilla=frozenset()):
     finally:
         for archive in archives:
             archive.close()
-    if replacements:
+    return publish_fill(package, added, replacements)
+
+
+def publish_fill(package, added, replacements, *, before=None):
+    if replacements or (before is not None and added):
         # ZIP append cannot replace an entry. Rewrite to a sibling file and publish atomically
         # so clients see one sound table, and an interrupted rewrite leaves the old package intact.
         with tempfile.TemporaryDirectory(dir=Path(package).parent) as staging:
@@ -257,6 +407,8 @@ def fill(package, jars, vanilla=frozenset()):
                 for name in sorted(added):
                     target.writestr(name, added[name])
             shutil.copymode(package, candidate)
+            if before is not None and visual_sha(package) != before:
+                raise ValueError("native package changed during artwork staging")
             os.replace(candidate, package)
     elif added:
         with ZipFile(package, "a", ZIP_DEFLATED) as target:
@@ -905,12 +1057,20 @@ def main():
     failed = []
     for crate in crates:
         jars = JARS.get(crate, [])
-        try:
-            build(crate, jars, cache, out)
-        except subprocess.CalledProcessError as error:
-            failed.append(f"{crate} ({error.returncode})")
-            continue
-        added = fill(out / f"{crate}.mmc", [cache / name for name in jars], vanilla)
+        with ExitStack() as stack:
+            destination = out
+            if crate in OWNED_RELEASES:
+                out.mkdir(parents=True, exist_ok=True)
+                destination = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=out)))
+            try:
+                build(crate, jars, cache, destination)
+            except subprocess.CalledProcessError as error:
+                failed.append(f"{crate} ({error.returncode})")
+                continue
+            package = destination / f"{crate}.mmc"
+            added = fill(package, [cache / name for name in jars], vanilla)
+            if destination != out:
+                os.replace(package, out / package.name)
         print(f"{crate}: {len(added)} more original files", flush=True)
     if failed:
         sys.exit("Failed: " + ", ".join(failed))

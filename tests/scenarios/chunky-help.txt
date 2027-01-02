@@ -1,0 +1,20 @@
+# Console callers get the whole command list even when they give a page.
+mods target/mods/port-chunky.mmc
+start
+expect moddedmc: loaded port-chunky
+cmd chunky help 2
+await-all 8 /chunky start && /chunky pattern && /chunky reload
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+bot cmd chunky help
+await-all 8 \[bot\] chat: .*Help 1/3 && /chunky start && /chunky spawn && /chunky help 2
+bot cmd chunky help 2
+await-all 8 \[bot\] chat: .*Help 2/3 && /chunky radius && /chunky trim && /chunky help 3
+bot cmd chunky help 3
+await-all 8 \[bot\] chat: .*Help 3/3 && /chunky selection && /chunky reload
+bot cmd chunky help 4
+await-all 8 \[bot\] chat: .*Help 1/3 && /chunky start && /chunky help 2
+bot quit
+reject-log (?i)panicked|\[bot\] error:
+stop
