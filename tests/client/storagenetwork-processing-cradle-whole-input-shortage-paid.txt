@@ -1,0 +1,524 @@
+# One queued exact ten-item sample cannot count the same two short Cradle rows twice. Three real marked carriers pay the full sample, with cold and final output custody.
+# packages: storagenetwork.mmc
+seed 47
+area 1020 149 1020 1036 155 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_CRADLE_WHOLE_ARENA
+expect SSN_CRADLE_WHOLE_ARENA$
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1036 149 1036 minecraft:stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 storagenetwork:master
+cmd setblock 1024 150 1025 storagenetwork:cradle
+cmd setblock 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 1026 150 1026 minecraft:barrel[facing=south]
+cmd setworldspawn 1031 150 1031
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1025 storagenetwork:master if block 1024 150 1025 storagenetwork:cradle if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1024 150 1025 holder[0] unless data block 1026 150 1026 Items[0] unless data entity TestClient Inventory[0] if entity @a[name=TestClient,limit=1,gamemode=survival] run say SSN_CRADLE_WHOLE_EMPTY_SETUP
+expect SSN_CRADLE_WHOLE_EMPTY_SETUP$
+cmd item replace entity TestClient hotbar.0 with minecraft:blue_shulker_box[minecraft:custom_data={CradleShell:676101},minecraft:container=[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]]
+cmd item replace entity TestClient hotbar.1 with minecraft:red_shulker_box[minecraft:custom_data={CradleShell:676102},minecraft:container=[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]]
+cmd item replace entity TestClient hotbar.2 with minecraft:yellow_shulker_box[minecraft:custom_data={CradleShell:676103},minecraft:container=[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]]
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={CradleBatch:676110}]
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={CradleOutput:676120}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:8b}] unless data block 1026 150 1026 Items[0] unless data block 1024 150 1025 holder[{slot:0}] run say SSN_CRADLE_WHOLE_INITIAL_FUNDS
+expect SSN_CRADLE_WHOLE_INITIAL_FUNDS$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+cmd tp TestClient 1024.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1024.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:blue_shulker_box"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:blue_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:blue_shulker_box"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":4,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client close_screen
+cmd execute if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless data block 1026 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_SIX_REAL_ITEMS_MOUNTED
+expect SSN_CRADLE_WHOLE_SIX_REAL_ITEMS_MOUNTED$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+cmd tp TestClient 1026.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client close_screen
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data block 1026 150 1026 Items[0] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_CRADLE_WHOLE_EXACT_REAL_QUEUED_SAMPLE
+expect SSN_CRADLE_WHOLE_EXACT_REAL_QUEUED_SAMPLE$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+tick 180
+completed-clock
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 1026 150 1026 Items[0] if block 1026 151 1025 minecraft:redstone_block if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_SHORTAGE_WARM_REFUSES_PREFIX
+expect SSN_CRADLE_WHOLE_SHORTAGE_WARM_REFUSES_PREFIX$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_CRADLE_WHOLE_COLD_ARENA_6827
+expect SSN_CRADLE_WHOLE_COLD_ARENA_6827$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1024.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 180
+completed-clock
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 1026 150 1026 Items[0] if block 1026 151 1025 minecraft:redstone_block if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_SHORTAGE_COLD_REFUSES_PREFIX
+expect SSN_CRADLE_WHOLE_SHORTAGE_COLD_REFUSES_PREFIX$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd tp TestClient 1024.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1024.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:blue_shulker_box"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:yellow_shulker_box"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:yellow_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":5,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:yellow_shulker_box"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client close_screen
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data block 1026 150 1026 Items[0] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_EXACT_TEN_NOW_PHYSICALLY_FUNDED
+expect SSN_CRADLE_WHOLE_EXACT_TEN_NOW_PHYSICALLY_FUNDED$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+tick 240
+completed-clock
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data block 1026 150 1026 Items[{Slot:1b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity TestClient Inventory[{Slot:5b}] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_WHOLE_TEN_ARRIVES_NO_DUPLICATE
+expect SSN_CRADLE_WHOLE_WHOLE_TEN_ARRIVES_NO_DUPLICATE$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+cmd tp TestClient 1026.5 150 1029.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client close_screen
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_REAL_MARKED_OUTPUT_PAID
+expect SSN_CRADLE_WHOLE_REAL_MARKED_OUTPUT_PAID$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+tick 180
+completed-clock
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:0,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:0,item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data block 1026 150 1026 Items[{Slot:1b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_OUTPUT_RETURNED_CYCLE_FINISHED
+expect SSN_CRADLE_WHOLE_OUTPUT_RETURNED_CYCLE_FINISHED$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_CRADLE_WHOLE_COLD_ARENA_6841
+expect SSN_CRADLE_WHOLE_COLD_ARENA_6841$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1024.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 180
+completed-clock
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:0,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:0,item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data block 1026 150 1026 Items[{Slot:1b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_COLD_COMPLETE_NO_REPLAY
+expect SSN_CRADLE_WHOLE_COLD_COMPLETE_NO_REPLAY$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+cmd tp TestClient 1026.5 150 1029.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":10}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/59/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 1024.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1024.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:blue_shulker_box"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:blue_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:blue_shulker_box"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 12 slot_click {"slot":4,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:yellow_shulker_box"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client-step 12 slot_click {"slot":5,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:yellow_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:yellow_shulker_box"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client close_screen
+cmd execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:0,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow unless data block 1024 150 1025 holder[0] unless data block 1026 150 1026 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:0,item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:container" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:container" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if entity @a[name=TestClient,limit=1,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_FULL_PAID_CUSTODY_RETURNED
+expect SSN_CRADLE_WHOLE_FULL_PAID_CUSTODY_RETURNED$
+cmd data get block 1024 150 1025
+expect following block data: 
+cmd data get block 1026 150 1025
+expect following block data: 
+cmd data get block 1026 150 1026
+expect following block data: 
+cmd data get entity TestClient Inventory
+expect following entity data: 
+client assert_no_render_errors
+client disconnect
+stop

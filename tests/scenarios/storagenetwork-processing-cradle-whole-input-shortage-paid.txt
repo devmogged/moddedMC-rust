@@ -1,0 +1,539 @@
+# -Seed 47
+# One queued exact ten-item sample cannot count the same two short Cradle rows twice. Three real marked carriers pay the full sample, with cold and final output custody.
+mods target/mods/storagenetwork.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1036 1036
+await-cmd 30 SSN_CRADLE_WHOLE_ARENA$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_CRADLE_WHOLE_ARENA
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1036 149 1036 minecraft:stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 storagenetwork:master
+cmd setblock 1024 150 1025 storagenetwork:cradle
+cmd setblock 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 1026 150 1026 minecraft:barrel[facing=south]
+cmd setworldspawn 1031 150 1031
+botstart CradleBatchPay
+await 30 \[bot\] joined as CradleBatchPay
+cmd gamemode survival CradleBatchPay
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 6801: [0-9]+ tick\(s\)$ && tick query completed 6801
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CradleBatchPay UUID
+await-cmd 30 SSN_CRADLE_WHOLE_EMPTY_SETUP$ && execute if block 1025 150 1025 storagenetwork:master if block 1024 150 1025 storagenetwork:cradle if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1024 150 1025 holder[0] unless data block 1026 150 1026 Items[0] unless data entity CradleBatchPay Inventory[0] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] run say SSN_CRADLE_WHOLE_EMPTY_SETUP
+cmd item replace entity CradleBatchPay hotbar.0 with minecraft:blue_shulker_box[minecraft:custom_data={CradleShell:676101},minecraft:container=[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]]
+cmd item replace entity CradleBatchPay hotbar.1 with minecraft:red_shulker_box[minecraft:custom_data={CradleShell:676102},minecraft:container=[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]]
+cmd item replace entity CradleBatchPay hotbar.2 with minecraft:yellow_shulker_box[minecraft:custom_data={CradleShell:676103},minecraft:container=[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]]
+cmd item replace entity CradleBatchPay hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={CradleBatch:676110}]
+cmd item replace entity CradleBatchPay hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={CradleOutput:676120}]
+await-cmd 30 SSN_CRADLE_WHOLE_INITIAL_FUNDS$ && execute if data entity CradleBatchPay Inventory[{Slot:0b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:1b,id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity CradleBatchPay Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity CradleBatchPay Inventory[{Slot:5b}] unless data entity CradleBatchPay Inventory[{Slot:8b}] unless data block 1026 150 1026 Items[0] unless data block 1024 150 1025 holder[{slot:0}] run say SSN_CRADLE_WHOLE_INITIAL_FUNDS
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+cmd tp CradleBatchPay 1024.5 150 1022.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1025 north
+await 12 ^\[bot\] did: use 1024 150 1025 north$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6802: [0-9]+ tick\(s\)$ && tick query completed 6802
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:blue_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:blue_shulker_box 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6803: [0-9]+ tick\(s\)$ && tick query completed 6803
+bot expect inventory-within 10 cursor minecraft:blue_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:blue_shulker_box 1$
+bot inventory-click 3 left
+await 12 ^\[bot\] did: inventory-click 3 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6804: [0-9]+ tick\(s\)$ && tick query completed 6804
+bot expect inventory-within 10 slot 3 minecraft:blue_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:blue_shulker_box 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 54 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:air 0$
+bot expect inventory-within 10 slot 55 minecraft:red_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:red_shulker_box 1$
+bot inventory-click 55 left
+await 12 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6805: [0-9]+ tick\(s\)$ && tick query completed 6805
+bot expect inventory-within 10 cursor minecraft:red_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:red_shulker_box 1$
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6806: [0-9]+ tick\(s\)$ && tick query completed 6806
+bot expect inventory-within 10 slot 4 minecraft:red_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:red_shulker_box 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 55 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 30 SSN_CRADLE_WHOLE_SIX_REAL_ITEMS_MOUNTED$ && execute if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] unless data entity CradleBatchPay Inventory[{Slot:0b}] unless data entity CradleBatchPay Inventory[{Slot:1b}] if data entity CradleBatchPay Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity CradleBatchPay Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless data block 1026 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_SIX_REAL_ITEMS_MOUNTED
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+cmd tp CradleBatchPay 1026.5 150 1022.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 north
+await 12 ^\[bot\] did: use 1026 150 1025 north$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6807: [0-9]+ tick\(s\)$ && tick query completed 6807
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 49 minecraft:book 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:book 1$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6808: [0-9]+ tick\(s\)$ && tick query completed 6808
+bot expect inventory-within 10 slot 49 minecraft:enchanted_book 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:enchanted_book 1$
+bot expect inventory-within 10 slot 51 minecraft:lever 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:lever 1$
+bot inventory-click 51 left
+await 12 ^\[bot\] did: inventory-click 51 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6809: [0-9]+ tick\(s\)$ && tick query completed 6809
+bot expect inventory-within 10 slot 51 minecraft:redstone_torch 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:redstone_torch 1$
+bot expect inventory-within 10 slot 84 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:iron_ingot 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6810: [0-9]+ tick\(s\)$ && tick query completed 6810
+bot expect inventory-within 10 cursor minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6811: [0-9]+ tick\(s\)$ && tick query completed 6811
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 1$
+bot expect inventory-within 10 cursor minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6812: [0-9]+ tick\(s\)$ && tick query completed 6812
+bot expect inventory-within 10 slot 84 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:iron_ingot 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6813: [0-9]+ tick\(s\)$ && tick query completed 6813
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 2$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6814: [0-9]+ tick\(s\)$ && tick query completed 6814
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 3$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6815: [0-9]+ tick\(s\)$ && tick query completed 6815
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 4
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 4$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6816: [0-9]+ tick\(s\)$ && tick query completed 6816
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 5
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 5$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6817: [0-9]+ tick\(s\)$ && tick query completed 6817
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 6
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 6$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6818: [0-9]+ tick\(s\)$ && tick query completed 6818
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 7
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 7$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6819: [0-9]+ tick\(s\)$ && tick query completed 6819
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 8
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 8$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6820: [0-9]+ tick\(s\)$ && tick query completed 6820
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 9
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 9$
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6821: [0-9]+ tick\(s\)$ && tick query completed 6821
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 10
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 10$
+bot expect inventory-within 10 slot 85 minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:gold_ingot 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6822: [0-9]+ tick\(s\)$ && tick query completed 6822
+bot expect inventory-within 10 cursor minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 1$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6823: [0-9]+ tick\(s\)$ && tick query completed 6823
+bot expect inventory-within 10 slot 39 minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:gold_ingot 1$
+bot expect inventory-within 10 cursor minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6824: [0-9]+ tick\(s\)$ && tick query completed 6824
+bot expect inventory-within 10 slot 85 minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:gold_ingot 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 41 left
+await 12 ^\[bot\] did: inventory-click 41 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6825: [0-9]+ tick\(s\)$ && tick query completed 6825
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 30 SSN_CRADLE_WHOLE_EXACT_REAL_QUEUED_SAMPLE$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] if data entity CradleBatchPay Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity CradleBatchPay Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data block 1026 150 1026 Items[0] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] run say SSN_CRADLE_WHOLE_EXACT_REAL_QUEUED_SAMPLE
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 6826: [0-9]+ tick\(s\)$ && tick query completed 6826
+cmd tick sprint 180t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6827: [0-9]+ tick\(s\)$ && tick query completed 6827
+await-cmd 30 SSN_CRADLE_WHOLE_SHORTAGE_WARM_REFUSES_PREFIX$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] if data entity CradleBatchPay Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity CradleBatchPay Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity CradleBatchPay Inventory[{Slot:0b}] unless data entity CradleBatchPay Inventory[{Slot:1b}] unless data block 1026 150 1026 Items[0] if block 1026 151 1025 minecraft:redstone_block if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_SHORTAGE_WARM_REFUSES_PREFIX
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+bot quit
+stop
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1036 1036
+await-cmd 30 SSN_CRADLE_WHOLE_COLD_ARENA_6827$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_CRADLE_WHOLE_COLD_ARENA_6827
+botstart CradleBatchPay
+await 30 \[bot\] joined as CradleBatchPay
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 6828: [0-9]+ tick\(s\)$ && tick query completed 6828
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CradleBatchPay UUID
+cmd tp CradleBatchPay 1024.5 150 1022.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+cmd tick sprint 180t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6829: [0-9]+ tick\(s\)$ && tick query completed 6829
+await-cmd 30 SSN_CRADLE_WHOLE_SHORTAGE_COLD_REFUSES_PREFIX$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data block 1024 150 1025 holder[{slot:2}] if data entity CradleBatchPay Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity CradleBatchPay Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity CradleBatchPay Inventory[{Slot:0b}] unless data entity CradleBatchPay Inventory[{Slot:1b}] unless data block 1026 150 1026 Items[0] if block 1026 151 1025 minecraft:redstone_block if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_SHORTAGE_COLD_REFUSES_PREFIX
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 6830: [0-9]+ tick\(s\)$ && tick query completed 6830
+cmd tp CradleBatchPay 1024.5 150 1022.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1025 north
+await 12 ^\[bot\] did: use 1024 150 1025 north$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6831: [0-9]+ tick\(s\)$ && tick query completed 6831
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 3 minecraft:blue_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:blue_shulker_box 1$
+bot expect inventory-within 10 slot 4 minecraft:red_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:red_shulker_box 1$
+bot expect inventory-within 10 slot 56 minecraft:yellow_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:yellow_shulker_box 1$
+bot inventory-click 56 left
+await 12 ^\[bot\] did: inventory-click 56 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6832: [0-9]+ tick\(s\)$ && tick query completed 6832
+bot expect inventory-within 10 cursor minecraft:yellow_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:yellow_shulker_box 1$
+bot inventory-click 5 left
+await 12 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6833: [0-9]+ tick\(s\)$ && tick query completed 6833
+bot expect inventory-within 10 slot 5 minecraft:yellow_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 minecraft:yellow_shulker_box 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 56 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 30 SSN_CRADLE_WHOLE_EXACT_TEN_NOW_PHYSICALLY_FUNDED$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:4,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102},"minecraft:container":[{slot:6,item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103},"minecraft:container":[{slot:11,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676110}}}}]}}}] unless data entity CradleBatchPay Inventory[{Slot:0b}] unless data entity CradleBatchPay Inventory[{Slot:1b}] unless data entity CradleBatchPay Inventory[{Slot:2b}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity CradleBatchPay Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data block 1026 150 1026 Items[0] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_EXACT_TEN_NOW_PHYSICALLY_FUNDED
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 6834: [0-9]+ tick\(s\)$ && tick query completed 6834
+cmd tick sprint 240t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6835: [0-9]+ tick\(s\)$ && tick query completed 6835
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 6836: [0-9]+ tick\(s\)$ && tick query completed 6836
+await-cmd 30 SSN_CRADLE_WHOLE_WHOLE_TEN_ARRIVES_NO_DUPLICATE$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data block 1026 150 1026 Items[{Slot:1b}] unless data entity CradleBatchPay Inventory[{Slot:0b}] unless data entity CradleBatchPay Inventory[{Slot:1b}] unless data entity CradleBatchPay Inventory[{Slot:2b}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data entity CradleBatchPay Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity CradleBatchPay Inventory[{Slot:5b}] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_WHOLE_TEN_ARRIVES_NO_DUPLICATE
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+cmd tp CradleBatchPay 1026.5 150 1029.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1026 south
+await 12 ^\[bot\] did: use 1026 150 1026 south$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6837: [0-9]+ tick\(s\)$ && tick query completed 6837
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 10
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 10$
+bot expect inventory-within 10 slot 58 minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:gold_ingot 1$
+bot inventory-click 58 left
+await 12 ^\[bot\] did: inventory-click 58 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6838: [0-9]+ tick\(s\)$ && tick query completed 6838
+bot expect inventory-within 10 cursor minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6839: [0-9]+ tick\(s\)$ && tick query completed 6839
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:gold_ingot 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 58 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 30 SSN_CRADLE_WHOLE_REAL_MARKED_OUTPUT_PAID$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}] unless data entity CradleBatchPay Inventory[{Slot:4b}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_REAL_MARKED_OUTPUT_PAID
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 6840: [0-9]+ tick\(s\)$ && tick query completed 6840
+cmd tick sprint 180t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6841: [0-9]+ tick\(s\)$ && tick query completed 6841
+await-cmd 30 SSN_CRADLE_WHOLE_OUTPUT_RETURNED_CYCLE_FINISHED$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:0,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:0,item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data block 1026 150 1026 Items[{Slot:1b}] unless data entity CradleBatchPay Inventory[{Slot:0b}] unless data entity CradleBatchPay Inventory[{Slot:1b}] unless data entity CradleBatchPay Inventory[{Slot:2b}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data entity CradleBatchPay Inventory[{Slot:4b}] unless data entity CradleBatchPay Inventory[{Slot:5b}] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_OUTPUT_RETURNED_CYCLE_FINISHED
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+bot quit
+stop
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1036 1036
+await-cmd 30 SSN_CRADLE_WHOLE_COLD_ARENA_6841$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_CRADLE_WHOLE_COLD_ARENA_6841
+botstart CradleBatchPay
+await 30 \[bot\] joined as CradleBatchPay
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 6842: [0-9]+ tick\(s\)$ && tick query completed 6842
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CradleBatchPay UUID
+cmd tp CradleBatchPay 1024.5 150 1022.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+cmd tick sprint 180t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6843: [0-9]+ tick\(s\)$ && tick query completed 6843
+await-cmd 30 SSN_CRADLE_WHOLE_COLD_COMPLETE_NO_REPLAY$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:0,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1024 150 1025 holder[{slot:0,item:{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:0,item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}}] if data block 1024 150 1025 holder[{slot:1,item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}}] if data block 1024 150 1025 holder[{slot:2,item:{id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}}] unless data block 1024 150 1025 holder[{slot:0}].item.components."minecraft:container"[{item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CradleBatch:676110}}}}] unless data block 1024 150 1025 holder[{slot:1}].item.components."minecraft:container" unless data block 1024 150 1025 holder[{slot:2}].item.components."minecraft:container" if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data block 1026 150 1026 Items[{Slot:1b}] unless data entity CradleBatchPay Inventory[{Slot:0b}] unless data entity CradleBatchPay Inventory[{Slot:1b}] unless data entity CradleBatchPay Inventory[{Slot:2b}] if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data entity CradleBatchPay Inventory[{Slot:4b}] unless data entity CradleBatchPay Inventory[{Slot:5b}] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_COLD_COMPLETE_NO_REPLAY
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+cmd tp CradleBatchPay 1026.5 150 1029.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1026 south
+await 12 ^\[bot\] did: use 1026 150 1026 south$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6844: [0-9]+ tick\(s\)$ && tick query completed 6844
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 10
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 10$
+bot expect inventory-within 10 slot 59 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6845: [0-9]+ tick\(s\)$ && tick query completed 6845
+bot expect inventory-within 10 cursor minecraft:iron_ingot 10
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 10$
+bot inventory-click 59 left
+await 12 ^\[bot\] did: inventory-click 59 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6846: [0-9]+ tick\(s\)$ && tick query completed 6846
+bot expect inventory-within 10 slot 59 minecraft:iron_ingot 10
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:iron_ingot 10$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp CradleBatchPay 1024.5 150 1022.5 0 25
+await-all 12 Teleported CradleBatchPay && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1025 north
+await 12 ^\[bot\] did: use 1024 150 1025 north$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6847: [0-9]+ tick\(s\)$ && tick query completed 6847
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 3 minecraft:blue_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:blue_shulker_box 1$
+bot inventory-click 3 left
+await 12 ^\[bot\] did: inventory-click 3 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6848: [0-9]+ tick\(s\)$ && tick query completed 6848
+bot expect inventory-within 10 cursor minecraft:blue_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:blue_shulker_box 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6849: [0-9]+ tick\(s\)$ && tick query completed 6849
+bot expect inventory-within 10 slot 54 minecraft:blue_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:blue_shulker_box 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:air 0$
+bot expect inventory-within 10 slot 4 minecraft:red_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:red_shulker_box 1$
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6850: [0-9]+ tick\(s\)$ && tick query completed 6850
+bot expect inventory-within 10 cursor minecraft:red_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:red_shulker_box 1$
+bot inventory-click 55 left
+await 12 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6851: [0-9]+ tick\(s\)$ && tick query completed 6851
+bot expect inventory-within 10 slot 55 minecraft:red_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:red_shulker_box 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:air 0$
+bot expect inventory-within 10 slot 5 minecraft:yellow_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 minecraft:yellow_shulker_box 1$
+bot inventory-click 5 left
+await 12 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6852: [0-9]+ tick\(s\)$ && tick query completed 6852
+bot expect inventory-within 10 cursor minecraft:yellow_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:yellow_shulker_box 1$
+bot inventory-click 56 left
+await 12 ^\[bot\] did: inventory-click 56 left$
+cmd tick sprint 12t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 6853: [0-9]+ tick\(s\)$ && tick query completed 6853
+bot expect inventory-within 10 slot 56 minecraft:yellow_shulker_box 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:yellow_shulker_box 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 5 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 30 SSN_CRADLE_WHOLE_FULL_PAID_CUSTODY_RETURNED$ && execute if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}],process:{outputs:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}],inputFace:1b,outputFace:0b}} if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:0,always:0b} unless data block 1026 150 1025 storagenetwork_filter.process.escrow unless data block 1024 150 1025 holder[0] unless data block 1026 150 1026 Items[0] if data entity CradleBatchPay Inventory[{Slot:0b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676101},"minecraft:container":[{slot:0,item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CradleOutput:676120}}}},{slot:8,item:{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{CradleBatch:676111}}}}]}}] if data entity CradleBatchPay Inventory[{Slot:1b,id:"minecraft:red_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676102}}}] if data entity CradleBatchPay Inventory[{Slot:2b,id:"minecraft:yellow_shulker_box",count:1,components:{"minecraft:custom_data":{CradleShell:676103}}}] unless data entity CradleBatchPay Inventory[{Slot:1b}].components."minecraft:container" unless data entity CradleBatchPay Inventory[{Slot:2b}].components."minecraft:container" if data entity CradleBatchPay Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CradleBatch:676110}}}] unless data entity CradleBatchPay Inventory[{Slot:4b}] if data entity CradleBatchPay Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{CradleBatch:676110}}}] if entity @a[name=CradleBatchPay,limit=1,gamemode=survival] if data entity CradleBatchPay {SelectedItemSlot:8} unless data entity CradleBatchPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=145,z=1020,dx=16,dy=13,dz=16] run say SSN_CRADLE_WHOLE_FULL_PAID_CUSTODY_RETURNED
+await-cmd 20 following block data:  && data get block 1024 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1025
+await-cmd 20 following block data:  && data get block 1026 150 1026
+await-cmd 20 following entity data:  && data get entity CradleBatchPay Inventory
+reject-log (?i)panicked|trapped|failed to register|could not be restored|\[bot\] error:
+bot quit
+stop

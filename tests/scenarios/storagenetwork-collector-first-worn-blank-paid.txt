@@ -1,0 +1,446 @@
+# Exact ordinary Collector Remote priority: first blank matching Curio falls back to a real carried bound remote, then the first bound worn remote wins. All marked ground cargo is physically dropped by the player.
+# packages: curios.mmc storagenetwork.mmc
+# -Seed 6689
+mods target/mods/curios.mmc target/mods/storagenetwork.mmc
+datapack tests/fixtures/curios-test-slots curios-test-slots
+config-file ../fixtures/curios-paged.json curios/curios.json
+start frozen
+await-all 45 moddedmc: loaded curios && moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6689001: 0 tick\(s\)$ && tick query completed 6689001
+cmd forceload add 1024 1024 1055 1055
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6689002: 8 tick\(s\)$ && tick query completed 6689002
+await-cmd 45 \bFW_ALL_FOUR_LOADED$ && execute if loaded 1024 99 1024 if loaded 1024 99 1040 if loaded 1040 99 1024 if loaded 1040 99 1040 run say FW_ALL_FOUR_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1055 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 106 1055 minecraft:air
+cmd setworldspawn 1029 100 1029
+cmd setblock 1027 100 1027 storagenetwork:master
+cmd setblock 1028 100 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1029 100 1027 minecraft:barrel[facing=south]
+cmd setblock 1044 100 1027 storagenetwork:master
+cmd setblock 1045 100 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1046 100 1027 minecraft:barrel[facing=south]
+cmd tick sprint 12t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6689003: 20 tick\(s\)$ && tick query completed 6689003
+await-cmd 45 \bFW_SEPARATE_EMPTY_ROOTS$ && execute if block 1027 100 1027 storagenetwork:master if block 1044 100 1027 storagenetwork:master if block 1028 100 1027 storagenetwork:storage_kabel[east=inventory] if block 1045 100 1027 storagenetwork:storage_kabel[east=inventory] if block 1029 100 1027 minecraft:barrel if block 1046 100 1027 minecraft:barrel unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SEPARATE_EMPTY_ROOTS
+botstart CurioCollector
+await 30 \[bot\] joined as CurioCollector
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival CurioCollector
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689004: 32 tick\(s\)$ && tick query completed 6689004
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CurioCollector UUID
+await-cmd 45 following entity data: \[\]$ && data get entity CurioCollector EnderItems
+cmd item replace entity CurioCollector hotbar.0 with storagenetwork:collector_remote[minecraft:custom_name="Blank First"] 1
+cmd item replace entity CurioCollector hotbar.1 with storagenetwork:collector_remote[minecraft:custom_name="Worn Bank",minecraft:custom_data={FirstWorn:668901}] 1
+cmd item replace entity CurioCollector hotbar.2 with storagenetwork:collector_remote[minecraft:custom_name="Carried Bank",minecraft:custom_data={FirstWorn:668902}] 1
+cmd item replace entity CurioCollector hotbar.3 with minecraft:diamond[minecraft:custom_data={FirstWorn:668903}] 1
+cmd item replace entity CurioCollector hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={FirstWorn:668904}] 1
+cmd item replace entity CurioCollector hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={FirstWorn:668905}] 1
+cmd item replace entity CurioCollector hotbar.6 with minecraft:lapis_lazuli[minecraft:custom_data={FirstWorn:668906}] 1
+cmd item replace entity CurioCollector hotbar.8 with minecraft:emerald[minecraft:custom_data={FirstWorn:668907}] 7
+await-cmd 45 \bFW_REAL_INITIAL_FUNDS$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1}] unless data entity CurioCollector Inventory[{Slot:0b}].components."minecraft:custom_data" if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data entity CurioCollector Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity CurioCollector Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data entity CurioCollector Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity CurioCollector Inventory[{Slot:6b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_REAL_INITIAL_FUNDS
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+await-cmd 45 Found 3 matching item && clear CurioCollector storagenetwork:collector_remote 0
+cmd tp CurioCollector 1027.5 100 1030.5 180 20
+await 20 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689005: 36 tick\(s\)$ && tick query completed 6689005
+bot look-at 1027.5 100.5 1027.95
+await 15 ^\[bot\] did: look-at 1027\.5 100\.5 1027\.95$
+bot use 1027 100 1027 south
+await 15 ^\[bot\] did: use 1027 100 1027 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689006: 48 tick\(s\)$ && tick query completed 6689006
+await-cmd 45 \bFW_WORN_BOUND$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if block 1027 100 1027 storagenetwork:master if data entity CurioCollector Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}].components."minecraft:custom_data"."moddedmc:data" unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_WORN_BOUND
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+cmd tp CurioCollector 1044.5 100 1030.5 180 20
+await 20 \[bot\] teleported to .*
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689007: 52 tick\(s\)$ && tick query completed 6689007
+bot look-at 1044.5 100.5 1027.95
+await 15 ^\[bot\] did: look-at 1044\.5 100\.5 1027\.95$
+bot use 1044 100 1027 south
+await 15 ^\[bot\] did: use 1044 100 1027 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689008: 64 tick\(s\)$ && tick query completed 6689008
+await-cmd 45 \bFW_CARRIED_BOUND$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if block 1044 100 1027 storagenetwork:master if data entity CurioCollector Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}].components."minecraft:custom_data"."moddedmc:data" unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_CARRIED_BOUND
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689009: 68 tick\(s\)$ && tick query completed 6689009
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action curios:open_curios pressed
+await 15 ^\[bot\] did: action curios:open_curios pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689010: 80 tick\(s\)$ && tick query completed 6689010
+bot expect inventory-within 12 menu-after 45
+bot expect inventory-within 12 slot 8 minecraft:arrow 1
+bot inventory-click 36 shift-left
+await 15 ^\[bot\] did: inventory-click 36 shift-left$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689011: 86 tick\(s\)$ && tick query completed 6689011
+bot expect inventory-within 12 slot 1 storagenetwork:collector_remote 1
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689012: 96 tick\(s\)$ && tick query completed 6689012
+bot expect inventory-within 12 slot 7 minecraft:arrow 1
+bot inventory-click 37 shift-left
+await 15 ^\[bot\] did: inventory-click 37 shift-left$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689013: 102 tick\(s\)$ && tick query completed 6689013
+bot expect inventory-within 12 slot 0 storagenetwork:collector_remote 1
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689014: 110 tick\(s\)$ && tick query completed 6689014
+await-cmd 45 \bFW_BLANK_FIRST_AND_BOUND_SECOND_WORN$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data entity CurioCollector Inventory[{Slot:0b,id:"storagenetwork:collector_remote"}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_BLANK_FIRST_AND_BOUND_SECOND_WORN
+await-cmd 45 Found 1 matching item && clear CurioCollector storagenetwork:collector_remote 0
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+cmd tp CurioCollector 1036.5 100 1036.5 0 90
+await 20 \[bot\] teleported to .*
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689015: 114 tick\(s\)$ && tick query completed 6689015
+bot look 0 90
+await 15 ^\[bot\] did: look 0 90$
+await-cmd 45 \bFW_FIRST_BLANK_FALLBACK_FUNDED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_BLANK_FALLBACK_FUNDED
+await-cmd 45 ^Completed overworld game time 6689016: 114 tick\(s\)$ && tick query completed 6689016
+bot drop-item
+await 15 ^\[bot\] did: drop-item$
+await-cmd 45 \bFW_FIRST_BLANK_FALLBACK_REAL_DROP$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity CurioCollector Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}},PickupDelay:40s},limit=1] run say FW_FIRST_BLANK_FALLBACK_REAL_DROP
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1] Thrower
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1] UUID
+await-cmd 45 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1] Item
+cmd tp CurioCollector 1049.5 100 1049.5 0 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 45t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689017: 159 tick\(s\)$ && tick query completed 6689017
+await-cmd 45 \bFW_FIRST_BLANK_FALLBACK_ELIGIBLE$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}},PickupDelay:0s},limit=1] run say FW_FIRST_BLANK_FALLBACK_ELIGIBLE
+cmd tp CurioCollector @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1]
+await 20 \[bot\] teleported to .*
+await-cmd 45 \bFW_FIRST_BLANK_FALLBACK_CONTACT$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at CurioCollector if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}},PickupDelay:0s},limit=1] run say FW_FIRST_BLANK_FALLBACK_CONTACT
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689018: 167 tick\(s\)$ && tick query completed 6689018
+await-cmd 45 \bFW_FIRST_BLANK_FALLBACK_SETTLED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless data entity CurioCollector Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_BLANK_FALLBACK_SETTLED
+await-cmd 45 following block data: .+$ && data get block 1029 100 1027
+await-cmd 45 following block data: .+$ && data get block 1046 100 1027
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+bot quit
+stop
+start frozen
+await-all 45 moddedmc: loaded curios && moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6689019: 167 tick\(s\)$ && tick query completed 6689019
+botstart CurioCollector
+await 30 \[bot\] joined as CurioCollector
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival CurioCollector
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689020: 179 tick\(s\)$ && tick query completed 6689020
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CurioCollector UUID
+await-cmd 45 following entity data: \[\]$ && data get entity CurioCollector EnderItems
+await-cmd 45 \bFW_FIRST_COLD_BANK_AND_CARRIED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_COLD_BANK_AND_CARRIED
+await-cmd 45 following block data: .+$ && data get block 1029 100 1027
+await-cmd 45 following block data: .+$ && data get block 1046 100 1027
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689021: 183 tick\(s\)$ && tick query completed 6689021
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action curios:open_curios pressed
+await 15 ^\[bot\] did: action curios:open_curios pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689022: 195 tick\(s\)$ && tick query completed 6689022
+bot expect inventory-within 12 menu-after 45
+bot expect inventory-within 12 slot 1 storagenetwork:collector_remote 1
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689023: 205 tick\(s\)$ && tick query completed 6689023
+bot expect inventory-within 12 slot 0 storagenetwork:collector_remote 1
+bot inventory-click 7 left
+await 15 ^\[bot\] did: inventory-click 7 left$
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689024: 215 tick\(s\)$ && tick query completed 6689024
+bot expect inventory-within 12 slot 1 storagenetwork:collector_remote 1
+bot inventory-click 1 shift-left
+await 15 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689025: 221 tick\(s\)$ && tick query completed 6689025
+bot expect inventory-within 12 slot 1 minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689026: 229 tick\(s\)$ && tick query completed 6689026
+await-cmd 45 \bFW_FIRST_BLANK_REAL_RETURN$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_BLANK_REAL_RETURN
+await-cmd 45 Found 2 matching item && clear CurioCollector storagenetwork:collector_remote 0
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+cmd tp CurioCollector 1036.5 100 1036.5 0 90
+await 20 \[bot\] teleported to .*
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689027: 233 tick\(s\)$ && tick query completed 6689027
+bot look 0 90
+await 15 ^\[bot\] did: look 0 90$
+await-cmd 45 \bFW_SECOND_WORN_WINS_FUNDED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SECOND_WORN_WINS_FUNDED
+await-cmd 45 ^Completed overworld game time 6689028: 233 tick\(s\)$ && tick query completed 6689028
+bot drop-item
+await 15 ^\[bot\] did: drop-item$
+await-cmd 45 \bFW_SECOND_WORN_WINS_REAL_DROP$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity CurioCollector Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}},PickupDelay:40s},limit=1] run say FW_SECOND_WORN_WINS_REAL_DROP
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1] Thrower
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1] UUID
+await-cmd 45 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1] Item
+cmd tp CurioCollector 1049.5 100 1049.5 0 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 45t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689029: 278 tick\(s\)$ && tick query completed 6689029
+await-cmd 45 \bFW_SECOND_WORN_WINS_ELIGIBLE$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}},PickupDelay:0s},limit=1] run say FW_SECOND_WORN_WINS_ELIGIBLE
+cmd tp CurioCollector @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1]
+await 20 \[bot\] teleported to .*
+await-cmd 45 \bFW_SECOND_WORN_WINS_CONTACT$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at CurioCollector if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}},PickupDelay:0s},limit=1] run say FW_SECOND_WORN_WINS_CONTACT
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689030: 286 tick\(s\)$ && tick query completed 6689030
+await-cmd 45 \bFW_SECOND_WORN_WINS_SETTLED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless data entity CurioCollector Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SECOND_WORN_WINS_SETTLED
+await-cmd 45 following block data: .+$ && data get block 1029 100 1027
+await-cmd 45 following block data: .+$ && data get block 1046 100 1027
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689031: 290 tick\(s\)$ && tick query completed 6689031
+bot action storagenetwork:collector_toggle pressed
+await 15 ^\[bot\] did: action storagenetwork:collector_toggle pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689032: 302 tick\(s\)$ && tick query completed 6689032
+cmd tp CurioCollector 1036.5 100 1036.5 0 90
+await 20 \[bot\] teleported to .*
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689033: 306 tick\(s\)$ && tick query completed 6689033
+bot look 0 90
+await 15 ^\[bot\] did: look 0 90$
+await-cmd 45 \bFW_DISABLED_WORN_REFUSES_LOWER_FUNDED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_DISABLED_WORN_REFUSES_LOWER_FUNDED
+await-cmd 45 ^Completed overworld game time 6689034: 306 tick\(s\)$ && tick query completed 6689034
+bot drop-item
+await 15 ^\[bot\] did: drop-item$
+await-cmd 45 \bFW_DISABLED_WORN_REFUSES_LOWER_REAL_DROP$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity CurioCollector Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}},PickupDelay:40s},limit=1] run say FW_DISABLED_WORN_REFUSES_LOWER_REAL_DROP
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1] Thrower
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1] UUID
+await-cmd 45 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1] Item
+cmd tp CurioCollector 1049.5 100 1049.5 0 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 45t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689035: 351 tick\(s\)$ && tick query completed 6689035
+await-cmd 45 \bFW_DISABLED_WORN_REFUSES_LOWER_ELIGIBLE$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}},PickupDelay:0s},limit=1] run say FW_DISABLED_WORN_REFUSES_LOWER_ELIGIBLE
+cmd tp CurioCollector @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1]
+await 20 \[bot\] teleported to .*
+await-cmd 45 \bFW_DISABLED_WORN_REFUSES_LOWER_CONTACT$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at CurioCollector if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}},PickupDelay:0s},limit=1] run say FW_DISABLED_WORN_REFUSES_LOWER_CONTACT
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689036: 359 tick\(s\)$ && tick query completed 6689036
+await-cmd 45 \bFW_DISABLED_WORN_REFUSES_LOWER_SETTLED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity CurioCollector Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_DISABLED_WORN_REFUSES_LOWER_SETTLED
+await-cmd 45 following block data: .+$ && data get block 1029 100 1027
+await-cmd 45 following block data: .+$ && data get block 1046 100 1027
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+bot quit
+stop
+start frozen
+await-all 45 moddedmc: loaded curios && moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6689037: 359 tick\(s\)$ && tick query completed 6689037
+botstart CurioCollector
+await 30 \[bot\] joined as CurioCollector
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival CurioCollector
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689038: 371 tick\(s\)$ && tick query completed 6689038
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CurioCollector UUID
+await-cmd 45 following entity data: \[\]$ && data get entity CurioCollector EnderItems
+await-cmd 45 \bFW_SECOND_COLD_LOCKED_WORN$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity CurioCollector Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SECOND_COLD_LOCKED_WORN
+await-cmd 45 following block data: .+$ && data get block 1029 100 1027
+await-cmd 45 following block data: .+$ && data get block 1046 100 1027
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+cmd tp CurioCollector 1036.5 100 1036.5 0 90
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689039: 375 tick\(s\)$ && tick query completed 6689039
+bot look 0 90
+await 15 ^\[bot\] did: look 0 90$
+await-cmd 45 \bFW_COLD_DISABLED_WORN_STILL_REFUSES_FUNDED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{Slot:6b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_FUNDED
+await-cmd 45 ^Completed overworld game time 6689040: 375 tick\(s\)$ && tick query completed 6689040
+bot drop-item
+await 15 ^\[bot\] did: drop-item$
+await-cmd 45 \bFW_COLD_DISABLED_WORN_STILL_REFUSES_REAL_DROP$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity CurioCollector Inventory[{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}},PickupDelay:40s},limit=1] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_REAL_DROP
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1] Thrower
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1] UUID
+await-cmd 45 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1] Item
+cmd tp CurioCollector 1049.5 100 1049.5 0 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 45t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689041: 420 tick\(s\)$ && tick query completed 6689041
+await-cmd 45 \bFW_COLD_DISABLED_WORN_STILL_REFUSES_ELIGIBLE$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}},PickupDelay:0s},limit=1] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_ELIGIBLE
+cmd tp CurioCollector @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1]
+await 20 \[bot\] teleported to .*
+await-cmd 45 \bFW_COLD_DISABLED_WORN_STILL_REFUSES_CONTACT$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at CurioCollector if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}},PickupDelay:0s},limit=1] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_CONTACT
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689042: 428 tick\(s\)$ && tick query completed 6689042
+await-cmd 45 \bFW_COLD_DISABLED_WORN_STILL_REFUSES_SETTLED$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity CurioCollector Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity CurioCollector Inventory[{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_SETTLED
+await-cmd 45 following block data: .+$ && data get block 1029 100 1027
+await-cmd 45 following block data: .+$ && data get block 1046 100 1027
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689043: 432 tick\(s\)$ && tick query completed 6689043
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action curios:open_curios pressed
+await 15 ^\[bot\] did: action curios:open_curios pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689044: 444 tick\(s\)$ && tick query completed 6689044
+bot expect inventory-within 12 menu-after 45
+bot expect inventory-within 12 slot 1 minecraft:air 0
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689045: 454 tick\(s\)$ && tick query completed 6689045
+bot expect inventory-within 12 slot 0 storagenetwork:collector_remote 1
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689046: 460 tick\(s\)$ && tick query completed 6689046
+bot expect inventory-within 12 slot 0 minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689047: 468 tick\(s\)$ && tick query completed 6689047
+await-cmd 45 \bFW_WORN_ORIGINAL_REAL_RETURN$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_WORN_ORIGINAL_REAL_RETURN
+await-cmd 45 Found 3 matching item && clear CurioCollector storagenetwork:collector_remote 0
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+cmd tp CurioCollector 1029.5 100 1030.5 180 20
+await 20 \[bot\] teleported to .*
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689048: 472 tick\(s\)$ && tick query completed 6689048
+bot look-at 1029.5 100.5 1027.95
+await 15 ^\[bot\] did: look-at 1029\.5 100\.5 1027\.95$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1029 100 1027 south
+await 15 ^\[bot\] did: use 1029 100 1027 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689049: 484 tick\(s\)$ && tick query completed 6689049
+bot expect inventory-within 12 menu-after 63
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 1
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689050: 496 tick\(s\)$ && tick query completed 6689050
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689051: 504 tick\(s\)$ && tick query completed 6689051
+cmd tp CurioCollector 1046.5 100 1030.5 180 20
+await 20 \[bot\] teleported to .*
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689052: 508 tick\(s\)$ && tick query completed 6689052
+bot look-at 1046.5 100.5 1027.95
+await 15 ^\[bot\] did: look-at 1046\.5 100\.5 1027\.95$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1046 100 1027 south
+await 15 ^\[bot\] did: use 1046 100 1027 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689053: 520 tick\(s\)$ && tick query completed 6689053
+bot expect inventory-within 12 menu-after 63
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689054: 532 tick\(s\)$ && tick query completed 6689054
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6689055: 540 tick\(s\)$ && tick query completed 6689055
+await-cmd 45 \bFW_FINAL_ALL_PHYSICAL_CUSTODY$ && execute if entity @a[name=CurioCollector,gamemode=survival,limit=1] if data entity CurioCollector {Health:20f,DeathTime:0s} if data entity CurioCollector EnderItems unless data entity CurioCollector EnderItems[0] if data entity CurioCollector Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity CurioCollector Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] if data entity CurioCollector Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity CurioCollector Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data entity CurioCollector Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity CurioCollector Inventory[{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FINAL_ALL_PHYSICAL_CUSTODY
+await-cmd 45 Found 3 matching item && clear CurioCollector storagenetwork:collector_remote 0
+await-cmd 45 following block data: .+$ && data get block 1029 100 1027
+await-cmd 45 following block data: .+$ && data get block 1046 100 1027
+await-cmd 45 following entity data: \[.*\]$ && data get entity CurioCollector Inventory
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CurioCollector UUID
+await-cmd 45 following entity data: \[\]$ && data get entity CurioCollector EnderItems
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:

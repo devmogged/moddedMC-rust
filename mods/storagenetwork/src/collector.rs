@@ -158,7 +158,9 @@ fn check(raw: &[u8], id: &str) -> Check {
 
 /// UtilInventory.getCurioRemote: the selected hand, then worn Curios charms, then the other
 /// inventory slots and offhand. A disabled first match must not silently select a second
-/// remote. The ender chest step is not ported because the host has no ender chest interface.
+/// remote. For Collector, the release checks only the first matching Curio, even when
+/// that item has no binding. The ender chest step is not ported because the host has no
+/// ender chest interface. Other remote menus retain their existing selection.
 fn find(snapshot: &InventorySnapshot, worn: &[(u32, Vec<u8>)], id: &str) -> Option<Found> {
     let selected = usize::from(snapshot.selected);
     let slot = |slot: usize| {
@@ -167,6 +169,8 @@ fn find(snapshot: &InventorySnapshot, worn: &[(u32, Vec<u8>)], id: &str) -> Opti
     };
     let worn = worn
         .iter()
+        .filter(|(_, raw)| id != ID || Stack::parse(raw).is_some_and(|item| item.id == id))
+        .take(if id == ID { 1 } else { worn.len() })
         .map(|(index, raw)| (Held::Worn(*index), raw.clone()));
     let order = slot(selected)
         .into_iter()
@@ -398,5 +402,84 @@ fn open(world: World<'_>, player: Entity<'_>) {
         .find_map(|id| find(&snapshot, &worn, id))
     {
         crate::open_remote(&user, world, found.held, &found.item);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn remote(id: &str, target: Option<Pos>, enabled: bool) -> Option<Vec<u8>> {
+        let mut components = HashMap::new();
+        if let Some(target) = target {
+            let encoded = crate::encode_binding(None, "minecraft:overworld", target)?;
+            let mut saved: HashMap<String, Value> = fastnbt::from_bytes(&encoded).ok()?;
+            saved.insert("Enabled".into(), Value::Byte(i8::from(enabled)));
+            let encoded = fastnbt::to_bytes(&saved).ok()?;
+            components.insert(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([(
+                    "moddedmc:data".into(),
+                    Value::ByteArray(ByteArray::new(
+                        encoded.into_iter().map(|byte| byte as i8).collect(),
+                    )),
+                )])),
+            );
+        }
+        fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(id.into())),
+            ("count", Value::Int(1)),
+            ("components", Value::Compound(components)),
+        ]))
+        .ok()
+    }
+
+    #[test]
+    fn collector_only_considers_the_first_matching_worn_item() -> Result<(), &'static str> {
+        let a = Pos { x: 1, y: 80, z: 3 };
+        let b = Pos { x: 4, y: 80, z: 5 };
+        let blank = remote(ID, None, true).ok_or("blank")?;
+        let bound_a = remote(ID, Some(a), true).ok_or("worn")?;
+        let bound_b = remote(ID, Some(b), true).ok_or("carried")?;
+        let mut slots = vec![Vec::new(); 41];
+        slots[3] = bound_b;
+        let mut snapshot = InventorySnapshot {
+            slots,
+            selected: 8,
+            cursor: Vec::new(),
+        };
+        let worn = [(0, blank), (1, bound_a)];
+        assert!(matches!(
+            find(&snapshot, &worn, ID).ok_or("fallback")?.held,
+            Held::Slot(3)
+        ));
+        assert_eq!(
+            binding(&snapshot, &worn),
+            Some(("minecraft:overworld".into(), b))
+        );
+        assert_eq!(
+            binding(&snapshot, &worn[1..]),
+            Some(("minecraft:overworld".into(), a))
+        );
+
+        snapshot.selected = 3;
+        assert_eq!(
+            binding(&snapshot, &worn[1..]),
+            Some(("minecraft:overworld".into(), b))
+        );
+        snapshot.selected = 8;
+        let disabled = remote(ID, Some(a), false).ok_or("disabled")?;
+        assert!(binding(&snapshot, &[(0, disabled), worn[1].clone()]).is_none());
+
+        let menu = "storagenetwork:inventory_remote";
+        let others = [
+            (0, remote(menu, None, true).ok_or("blank menu")?),
+            (1, remote(menu, Some(a), true).ok_or("bound menu")?),
+        ];
+        assert!(matches!(
+            find(&snapshot, &others, menu).ok_or("old menu")?.held,
+            Held::Worn(1)
+        ));
+        Ok(())
     }
 }
