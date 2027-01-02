@@ -167,6 +167,7 @@ mod tremorsaurus_taming;
 mod tremorzilla;
 mod tripodfish_perch;
 mod underzealot;
+mod vallumraptor_elder;
 mod vesper;
 mod vessels;
 mod volcanic_core;
