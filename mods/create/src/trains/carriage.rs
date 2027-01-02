@@ -104,6 +104,9 @@ pub(super) struct Carriage {
 #[derive(Default)]
 struct ConductorSites {
     burners: [bool; 2],
+    // Every nonempty mounted Burner, even a non-controlling one, is a
+    // released interaction target. Keep its exact directional geometry.
+    burner_blocks: std::collections::HashMap<[i32; 3], [bool; 2]>,
     seats: std::collections::HashMap<[i32; 3], [bool; 2]>,
 }
 
@@ -145,6 +148,9 @@ impl ConductorSites {
                 continue;
             }
             let sides = cab_sides(local, axis, |at| blocks.get(&at).copied());
+            if burner {
+                sites.burner_blocks.insert(local, sides);
+            }
             if sides == [false; 2] {
                 continue;
             }
@@ -1448,6 +1454,14 @@ impl Carriage {
         )
     }
 
+    pub(super) fn mounted_burner(&self, local: [i32; 3]) -> Option<bool> {
+        self.conductor_sites
+            .get_or_init(|| ConductorSites::collect(self))
+            .burner_blocks
+            .get(&local)
+            .map(|sides| sides[0] || sides[1])
+    }
+
     pub(super) fn mounted_seat(&self, local: [i32; 3]) -> bool {
         self.blocks.block_list.iter().any(|block| {
             block.local_pos() == local
@@ -1505,6 +1519,47 @@ impl Carriage {
             .blocks
             .first_hit_distance(frame.to_local(from), frame.to_local(to))?;
         Some((distance, self.blocks.block_list.get(index)?.local_pos()))
+    }
+
+    /// For a paid click, refuse another block at the same nearest hit.
+    /// Keep the existing ordinary cab/seat picking behavior unchanged.
+    pub(super) fn unique_mounted_hit(
+        &self,
+        world: World<'_>,
+        from: [f64; 3],
+        to: [f64; 3],
+        fraction: f64,
+        target: [i32; 3],
+    ) -> bool {
+        if self.first_mounted_hit(world, from, to) != Some((fraction, target)) {
+            return false;
+        }
+        let (transform, translation) = self.transform();
+        let frame = Self::collision_frame_for(transform, translation);
+        let (from, to) = (frame.to_local(from), frame.to_local(to));
+        let mut selected = 0;
+        for block in &self.blocks.block_list {
+            let local = block.local_pos();
+            if local == target {
+                selected += 1;
+                continue;
+            }
+            if block
+                .shapes
+                .as_deref()
+                .unwrap_or(&[crate::collider::Collider::BLOCK])
+                .iter()
+                .any(|shape| {
+                    shape
+                        .translate(local.map(f64::from))
+                        .clip(from, to)
+                        .is_some_and(|distance| distance <= fraction)
+                })
+            {
+                return false;
+            }
+        }
+        selected == 1
     }
 
     pub(super) fn collision_frame(&self) -> crate::collider::Frame {

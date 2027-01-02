@@ -15,8 +15,10 @@ use moddedmc_api::entities::Entity;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
-    interaction::{BlockUseResult, ItemUse, ItemUseResult, UseBlock, UseOnBlock, UseResult},
-    player_transactions::require_atomic_give,
+    interaction::{BlockUseResult, ItemUse, ItemUseResult, PreUseRay, UseBlock, UseOnBlock, UseResult},
+    player_transactions::{
+        ArchiveEdit, SlotEdit, StackEdit, require_archive_transfers, require_atomic_give,
+    },
     saved_data::{Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -946,6 +948,151 @@ fn compile_template(
     }
     next.arrive_if_resuming_here(train.dock(), resume);
     Ok(next)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MountedScheduleAction {
+    Applied,
+    Resumed,
+    Reclaimed,
+    Empty,
+}
+
+fn mounted_schedule_action(
+    installed: Option<(bool, bool, bool)>,
+    empty_hand: bool,
+) -> Result<MountedScheduleAction, &'static str> {
+    use MountedScheduleAction::{Applied, Empty, Reclaimed, Resumed};
+    match installed {
+        // Keep automatic Depot copies in the existing station-owned lifecycle.
+        Some((true, _, _)) => Err("Use the station to manage its automatic schedule"),
+        Some((false, true, true)) => Ok(Resumed),
+        Some(_) if empty_hand => Ok(Reclaimed),
+        Some(_) => Err("Use an empty hand to reclaim the installed schedule"),
+        None if empty_hand => Ok(Empty),
+        None => Ok(Applied),
+    }
+}
+
+// The detached archive image is the only owner of the installed schedule.
+// Compilation may recover wheel paths; no live train is changed on refusal.
+fn plan_mounted_schedule(
+    world: World<'_>,
+    content: Content,
+    train: &mut Train,
+    selection: Selection,
+    held: &[u8],
+) -> Result<(MountedScheduleAction, Vec<u8>), &'static str> {
+    let action = mounted_schedule_action(
+        train
+            .schedule
+            .as_ref()
+            .map(|schedule| (schedule.automatic, schedule.paused, schedule.active())),
+        held.is_empty(),
+    )?;
+    use MountedScheduleAction::{Applied, Empty, Reclaimed, Resumed};
+    let output = match action {
+        Applied => {
+            let item = fastnbt::from_bytes::<fastnbt::Value>(held)
+                .map_err(|_| "Invalid Train Schedule")?;
+            let settings =
+                schedule_item(&item).ok_or("Select a destination for the schedule first")?;
+            let next = compile_template(world, content, train, selection, settings)?;
+            train.schedule = Some(next);
+            Vec::new()
+        }
+        Reclaimed => train
+            .schedule
+            .take()
+            .and_then(|schedule| schedule.item_stack())
+            .ok_or("Could not encode the Train Schedule")?,
+        Resumed => {
+            train
+                .schedule
+                .as_mut()
+                .ok_or("The schedule is unavailable")?
+                .paused = false;
+            held.to_vec()
+        }
+        Empty => Vec::new(),
+    };
+    Ok((action, output))
+}
+
+/// Compare the actual paid hand and the whole railway archive in one durable
+/// native decision, before any ordinary callback hand is borrowed.
+pub(super) fn mounted_burner_schedule(
+    ctx: &PreUseRay<'_>,
+    content: Content,
+    (id, index, local, fraction): (i32, usize, [i32; 3], f64),
+) -> Result<MountedScheduleAction, &'static str> {
+    let (_, key) = schedule_save().ok_or("The train save is unavailable")?;
+    let tx = require_archive_transfers().map_err(|_| "The train transfer is unavailable")?;
+    let before = tx
+        .read(ctx.world, key)
+        .flatten()
+        .ok_or("The train save is unavailable")?;
+    let mut data: Stations =
+        fastnbt::from_bytes(&before).map_err(|_| "Could not read the train save")?;
+    let train = data
+        .trains
+        .iter_mut()
+        .find(|train| train.id == id)
+        .ok_or("The train changed")?;
+    let selection = train
+        .dock()
+        .cloned()
+        .ok_or("The train is no longer docked")?;
+    if train.derailed
+        || train.manual_speed != 0.0
+        || train.portable_definition().is_some()
+        || ctx.world.dimension_id() != Some(selection.dimension.as_str())
+        || !can_schedule(ctx.world, content, &selection)
+        || !train.carriages.get(index).is_some_and(|carriage| {
+            carriage.mounted_burner(local) == Some(true)
+                && carriage.unique_mounted_hit(ctx.world, ctx.eye, ctx.end, fraction, local)
+        })
+    {
+        return Err("The mounted conductor changed");
+    }
+    let snapshot = tx.snapshot(ctx.player).ok_or("Could not read your hand")?;
+    let held = snapshot
+        .slots
+        .get(usize::from(snapshot.selected))
+        .ok_or("Could not read your hand")?;
+    if !snapshot.cursor.is_empty() || held.as_slice() != ctx.stack_nbt {
+        return Err("Your hand changed");
+    }
+    let (action, output) = plan_mounted_schedule(ctx.world, content, train, selection, held)?;
+    if action == MountedScheduleAction::Empty {
+        return Ok(action);
+    }
+    let after = fastnbt::to_bytes(&data).map_err(|_| "Could not encode the train save")?;
+    let edits = [SlotEdit {
+        slot: u32::from(snapshot.selected),
+        expected: held,
+        replacement: &output,
+    }];
+    if !tx.compare(
+        ctx.world,
+        ctx.player,
+        ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &after,
+            slots: &edits,
+            selected: Some(snapshot.selected),
+            selected_after: None,
+            cursor: Some(StackEdit {
+                expected: &snapshot.cursor,
+                replacement: &snapshot.cursor,
+            }),
+            item: None,
+        },
+    ) {
+        return Err("The train or your hand changed");
+    }
+    Ok(action)
 }
 
 pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
@@ -2154,6 +2301,31 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
 #[cfg(test)]
 mod depot_tests {
     use super::*;
+
+    #[test]
+    fn ordinary_burner_schedule_actions_keep_pause_precedence_and_refuse_existing_payment() {
+        use MountedScheduleAction::{Applied, Empty, Reclaimed, Resumed};
+        assert_eq!(mounted_schedule_action(None, false), Ok(Applied));
+        assert_eq!(mounted_schedule_action(None, true), Ok(Empty));
+        for empty in [true, false] {
+            assert_eq!(
+                mounted_schedule_action(Some((false, true, true)), empty),
+                Ok(Resumed)
+            );
+        }
+        for paused in [true, false] {
+            assert_eq!(
+                mounted_schedule_action(Some((false, paused, false)), true),
+                Ok(Reclaimed)
+            );
+        }
+        assert_eq!(
+            mounted_schedule_action(Some((false, false, true)), true),
+            Ok(Reclaimed)
+        );
+        assert!(mounted_schedule_action(Some((false, false, true)), false).is_err());
+        assert!(mounted_schedule_action(Some((true, false, true)), true).is_err());
+    }
 
     #[test]
     fn blank_schedule_is_a_depot_item_but_not_a_runnable_route() {

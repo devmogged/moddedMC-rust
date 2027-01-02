@@ -65,11 +65,19 @@ pub(crate) use railway::{
 pub(super) use runtime::{describe_state, placed_state, register};
 
 pub(crate) fn pre_use_cab_ray(context: &moddedmc_api::interaction::PreUseRay<'_>) -> bool {
+    let mode = driving::game_mode(context.player);
     context.main_hand
         && !context.sneaking
         && context.may_build
-        && context.stack_nbt.is_empty()
-        && matches!(driving::game_mode(context.player), Some(0 | 1))
+        && matches!(mode, Some(0 | 1))
+        && (context.stack_nbt.is_empty()
+            || (mode == Some(0)
+                && context
+                    .player
+                    .player_selected_slot()
+                    .and_then(|slot| context.player.player_inventory_item(slot))
+                    .as_deref()
+                    == Some(schedule::ID)))
         && crate::with_world(context.world, |kinetics| {
             kinetics.train_runtime.use_cab_ray(context)
         })
