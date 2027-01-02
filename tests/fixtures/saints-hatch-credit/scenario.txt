@@ -1,0 +1,95 @@
+# Future opt-in native hatch-credit check, authored inputs only; no real run has been observed.
+# Use a fresh exact matched host, bot and single 0.9.88-based Saints .mmc per README; no local asset archives.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:immediate_respawn false
+cmd difficulty normal
+cmd time set noon
+cmd forceload add 1024 1024 1071 1071
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 200 1024 if loaded 1071 200 1071
+cmd fill 1024 199 1024 1071 199 1071 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1071 210 1071 minecraft:air
+await 30 Successfully filled|No blocks were filled
+
+# Four distinct actual connected players. The two far controls are outside the sphere; HatchFar is inside its box.
+botstart HatchLive
+await 45 ^\[bot\] joined as HatchLive at Vector3 \{
+bot physics manual
+cmd gamemode creative HatchLive
+cmd tp HatchLive 1029.5 200 1025.5
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_HATCHLIVE$ && execute if entity @a[name=HatchLive,x=1029.5,y=200,z=1025.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=false,saintsdragons:hatch_varasuchus=false}] if block 1029 199 1025 minecraft:stone run say HC_HATCHLIVE
+botstart HatchDead
+await 45 ^\[bot\] joined as HatchDead at Vector3 \{
+bot physics manual
+cmd gamemode survival HatchDead
+cmd tp HatchDead 1025.5 200 1029.5
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_HATCHDEAD$ && execute if entity @a[name=HatchDead,x=1025.5,y=200,z=1029.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=false,saintsdragons:hatch_varasuchus=false}] if block 1025 199 1029 minecraft:stone run say HC_HATCHDEAD
+botstart HatchFar
+await 45 ^\[bot\] joined as HatchFar at Vector3 \{
+bot physics manual
+cmd gamemode creative HatchFar
+cmd tp HatchFar 1055.5 200 1055.5
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_HATCHFAR$ && execute if entity @a[name=HatchFar,x=1055.5,y=200,z=1055.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=false,saintsdragons:hatch_varasuchus=false}] if block 1055 199 1055 minecraft:stone run say HC_HATCHFAR
+botstart HatchOwner
+await 45 ^\[bot\] joined as HatchOwner at Vector3 \{
+bot physics manual
+cmd gamemode creative HatchOwner
+cmd tp HatchOwner 1062.5 200 1025.5
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_HATCHOWNER$ && execute if entity @a[name=HatchOwner,x=1062.5,y=200,z=1025.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=false,saintsdragons:hatch_varasuchus=false}] if block 1062 199 1025 minecraft:stone run say HC_HATCHOWNER
+
+cmd tick freeze
+await-cmd 15 ^Completed overworld game time 401: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 401
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+cmd setblock 1025 200 1025 saintsdragons:stegonaut_egg[hatch=2]
+cmd setblock 1025 200 1031 saintsdragons:varasuchus_egg[hatch=2]
+cmd tick step 2t
+await 15 ^Stepping 2 tick\(s\)$
+await-cmd 15 ^Completed overworld game time 402: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 402
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_EMPTY_EGGS$ && execute if block 1025 200 1025 saintsdragons:stegonaut_egg[hatch=2] unless data block 1025 200 1025 OwnerUUID unless data block 1025 200 1025 HatchAdvancementOwnerUUID if block 1025 200 1031 saintsdragons:varasuchus_egg[hatch=2] unless data block 1025 200 1031 OwnerUUID unless data block 1025 200 1031 HatchAdvancementOwnerUUID run say HC_EMPTY_EGGS
+
+# Deliberate operator setup only: near-complete progress and the second egg owner copied from a real online player.
+cmd data merge block 1025 200 1025 {HatchProgress:0.99999d}
+cmd data modify block 1025 200 1031 HatchAdvancementOwnerUUID set from entity HatchOwner UUID
+await 15 ^Modified block data of 1025, 200, 1031$
+await-cmd 15 ^HatchOwner has the following entity data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get entity HatchOwner UUID
+await-cmd 15 ^1025, 200, 1031 has the following block data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get block 1025 200 1031 HatchAdvancementOwnerUUID
+cmd kill HatchDead
+await-cmd 15 ^HatchDead has the following entity data: 0(?:\.0+)?f$ && data get entity HatchDead Health
+await-cmd 15 ^Completed overworld game time 403: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 403
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_FALLBACK_BEFORE$ && execute positioned 1025.5 200.5 1025.5 if entity @a[name=HatchLive,distance=..32,advancements={saintsdragons:hatch_stegonaut=false}] if entity @a[name=HatchDead,distance=..32,advancements={saintsdragons:hatch_stegonaut=false},nbt={Health:0.0f}] if entity @a[name=HatchFar,distance=32.1..,advancements={saintsdragons:hatch_stegonaut=false}] if entity @a[name=HatchOwner,distance=32.1..,advancements={saintsdragons:hatch_stegonaut=false}] if block 1025 200 1025 saintsdragons:stegonaut_egg[hatch=2] if data block 1025 200 1025 {HatchProgress:0.99999d} unless data block 1025 200 1025 OwnerUUID unless data block 1025 200 1025 HatchAdvancementOwnerUUID unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},distance=..8] run say HC_FALLBACK_BEFORE
+
+# Wait for the actual native hatch transaction; the dead player must remain in the world list throughout.
+cmd tick step 20t
+await 15 ^Stepping 20 tick\(s\)$
+await-cmd 15 ^Completed overworld game time 404: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 404
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_FALLBACK_COMMON$ && execute positioned 1025.5 200.5 1025.5 if block 1025 200 1025 minecraft:air if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},distance=..8] if entity @a[name=HatchLive,distance=..32,advancements={saintsdragons:hatch_stegonaut=true}] if entity @a[name=HatchDead,distance=..32,nbt={Health:0.0f}] if entity @a[name=HatchFar,distance=32.1..,advancements={saintsdragons:hatch_stegonaut=false}] if entity @a[name=HatchOwner,distance=32.1..,advancements={saintsdragons:hatch_stegonaut=false}] run say HC_FALLBACK_COMMON
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_DEAD_RESULT$ && execute positioned 1025.5 200.5 1025.5 if entity @a[name=HatchDead,distance=..32,advancements={saintsdragons:hatch_stegonaut=true},nbt={Health:0.0f}] run say HC_DEAD_RESULT
+await-cmd 15 ^HatchDead has the following entity data: 0(?:\.0+)?f$ && data get entity HatchDead Health
+
+# Owner-precedence arm on the second species. The same far owner, live and dead controls are retained.
+cmd data merge block 1025 200 1031 {HatchProgress:0.99999d}
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_OWNER_BEFORE$ && execute positioned 1025.5 200.5 1031.5 if entity @a[name=HatchLive,distance=..32,advancements={saintsdragons:hatch_varasuchus=false}] if entity @a[name=HatchDead,distance=..32,advancements={saintsdragons:hatch_varasuchus=false},nbt={Health:0.0f}] if entity @a[name=HatchFar,distance=32.1..,advancements={saintsdragons:hatch_varasuchus=false}] if entity @a[name=HatchOwner,distance=32.1..,advancements={saintsdragons:hatch_varasuchus=false}] if block 1025 200 1031 saintsdragons:varasuchus_egg[hatch=2] if data block 1025 200 1031 {HatchProgress:0.99999d} if data block 1025 200 1031 HatchAdvancementOwnerUUID unless data block 1025 200 1031 OwnerUUID unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},distance=..8] run say HC_OWNER_BEFORE
+await-cmd 15 ^1025, 200, 1031 has the following block data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get block 1025 200 1031 HatchAdvancementOwnerUUID
+await-cmd 15 ^Completed overworld game time 405: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 405
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+cmd tick step 20t
+await 15 ^Stepping 20 tick\(s\)$
+await-cmd 15 ^Completed overworld game time 406: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 406
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_OWNER_AFTER$ && execute positioned 1025.5 200.5 1031.5 if block 1025 200 1031 minecraft:air if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},distance=..8] if entity @a[name=HatchLive,distance=..32,advancements={saintsdragons:hatch_varasuchus=false}] if entity @a[name=HatchDead,distance=..32,advancements={saintsdragons:hatch_varasuchus=false},nbt={Health:0.0f}] if entity @a[name=HatchFar,distance=32.1..,advancements={saintsdragons:hatch_varasuchus=false}] if entity @a[name=HatchOwner,distance=32.1..,advancements={saintsdragons:hatch_varasuchus=true}] run say HC_OWNER_AFTER
+await-cmd 15 ^HatchDead has the following entity data: 0(?:\.0+)?f$ && data get entity HatchDead Health
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] HC_FINAL$ && execute if entity @a[name=HatchLive,x=1029.5,y=200,z=1025.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=true,saintsdragons:hatch_varasuchus=false}] if entity @a[name=HatchDead,x=1025.5,y=200,z=1029.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=true,saintsdragons:hatch_varasuchus=false},nbt={Health:0.0f}] if entity @a[name=HatchFar,x=1055.5,y=200,z=1055.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=false,saintsdragons:hatch_varasuchus=false}] if entity @a[name=HatchOwner,x=1062.5,y=200,z=1025.5,distance=..0.25,advancements={saintsdragons:hatch_stegonaut=false,saintsdragons:hatch_varasuchus=true}] run say HC_FINAL
+botselect HatchLive
+bot quit
+botselect HatchDead
+bot quit
+botselect HatchFar
+bot quit
+botselect HatchOwner
+bot quit
+stop
+reject-log (?i)panic|panicked|\[bot\] error|Unknown or incomplete command
