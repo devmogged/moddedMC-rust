@@ -238,10 +238,17 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
         let network = network(event.world, event.position, &snapshot.nbt);
         if double {
             for slot in 0..36 {
-                deposit(event.world, player, slot, event.position, &network);
+                deposit(event.world, player, slot, event.position, &network, false);
             }
         } else if event.with_item {
-            deposit(event.world, player, hand, event.position, &network);
+            deposit(
+                event.world,
+                player,
+                hand,
+                event.position,
+                &network,
+                event.main_hand,
+            );
         }
         Some(BlockUseResult::Success)
     };
@@ -319,6 +326,7 @@ fn deposit(
     slot: u32,
     origin: Pos,
     network: &[Pos],
+    single_main_hand: bool,
 ) -> Option<()> {
     let mut stack = player.player_inventory_stack(slot)?;
     let offered: Compound = fastnbt::from_bytes(&stack).ok()?;
@@ -355,7 +363,7 @@ fn deposit(
             let mut next = cached.or_else(|| load_offer(world, position, &stack));
             while let Some((container, mut inventory)) = next {
                 let known = if route == Route::IntrinsicFilter {
-                    intrinsic_scope(&container, &inventory)
+                    intrinsic_scope(&container, &inventory, single_main_hand)
                 } else {
                     eligible(&inventory, item, &offered, &stack, route)
                 };
@@ -389,7 +397,10 @@ fn deposit(
                     stacks,
                     &stack,
                     &offered,
-                    route,
+                    HandRoute {
+                        rank: route,
+                        single_main_hand,
+                    },
                 ) else {
                     if route != Route::InputFilter {
                         pending.push((position, (container, inventory)));
@@ -491,9 +502,57 @@ fn eligible(
     }
 }
 
-fn intrinsic_scope(container: &Container, inventory: &crate::inventory::Inventory) -> bool {
+// A loaded ordinary linked primary keeps the canonical partition's intrinsic
+// filter membership. The secondary may read the same bank, but this narrow
+// Controller grant does not add a second routing position or a new lease.
+fn linked_primary_intrinsic(
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+) -> bool {
+    let Some(bank) = container.shared_bank() else {
+        return false;
+    };
+    let Ok(shell) = fastnbt::from_bytes::<Compound>(&container.snapshot.nbt) else {
+        return false;
+    };
+    bank.is_primary()
+        && container.storage.id == "sophisticatedstorage:copper_barrel"
+        && crate::blocks::storage(container.snapshot.state)
+            .is_some_and(|physical| physical.id == container.storage.id)
+        && matches!(shell.get("locked"), None | Some(Value::Byte(0)))
+        && matches!(
+            shell.get(crate::packing::PACKED),
+            None | Some(Value::Byte(0))
+        )
+        && single_intrinsic_wrapper(container.storage, inventory.entity_data())
+}
+
+fn single_intrinsic_wrapper(storage: &crate::blocks::Storage, data: &Compound) -> bool {
+    let Some(Value::List(upgrades)) = data.get("UpgradeItems") else {
+        return false;
+    };
+    let [Value::Compound(upgrade)] = upgrades.as_slice() else {
+        return false;
+    };
+    if !crate::compression::is_upgrade(upgrade)
+        || upgrade.get("count") != Some(&Value::Int(1))
+        || !matches!(upgrade.get("Slot"), Some(Value::Byte(slot)) if *slot >= 0)
+    {
+        return false;
+    }
+    crate::upgrade_slots::declared_upgrade_count(storage, data)
+        .and_then(|bound| crate::stack_upgrades::read_slots(data, bound))
+        .is_some_and(|slots| slots.iter().flatten().count() == 1)
+}
+
+fn intrinsic_scope(
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+    single_main_hand: bool,
+) -> bool {
     container.other.is_none()
-        && container.shared_bank().is_none()
+        && (container.shared_bank().is_none()
+            || single_main_hand && linked_primary_intrinsic(container, inventory))
         && !container.storage.is_limited()
         && !crate::locking::is_locked(inventory.entity_data())
         && !crate::locking::reserves_slots(inventory.entity_data())
@@ -511,13 +570,29 @@ pub(crate) fn quote_intrinsic(
     base_limit: u32,
     raw: &[u8],
 ) -> Option<(crate::inventory::Inventory, usize, Vec<u8>)> {
-    if !intrinsic_scope(container, inventory)
+    quote_intrinsic_for(world, container, inventory, base_limit, raw, false)
+}
+
+fn quote_intrinsic_for(
+    world: World<'_>,
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+    base_limit: u32,
+    raw: &[u8],
+    single_main_hand: bool,
+) -> Option<(crate::inventory::Inventory, usize, Vec<u8>)> {
+    if !intrinsic_scope(container, inventory, single_main_hand)
         || !shulkers::accepts(container.storage, raw)
         || !filters::allows(inventory, raw, Transfer::Input)
     {
         return None;
     }
     crate::compression::quote_intrinsic_offer(world, inventory, base_limit, raw)
+}
+
+struct HandRoute {
+    rank: Route,
+    single_main_hand: bool,
 }
 
 fn plan(
@@ -527,14 +602,24 @@ fn plan(
     stacks: ItemStacks,
     stack: &[u8],
     offered: &Compound,
-    route: Route,
+    selection: HandRoute,
 ) -> Option<(usize, Vec<u8>, bool)> {
+    let HandRoute {
+        rank: route,
+        single_main_hand,
+    } = selection;
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let compressed = crate::compression::has_mode(inventory.entity_data());
     if route == Route::IntrinsicFilter {
-        let (trial, slot, remainder) =
-            quote_intrinsic(world, container, inventory, base_limit, stack)?;
+        let (trial, slot, remainder) = quote_intrinsic_for(
+            world,
+            container,
+            inventory,
+            base_limit,
+            stack,
+            single_main_hand,
+        )?;
         *inventory = trial;
         return Some((slot, remainder, true));
     }
@@ -617,6 +702,51 @@ fn plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linked_primary_intrinsic_requires_one_exact_paid_wrapper() {
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:copper_barrel")
+            .unwrap();
+        let upgrade = Compound::from([
+            ("Slot".into(), Value::Byte(0)),
+            (
+                "id".into(),
+                Value::String("sophisticatedstorage:compression_upgrade".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let make = |upgrades| Compound::from([("UpgradeItems".into(), Value::List(upgrades))]);
+        assert!(single_intrinsic_wrapper(
+            storage,
+            &make(vec![Value::Compound(upgrade.clone())])
+        ));
+        assert!(!single_intrinsic_wrapper(storage, &make(vec![])));
+        assert!(!single_intrinsic_wrapper(
+            storage,
+            &make(vec![
+                Value::Compound(upgrade.clone()),
+                Value::Compound(upgrade.clone()),
+            ])
+        ));
+        for (key, value) in [
+            ("Slot", Value::Byte(-1)),
+            ("Slot", Value::Int(0)),
+            ("count", Value::Int(2)),
+            (
+                "id",
+                Value::String("sophisticatedstorage:filter_upgrade".into()),
+            ),
+        ] {
+            let mut invalid = upgrade.clone();
+            invalid.insert(key.into(), value);
+            assert!(!single_intrinsic_wrapper(
+                storage,
+                &make(vec![Value::Compound(invalid)])
+            ));
+        }
+    }
 
     #[test]
     fn intrinsic_filter_rank_is_between_memory_and_installed_input_filters() {

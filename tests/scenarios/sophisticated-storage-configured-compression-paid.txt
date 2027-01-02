@@ -1,0 +1,632 @@
+# Paid ordinary configured Compression: default hollow 8, item override 2, exact unambiguous current recipe proofs.
+# packages: sophisticated-storage.mmc
+# -Seed 6683
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-configured-compression-paid/compacting.json sophisticated-storage/compacting.json
+config-file ../fixtures/sophisticated-storage-configured-compression-paid/compression.json sophisticated-storage/compression.json
+datapack tests/fixtures/sophisticated-storage-configured-compression-paid/datapack storage-compression-shapes
+start frozen
+await 45 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6683001: 0 tick\(s\)$ && tick query completed 6683001
+cmd forceload add 0 0 15 15
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6683002: 5 tick\(s\)$ && tick query completed 6683002
+await-cmd 45 \bSC_LOADED$ && execute if loaded 4 150 5 if loaded 8 150 5 if loaded 12 150 5 run say SC_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 2
+botstart ShapePaid
+await 45 \[bot\] joined as ShapePaid
+await-cmd 45 ShapePaid has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShapePaid UUID
+cmd gamemode survival ShapePaid
+cmd tp ShapePaid 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+cmd recipe give ShapePaid storage_compression_shapes:plate_reverse
+await 30 Unlocked 1 recipe|already knows
+cmd recipe give ShapePaid storage_compression_shapes:flint_pair_a
+await 30 Unlocked 1 recipe|already knows
+cmd recipe give ShapePaid storage_compression_shapes:flint_pair_b
+await 30 Unlocked 1 recipe|already knows
+cmd item replace entity ShapePaid hotbar.0 with sophisticatedstorage:copper_barrel 1
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid hotbar.1 with sophisticatedstorage:copper_barrel 1
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid hotbar.2 with sophisticatedstorage:copper_barrel 1
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={SCMark:668301}] 1
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid hotbar.4 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={SCMark:668302}] 1
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid hotbar.5 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={SCMark:668303}] 1
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid hotbar.6 with minecraft:cobblestone 17
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid hotbar.7 with minecraft:oak_planks 5
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid inventory.0 with minecraft:flint 2
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid inventory.1 with minecraft:stone_button 1
+await 30 Replaced a slot on ShapePaid
+cmd item replace entity ShapePaid inventory.2 with minecraft:diamond[minecraft:custom_data={SCMark:668304}] 3
+await 30 Replaced a slot on ShapePaid
+await-cmd 45 \bSC_INITIAL_FUNDS$ && execute if entity @a[name=ShapePaid,gamemode=survival,limit=1] if block 4 150 5 minecraft:air if block 8 150 5 minecraft:air if block 12 150 5 minecraft:air if data entity ShapePaid Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity ShapePaid Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity ShapePaid Inventory[{Slot:2b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity ShapePaid Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data entity ShapePaid Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data entity ShapePaid Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data entity ShapePaid Inventory[{Slot:6b,id:"minecraft:cobblestone",count:17}] if data entity ShapePaid Inventory[{Slot:7b,id:"minecraft:oak_planks",count:5}] unless data entity ShapePaid Inventory[{Slot:8b}] if data entity ShapePaid Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity ShapePaid Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] if data entity ShapePaid Inventory[{Slot:11b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_INITIAL_FUNDS
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+cmd tp ShapePaid 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683003: 10 tick\(s\)$ && tick query completed 6683003
+bot look-at 4.5 149.99 5.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 5\.5$
+bot place 4 149 5 up
+await 15 ^\[bot\] did: place 4 149 5 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683004: 34 tick\(s\)$ && tick query completed 6683004
+await-cmd 45 \bSC_PAID_BARREL_0$ && execute if block 4 150 5 sophisticatedstorage:copper_barrel unless data entity ShapePaid Inventory[{Slot:0b}] unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_BARREL_0
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683005: 39 tick\(s\)$ && tick query completed 6683005
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683006: 63 tick\(s\)$ && tick query completed 6683006
+await-cmd 45 \bSC_PAID_WRAPPER_0$ && execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data entity ShapePaid Inventory[{Slot:3b}] unless data block 4 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_WRAPPER_0
+cmd tp ShapePaid 8.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683007: 68 tick\(s\)$ && tick query completed 6683007
+bot look-at 8.5 149.99 5.5
+await 15 ^\[bot\] did: look-at 8\.5 149\.99 5\.5$
+bot place 8 149 5 up
+await 15 ^\[bot\] did: place 8 149 5 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683008: 92 tick\(s\)$ && tick query completed 6683008
+await-cmd 45 \bSC_PAID_BARREL_1$ && execute if block 8 150 5 sophisticatedstorage:copper_barrel unless data entity ShapePaid Inventory[{Slot:1b}] unless data block 8 150 5 Items[0] unless data block 8 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_BARREL_1
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683009: 97 tick\(s\)$ && tick query completed 6683009
+bot look-at 8.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 8\.5 150\.55 5\.02$
+bot use 8 150 5 north
+await 15 ^\[bot\] did: use 8 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683010: 121 tick\(s\)$ && tick query completed 6683010
+await-cmd 45 \bSC_PAID_WRAPPER_1$ && execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data entity ShapePaid Inventory[{Slot:4b}] unless data block 8 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_WRAPPER_1
+cmd tp ShapePaid 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683011: 126 tick\(s\)$ && tick query completed 6683011
+bot look-at 12.5 149.99 5.5
+await 15 ^\[bot\] did: look-at 12\.5 149\.99 5\.5$
+bot place 12 149 5 up
+await 15 ^\[bot\] did: place 12 149 5 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683012: 150 tick\(s\)$ && tick query completed 6683012
+await-cmd 45 \bSC_PAID_BARREL_2$ && execute if block 12 150 5 sophisticatedstorage:copper_barrel unless data entity ShapePaid Inventory[{Slot:2b}] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_BARREL_2
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683013: 155 tick\(s\)$ && tick query completed 6683013
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683014: 179 tick\(s\)$ && tick query completed 6683014
+await-cmd 45 \bSC_PAID_WRAPPER_2$ && execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data entity ShapePaid Inventory[{Slot:5b}] unless data block 12 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_WRAPPER_2
+cmd tp ShapePaid 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683015: 184 tick\(s\)$ && tick query completed 6683015
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683016: 208 tick\(s\)$ && tick query completed 6683016
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 87 minecraft:cobblestone 17
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:cobblestone 17$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683017: 224 tick\(s\)$ && tick query completed 6683017
+bot expect inventory-within 12 cursor minecraft:cobblestone 17
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:cobblestone 17$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683018: 240 tick\(s\)$ && tick query completed 6683018
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:furnace 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:furnace 2$
+bot expect inventory-within 12 slot 1 minecraft:cobblestone 17
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:cobblestone 17$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+await-cmd 45 \bSC_PAID_CONFIGURED_RATIO_8$ && execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 4 150 5 Items[{Slot:0b,id:"minecraft:furnace",count:2}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] unless data block 4 150 5 Items[{Slot:2b}] unless data entity ShapePaid Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_CONFIGURED_RATIO_8
+await-cmd 45 following block data: && data get block 4 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683019: 256 tick\(s\)$ && tick query completed 6683019
+bot expect inventory-within 12 cursor minecraft:furnace 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:furnace 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:cobblestone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:cobblestone 1$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683020: 272 tick\(s\)$ && tick query completed 6683020
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:furnace 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:furnace 2$
+await-cmd 45 \bSC_REAL_COARSE_TAKE_8$ && execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] if data entity ShapePaid Inventory[{Slot:6b,id:"minecraft:furnace",count:2}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_TAKE_8
+bot inventory-click 87 right
+await 15 ^\[bot\] did: inventory-click 87 right$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683021: 288 tick\(s\)$ && tick query completed 6683021
+bot expect inventory-within 12 cursor minecraft:furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:furnace 1$
+bot expect inventory-within 12 slot 87 minecraft:furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:furnace 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683022: 304 tick\(s\)$ && tick query completed 6683022
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:furnace 1$
+bot expect inventory-within 12 slot 1 minecraft:cobblestone 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:cobblestone 9$
+await-cmd 45 \bSC_REAL_COARSE_RETURN_8$ && execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 4 150 5 Items[{Slot:0b,id:"minecraft:furnace",count:1}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] if data entity ShapePaid Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_RETURN_8
+await-cmd 45 following block data: && data get block 4 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683023: 309 tick\(s\)$ && tick query completed 6683023
+cmd tp ShapePaid 8.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683024: 314 tick\(s\)$ && tick query completed 6683024
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 8.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 8\.5 150\.55 5\.02$
+bot use 8 150 5 north
+await 15 ^\[bot\] did: use 8 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683025: 338 tick\(s\)$ && tick query completed 6683025
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 88 minecraft:oak_planks 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:oak_planks 5$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683026: 354 tick\(s\)$ && tick query completed 6683026
+bot expect inventory-within 12 cursor minecraft:oak_planks 5
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 5$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683027: 370 tick\(s\)$ && tick query completed 6683027
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:oak_pressure_plate 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:oak_pressure_plate 2$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 5$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+await-cmd 45 \bSC_PAID_CONFIGURED_RATIO_2$ && execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 8 150 5 Items[{Slot:0b,id:"minecraft:oak_pressure_plate",count:2}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] unless data block 8 150 5 Items[{Slot:2b}] unless data entity ShapePaid Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_CONFIGURED_RATIO_2
+await-cmd 45 following block data: && data get block 8 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683028: 386 tick\(s\)$ && tick query completed 6683028
+bot expect inventory-within 12 cursor minecraft:oak_pressure_plate 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_pressure_plate 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 1$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683029: 402 tick\(s\)$ && tick query completed 6683029
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:oak_pressure_plate 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:oak_pressure_plate 2$
+await-cmd 45 \bSC_REAL_COARSE_TAKE_2$ && execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 8 150 5 Items[{Slot:0b}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] if data entity ShapePaid Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:2}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_TAKE_2
+bot inventory-click 88 right
+await 15 ^\[bot\] did: inventory-click 88 right$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683030: 418 tick\(s\)$ && tick query completed 6683030
+bot expect inventory-within 12 cursor minecraft:oak_pressure_plate 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_pressure_plate 1$
+bot expect inventory-within 12 slot 88 minecraft:oak_pressure_plate 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:oak_pressure_plate 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683031: 434 tick\(s\)$ && tick query completed 6683031
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:oak_pressure_plate 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:oak_pressure_plate 1$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 3$
+await-cmd 45 \bSC_REAL_COARSE_RETURN_2$ && execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 8 150 5 Items[{Slot:0b,id:"minecraft:oak_pressure_plate",count:1}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] if data entity ShapePaid Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_RETURN_2
+await-cmd 45 following block data: && data get block 8 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683032: 439 tick\(s\)$ && tick query completed 6683032
+cmd tp ShapePaid 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683033: 444 tick\(s\)$ && tick query completed 6683033
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683034: 468 tick\(s\)$ && tick query completed 6683034
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 54 minecraft:flint 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:flint 2$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683035: 484 tick\(s\)$ && tick query completed 6683035
+bot expect inventory-within 12 cursor minecraft:flint 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:flint 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683036: 500 tick\(s\)$ && tick query completed 6683036
+bot expect inventory-within 12 cursor minecraft:flint 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:flint 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683037: 516 tick\(s\)$ && tick query completed 6683037
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bSC_AMBIGUOUS_FINE_REFUSED$ && execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] unless data block 12 150 5 Items[{id:"minecraft:stone_button"}] unless data block 12 150 5 Items[{id:"minecraft:polished_blackstone_button"}] if data entity ShapePaid Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity ShapePaid Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_AMBIGUOUS_FINE_REFUSED
+await-cmd 45 following block data: && data get block 12 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683038: 532 tick\(s\)$ && tick query completed 6683038
+bot expect inventory-within 12 cursor minecraft:stone_button 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone_button 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683039: 548 tick\(s\)$ && tick query completed 6683039
+bot expect inventory-within 12 cursor minecraft:stone_button 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone_button 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683040: 564 tick\(s\)$ && tick query completed 6683040
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bSC_AMBIGUOUS_COARSE_REFUSED$ && execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] unless data block 12 150 5 Items[{id:"minecraft:stone_button"}] unless data block 12 150 5 Items[{id:"minecraft:polished_blackstone_button"}] if data entity ShapePaid Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity ShapePaid Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_AMBIGUOUS_COARSE_REFUSED
+bot inventory-click 56 left
+await 15 ^\[bot\] did: inventory-click 56 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683041: 580 tick\(s\)$ && tick query completed 6683041
+bot expect inventory-within 12 cursor minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 3$
+bot inventory-click 4 left
+await 15 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683042: 596 tick\(s\)$ && tick query completed 6683042
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bSC_ORDINARY_MARKED_OUTSIDE$ && execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] if data block 12 150 5 Items[{Slot:4b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless data entity ShapePaid Inventory[{Slot:11b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORDINARY_MARKED_OUTSIDE
+await-cmd 45 following block data: && data get block 12 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683043: 601 tick\(s\)$ && tick query completed 6683043
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6683044: 601 tick\(s\)$ && tick query completed 6683044
+await-cmd 45 \bSC_LOADED_44$ && execute if loaded 4 150 5 if loaded 8 150 5 if loaded 12 150 5 run say SC_LOADED_44
+botstart ShapePaid
+await 45 \[bot\] joined as ShapePaid
+await-cmd 45 ShapePaid has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShapePaid UUID
+await-cmd 45 \bSC_COLD_EXACT_PHYSICAL_8$ && execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 4 150 5 Items[{Slot:0b,id:"minecraft:furnace",count:1}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] unless data block 4 150 5 Items[{Slot:2b}] if data entity ShapePaid Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_PHYSICAL_8
+await-cmd 45 following block data: && data get block 4 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+cmd tp ShapePaid 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683045: 606 tick\(s\)$ && tick query completed 6683045
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683046: 630 tick\(s\)$ && tick query completed 6683046
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:furnace 1$
+bot expect inventory-within 12 slot 1 minecraft:cobblestone 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:cobblestone 9$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683047: 646 tick\(s\)$ && tick query completed 6683047
+bot expect inventory-within 12 cursor minecraft:cobblestone 9
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:cobblestone 9$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 81 left
+await 15 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683048: 662 tick\(s\)$ && tick query completed 6683048
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bSC_COLD_EXACT_EQUIVALENT_TAKE_8$ && execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] unless data block 4 150 5 Items[{Slot:2b}] if data entity ShapePaid Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] if data entity ShapePaid Inventory[{Slot:0b,id:"minecraft:cobblestone",count:9}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_EQUIVALENT_TAKE_8
+await-cmd 45 following block data: && data get block 4 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-click 45 swap-3
+await 15 ^\[bot\] did: inventory-click 45 swap-3$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683049: 678 tick\(s\)$ && tick query completed 6683049
+await-cmd 45 \bSC_ORIGINAL_WRAPPER_RETURN_8$ && execute unless data block 4 150 5 UpgradeItems[0] unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 Items[0] if data entity ShapePaid Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data entity ShapePaid Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] if data entity ShapePaid Inventory[{Slot:0b,id:"minecraft:cobblestone",count:9}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORIGINAL_WRAPPER_RETURN_8
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683050: 683 tick\(s\)$ && tick query completed 6683050
+await-cmd 45 \bSC_COLD_EXACT_PHYSICAL_2$ && execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 8 150 5 Items[{Slot:0b,id:"minecraft:oak_pressure_plate",count:1}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] unless data block 8 150 5 Items[{Slot:2b}] if data entity ShapePaid Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_PHYSICAL_2
+await-cmd 45 following block data: && data get block 8 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+cmd tp ShapePaid 8.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683051: 688 tick\(s\)$ && tick query completed 6683051
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 8.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 8\.5 150\.55 5\.02$
+bot use 8 150 5 north
+await 15 ^\[bot\] did: use 8 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683052: 712 tick\(s\)$ && tick query completed 6683052
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:oak_pressure_plate 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:oak_pressure_plate 1$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 3$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683053: 728 tick\(s\)$ && tick query completed 6683053
+bot expect inventory-within 12 cursor minecraft:oak_planks 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 3$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683054: 744 tick\(s\)$ && tick query completed 6683054
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bSC_COLD_EXACT_EQUIVALENT_TAKE_2$ && execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 8 150 5 Items[{Slot:0b}] unless data block 8 150 5 Items[{Slot:1b}] unless data block 8 150 5 Items[{Slot:2b}] if data entity ShapePaid Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] if data entity ShapePaid Inventory[{Slot:1b,id:"minecraft:oak_planks",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_EQUIVALENT_TAKE_2
+await-cmd 45 following block data: && data get block 8 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-click 45 swap-4
+await 15 ^\[bot\] did: inventory-click 45 swap-4$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683055: 760 tick\(s\)$ && tick query completed 6683055
+await-cmd 45 \bSC_ORIGINAL_WRAPPER_RETURN_2$ && execute unless data block 8 150 5 UpgradeItems[0] unless data block 8 150 5 "sophisticatedstorage:compression_bank_size" unless data block 8 150 5 Items[0] if data entity ShapePaid Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data entity ShapePaid Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] if data entity ShapePaid Inventory[{Slot:1b,id:"minecraft:oak_planks",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORIGINAL_WRAPPER_RETURN_2
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683056: 765 tick\(s\)$ && tick query completed 6683056
+cmd tp ShapePaid 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683057: 770 tick\(s\)$ && tick query completed 6683057
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683058: 794 tick\(s\)$ && tick query completed 6683058
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 54 minecraft:flint 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:flint 2$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683059: 810 tick\(s\)$ && tick query completed 6683059
+bot expect inventory-within 12 cursor minecraft:flint 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:flint 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683060: 826 tick\(s\)$ && tick query completed 6683060
+bot expect inventory-within 12 cursor minecraft:flint 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:flint 2$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683061: 842 tick\(s\)$ && tick query completed 6683061
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bSC_COLD_AMBIGUITY_STILL_REFUSES$ && execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] if data block 12 150 5 Items[{Slot:4b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless data block 12 150 5 Items[{id:"minecraft:stone_button"}] unless data block 12 150 5 Items[{id:"minecraft:polished_blackstone_button"}] if data entity ShapePaid Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity ShapePaid Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_AMBIGUITY_STILL_REFUSES
+bot inventory-click 4 left
+await 15 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683062: 858 tick\(s\)$ && tick query completed 6683062
+bot expect inventory-within 12 cursor minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 3$
+bot inventory-click 56 left
+await 15 ^\[bot\] did: inventory-click 56 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683063: 874 tick\(s\)$ && tick query completed 6683063
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bSC_ORIGINAL_ORDINARY_RESERVE$ && execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] unless data block 12 150 5 Items[{Slot:4b}] if data entity ShapePaid Inventory[{Slot:11b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORIGINAL_ORDINARY_RESERVE
+bot inventory-click 45 swap-5
+await 15 ^\[bot\] did: inventory-click 45 swap-5$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683064: 890 tick\(s\)$ && tick query completed 6683064
+await-cmd 45 \bSC_THIRD_WRAPPER_RETURN$ && execute unless data block 12 150 5 UpgradeItems[0] unless data block 12 150 5 "sophisticatedstorage:compression_bank_size" unless data block 12 150 5 Items[0] if data entity ShapePaid Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_THIRD_WRAPPER_RETURN
+await-cmd 45 following block data: && data get block 12 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6683065: 895 tick\(s\)$ && tick query completed 6683065
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6683066: 895 tick\(s\)$ && tick query completed 6683066
+await-cmd 45 \bSC_LOADED_66$ && execute if loaded 4 150 5 if loaded 8 150 5 if loaded 12 150 5 run say SC_LOADED_66
+botstart ShapePaid
+await 45 \[bot\] joined as ShapePaid
+await-cmd 45 ShapePaid has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShapePaid UUID
+await-cmd 45 \bSC_FINAL_COLD_CONSERVATION$ && execute if block 4 150 5 sophisticatedstorage:copper_barrel if block 8 150 5 sophisticatedstorage:copper_barrel if block 12 150 5 sophisticatedstorage:copper_barrel unless data block 4 150 5 Items[0] unless data block 8 150 5 Items[0] unless data block 12 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 8 150 5 UpgradeItems[0] unless data block 12 150 5 UpgradeItems[0] if data entity ShapePaid Inventory[{Slot:0b,id:"minecraft:cobblestone",count:9}] if data entity ShapePaid Inventory[{Slot:1b,id:"minecraft:oak_planks",count:3}] if data entity ShapePaid Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] if data entity ShapePaid Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] if data entity ShapePaid Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity ShapePaid Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] if data entity ShapePaid Inventory[{Slot:11b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless data entity ShapePaid Inventory[{id:"minecraft:polished_blackstone_button"}] if data entity ShapePaid Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data entity ShapePaid Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data entity ShapePaid Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_FINAL_COLD_CONSERVATION
+await-cmd 45 following block data: && data get block 4 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+await-cmd 45 following block data: && data get block 8 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+await-cmd 45 following block data: && data get block 12 150 5
+await-cmd 45 ShapePaid has the following entity data: && data get entity ShapePaid Inventory
+reject-log (?i)panicked|failed to register|trapped|\[bot\] error
+bot quit
+stop

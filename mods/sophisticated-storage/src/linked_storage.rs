@@ -960,6 +960,10 @@ impl SharedBank {
         self.id
     }
 
+    pub(crate) fn endpoint_identity(&self) -> (u64, u64) {
+        (self.id, self.member)
+    }
+
     pub(crate) fn is_primary(&self) -> bool {
         // The first enrolled member owns the original group ID. Moving that
         // member changes its physical address, never its upgrade role.

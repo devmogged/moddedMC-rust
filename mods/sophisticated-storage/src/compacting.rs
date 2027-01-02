@@ -33,7 +33,7 @@ static PENDING: LazyLock<Mutex<HashMap<usize, HashSet<Retry>>>> =
 static HAS_PENDING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Shape {
+pub(super) struct Shape {
     width: u8,
     height: u8,
     filled: u16,
@@ -81,7 +81,15 @@ impl Shape {
         self.width <= maximum && self.height <= maximum
     }
 
-    fn grid(self, item: &[u8]) -> Vec<Vec<u8>> {
+    pub(super) const fn dimensions(self) -> (u8, u8) {
+        (self.width, self.height)
+    }
+
+    pub(super) const fn ingredient_count(self) -> u32 {
+        self.filled.count_ones()
+    }
+
+    pub(super) fn grid(self, item: &[u8]) -> Vec<Vec<u8>> {
         (0..self.width * self.height)
             .map(|slot| {
                 if self.filled & (1 << slot) == 0 {
@@ -174,6 +182,11 @@ impl ShapeConfig {
 }
 
 static SHAPES: OnceLock<ShapeConfig> = OnceLock::new();
+
+/// Compression uses the same released additional-shape policy and order.
+pub(super) fn compression_shapes(id: &str) -> impl Iterator<Item = Shape> + '_ {
+    SHAPES.get_or_init(ShapeConfig::default).shapes(id, 3)
+}
 
 pub(crate) fn configure() {
     SHAPES.get_or_init(

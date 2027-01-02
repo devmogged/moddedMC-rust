@@ -220,7 +220,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 const FLAG: u64 = 5 << 61;
@@ -488,8 +491,119 @@ fn applicable_template_memory(
         .collect()
 }
 
-type Open = HashMap<(usize, String), (View, bool)>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Session {
+    view: View,
+    protect: bool,
+    bank: Option<(u64, u64)>,
+    generation: u64,
+    linked_sweep: bool,
+}
+
+impl Session {
+    fn bank(container: &Container) -> Option<(u64, u64)> {
+        container
+            .shared_bank()
+            .map(crate::linked_storage::SharedBank::endpoint_identity)
+    }
+
+    fn new(container: &Container, view: View, protect: bool, sweep: bool) -> Option<Self> {
+        let bank = Self::bank(container);
+        // Only linked editors need an opaque per-open control generation.
+        // The six low bits remain the ordinary physical editor slot.
+        let generation = if bank.is_some() {
+            NEXT_LINKED_SESSION
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                    current.checked_add(1).filter(|&next| next <= u64::MAX >> 6)
+                })
+                .ok()?
+        } else {
+            0
+        };
+        Some(Self {
+            view,
+            protect,
+            bank,
+            generation,
+            linked_sweep: bank.is_some() && sweep,
+        })
+    }
+
+    fn tag(self, slot: usize) -> u64 {
+        self.generation << 6 | slot as u64
+    }
+
+    fn slot(self, tag: u64) -> Option<u64> {
+        (tag >> 6 == self.generation && tag & 63 < 54).then_some(tag & 63)
+    }
+
+    fn encode(self) -> Vec<u8> {
+        let mut context = self.view.encode().to_vec();
+        if let Some((group, member)) = self.bank {
+            context.extend_from_slice(&group.to_le_bytes());
+            context.extend_from_slice(&member.to_le_bytes());
+            context.extend_from_slice(&self.generation.to_le_bytes());
+            context.push(u8::from(self.linked_sweep));
+        }
+        context
+    }
+
+    fn decode(context: &[u8], protect: bool) -> Option<Self> {
+        let (view, bank) = context.split_at_checked(View::CONTEXT_LEN)?;
+        let (bank, generation, linked_sweep) = match bank {
+            [] => (None, 0, false),
+            raw if raw.len() == 25 => {
+                let group = u64::from_le_bytes(raw[..8].try_into().ok()?);
+                let member = u64::from_le_bytes(raw[8..16].try_into().ok()?);
+                let generation = u64::from_le_bytes(raw[16..24].try_into().ok()?);
+                if group == 0 || member == 0 || !(1..=(u64::MAX >> 6)).contains(&generation) {
+                    return None;
+                }
+                let linked_sweep = match raw[24] {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                };
+                (Some((group, member)), generation, linked_sweep)
+            }
+            _ => return None,
+        };
+        Some(Self {
+            view: View::decode(view)?,
+            protect,
+            bank,
+            generation,
+            linked_sweep,
+        })
+    }
+
+    fn admits_bank(self, current: Option<(u64, u64)>) -> bool {
+        self.bank == current
+    }
+
+    fn load(self, world: World<'_>, player: &Player<'_>) -> Option<(Container, Page)> {
+        let (container, page) = load(world, player, self.view)?;
+        (self.admits_bank(Self::bank(&container))
+            && (self.bank.is_none()
+                || self.linked_sweep
+                    == ordinary_settings_sweep(
+                        &container,
+                        self.view,
+                        page,
+                        container.storage.is_limited(),
+                    )))
+        .then_some((container, page))
+    }
+}
+
+type Open = HashMap<(usize, String), Session>;
 static OPEN: LazyLock<Mutex<Open>> = LazyLock::new(Mutex::default);
+static NEXT_LINKED_SESSION: AtomicU64 = AtomicU64::new(1);
+
+fn current_session(world: World<'_>, player: &Player<'_>, id: u64) -> Option<Session> {
+    let session = *OPEN.lock().ok()?.get(&key(world, player))?;
+    (editor_id(session.view, session.protect) == id).then_some(session)
+}
 
 /// Older Hosts can still open the legacy material-filter controls.
 pub(crate) fn bind_slots() -> Result<(), RegistrationError> {
@@ -514,13 +628,12 @@ fn sample_click(event: GhostClick<'_>) {
             1 => false,
             _ => return None,
         };
-        let view = View::decode(event.context)?;
         let protect = event.inventory & NO_SORT_TAB != 0;
-        if editor_id(view, protect) != event.inventory
-            || OPEN.lock().ok()?.get(&key(event.world, &event.player)) != Some(&(view, protect))
-        {
+        let session = Session::decode(event.context, protect)?;
+        if current_session(event.world, &event.player, event.inventory) != Some(session) {
             return None;
         }
+        let view = session.view;
         let menu = *MENU.get()?;
         if !inventory_menu::require_cursor()
             .ok()?
@@ -529,7 +642,7 @@ fn sample_click(event: GhostClick<'_>) {
         {
             return None;
         }
-        let (container, page) = load(event.world, &event.player, view)?;
+        let (container, page) = session.load(event.world, &event.player)?;
         let index = event.slot?;
         let mut inventory = container.inventory()?;
         let limited = container.storage.is_limited();
@@ -537,7 +650,7 @@ fn sample_click(event: GhostClick<'_>) {
         let presentation = Presentation {
             limited,
             compressed: view.compression,
-            sweep: ordinary_settings_sweep(&container, view, limited),
+            sweep: ordinary_settings_sweep(&container, view, page, limited),
             filters: &filters,
         };
         let before = settings_stacks(page, &inventory, protect, presentation)?;
@@ -613,15 +726,12 @@ pub(crate) fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<
 }
 
 pub(crate) fn valid(event: &Validity<'_>) -> bool {
-    let Some(view) = View::decode(event.context) else {
+    let protect = event.inventory & NO_SORT_TAB != 0;
+    let Some(session) = Session::decode(event.context, protect) else {
         return false;
     };
-    let protect = event.inventory & NO_SORT_TAB != 0;
-    editor_id(view, protect) == event.inventory
-        && OPEN.lock().is_ok_and(|sessions| {
-            sessions.get(&key(event.world, &event.player)) == Some(&(view, protect))
-        })
-        && load(event.world, &event.player, view).is_some()
+    current_session(event.world, &event.player, event.inventory) == Some(session)
+        && session.load(event.world, &event.player).is_some()
 }
 
 fn exact(inv: &Inventory) -> bool {
@@ -629,20 +739,34 @@ fn exact(inv: &Inventory) -> bool {
 }
 
 pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<()> {
-    open_tab(world, player, view, false)
+    open_tab(world, player, view, false, None)
 }
 
-fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) -> Option<()> {
+fn open_tab(
+    world: World<'_>,
+    player: &Player<'_>,
+    view: View,
+    protect: bool,
+    previous: Option<Session>,
+) -> Option<()> {
     let (container, page) = load(world, player, view)?;
+    if let Some(previous) = previous
+        && (!previous.admits_bank(Session::bank(&container))
+            || current_session(world, player, editor_id(previous.view, previous.protect))
+                != Some(previous))
+    {
+        return None;
+    }
     let inv = container.inventory()?;
     let limited = container.storage.is_limited();
     let filters = partition_samples(world, view, &inv)?;
     let presentation = Presentation {
         limited,
         compressed: view.compression,
-        sweep: ordinary_settings_sweep(&container, view, limited),
+        sweep: ordinary_settings_sweep(&container, view, page, limited),
         filters: &filters,
     };
+    let session = Session::new(&container, view, protect, presentation.sweep)?;
     let stacks = settings_stacks(page, &inv, protect, presentation)?;
     let can_sort = presentation.auxiliary();
     if protect
@@ -674,14 +798,12 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
         )
         .map(|slot| Control {
             slot: slot as u8,
-            tag: slot as u64,
+            tag: session.tag(slot),
         })
         .collect::<Vec<_>>();
     let api = API.get()?;
     let &menu = MENU.get()?;
-    OPEN.lock()
-        .ok()?
-        .insert(key(world, player), (view, protect));
+    OPEN.lock().ok()?.insert(key(world, player), session);
     api.menus
         .open_recovery(
             player,
@@ -695,7 +817,7 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             ManagedSlots {
                 world,
                 access: &EDITOR_ACCESS,
-                context: &view.encode(),
+                context: &session.encode(),
                 controls: &controls,
             },
             &EDITOR_LIMITS,
@@ -742,9 +864,39 @@ fn partition_samples(world: World<'_>, view: View, inv: &Inventory) -> Option<Pa
     }
 }
 
-fn ordinary_settings_sweep(container: &Container, view: View, limited: bool) -> bool {
-    if limited || view.compression || container.shared_bank().is_some() {
+fn linked_sweep_layout(
+    physical: &crate::blocks::Storage,
+    canonical: &crate::blocks::Storage,
+    view: View,
+    page: Page,
+) -> bool {
+    let slots = usize::from(view.primary_slots);
+    physical.family == crate::blocks::Family::Barrel
+        && canonical.family == crate::blocks::Family::Barrel
+        && physical.id == canonical.id
+        && !physical.is_limited()
+        && !canonical.is_limited()
+        && !view.compression
+        && view.partner == 0
+        && view.secondary_slots == 0
+        && view.page == 0
+        && page.index == 0
+        && (1..=45).contains(&slots)
+        && page.range() == (0..slots)
+}
+
+fn ordinary_settings_sweep(container: &Container, view: View, page: Page, limited: bool) -> bool {
+    if limited || view.compression {
         return false;
+    }
+    if container.shared_bank().is_some() {
+        // Only the ordinary single physical Barrel and its canonical same-tier
+        // bank can use the existing exact archive + member transaction.
+        return container.other.is_none()
+            && crate::blocks::storage(container.snapshot.state).is_some_and(|physical| {
+                linked_sweep_layout(physical, container.storage, view, page)
+            })
+            && moddedmc_api::multi_entity_cas::require_archive().is_ok();
     }
     let Some((_, other)) = &container.other else {
         return true;
@@ -1055,10 +1207,12 @@ pub(crate) fn action(
     slot: u64,
     quick: bool,
 ) -> Option<()> {
-    let (view, protect) = *OPEN.lock().ok()?.get(&key(world, player))?;
-    if editor_id(view, protect) != id {
-        return None;
-    }
+    let session = current_session(world, player, id)?;
+    // The Host retains each immutable control tag. A deferred click from an
+    // earlier linked editor cannot act on a reopened or relinked endpoint,
+    // even when its physical backing inventory ID and slot are unchanged.
+    let slot = session.slot(slot)?;
+    let Session { view, protect, .. } = session;
     let &menu = MENU.get()?;
     if !inventory_menu::require_cursor()
         .ok()?
@@ -1067,14 +1221,14 @@ pub(crate) fn action(
     {
         return None;
     }
-    let (container, page) = load(world, player, view)?;
+    let (container, page) = session.load(world, player)?;
     let mut inv = container.inventory()?;
     let limited = container.storage.is_limited();
     let filters = partition_samples(world, view, &inv)?;
     let presentation = Presentation {
         limited,
         compressed: view.compression,
-        sweep: ordinary_settings_sweep(&container, view, limited),
+        sweep: ordinary_settings_sweep(&container, view, page, limited),
         filters: &filters,
     };
     let match_components = limited || exact(&inv);
@@ -1088,7 +1242,7 @@ pub(crate) fn action(
         return None;
     }
     if slot == tab_slot(page) as u64 && presentation.auxiliary() {
-        return open_tab(world, player, view, !protect);
+        return open_tab(world, player, view, !protect, Some(session));
     }
     let before = settings_stacks(page, &inv, protect, presentation)?;
     match usize::try_from(slot).ok()? {
@@ -1103,6 +1257,7 @@ pub(crate) fn action(
                         .or_else(|| container.page(0))?,
                 ),
                 protect,
+                Some(session),
             );
         }
         REMEMBER_ALL if protect => {
@@ -1203,6 +1358,160 @@ pub(crate) fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ordinary_barrel_view(slots: u16, storage: &crate::blocks::Storage) -> View {
+        View {
+            position: moddedmc_api::Pos { x: 4, y: 150, z: 4 },
+            incarnation: 9,
+            partner: 0,
+            page: 0,
+            kind: crate::upgrade_limits::Kind::of(storage),
+            base_limit: 64,
+            upgrade_start: u8::try_from(slots.min(45)).unwrap(),
+            upgrade_slots: 1,
+            primary_slots: slots,
+            secondary_slots: 0,
+            compression: false,
+            compression_mask: 0,
+        }
+    }
+
+    #[test]
+    fn linked_editor_binds_group_member_and_open_generation() {
+        let storage = &crate::blocks::STORAGE[0];
+        let view = ordinary_barrel_view(27, storage);
+        let linked = Session {
+            view,
+            protect: false,
+            bank: Some((1, 3)),
+            generation: 7,
+            linked_sweep: true,
+        };
+        let plain = Session {
+            bank: None,
+            generation: 0,
+            linked_sweep: false,
+            ..linked
+        };
+        let same_group = Session {
+            bank: Some((1, 4)),
+            ..linked
+        };
+        let other_group = Session {
+            bank: Some((2, 3)),
+            ..linked
+        };
+        let later = Session {
+            generation: 8,
+            ..linked
+        };
+        let no_sweep = Session {
+            linked_sweep: false,
+            ..linked
+        };
+        assert!(Session::decode(&linked.encode(), false) == Some(linked));
+        for other in [plain, same_group, other_group, later, no_sweep] {
+            assert!(Session::decode(&other.encode(), false) == Some(other));
+            assert!(Session::decode(&linked.encode(), false) != Some(other));
+        }
+        assert!(Session::decode(&linked.encode(), true) != Some(linked));
+        assert!(linked.admits_bank(Some((1, 3))));
+        assert!(!linked.admits_bank(Some((1, 4))));
+        assert!(!linked.admits_bank(Some((2, 3))));
+        assert!(!linked.admits_bank(None));
+        assert!(plain.admits_bank(None));
+        assert!(!plain.admits_bank(Some((1, 3))));
+        assert_eq!(plain.encode(), view.encode());
+        assert_eq!(plain.tag(53), 53);
+        assert_eq!(plain.slot(53), Some(53));
+        assert_eq!(linked.slot(linked.tag(53)), Some(53));
+        assert_eq!(later.slot(linked.tag(53)), None);
+        assert_eq!(plain.slot(linked.tag(53)), None);
+        assert_eq!(linked.slot(plain.tag(53)), None);
+        assert_eq!(linked.slot(linked.tag(54)), None);
+        let mut malformed = linked.encode();
+        assert!(Session::decode(&malformed[..malformed.len() - 1], false).is_none());
+        for offset in [
+            View::CONTEXT_LEN,
+            View::CONTEXT_LEN + 8,
+            View::CONTEXT_LEN + 16,
+        ] {
+            malformed = linked.encode();
+            malformed[offset..offset + 8].fill(0);
+            assert!(Session::decode(&malformed, false).is_none());
+        }
+        malformed = linked.encode();
+        *malformed.last_mut().unwrap() = 2;
+        assert!(Session::decode(&malformed, false).is_none());
+    }
+
+    #[test]
+    fn linked_sweep_only_single_same_tier_ordinary_barrel_page() {
+        let wood = &crate::blocks::STORAGE[0];
+        let copper = &crate::blocks::STORAGE[1];
+        let iron = &crate::blocks::STORAGE[2];
+        let chest = &crate::blocks::STORAGE[6];
+        let limited = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.is_limited())
+            .unwrap();
+        let view = ordinary_barrel_view(27, wood);
+        let page = Page::new(27, 1, true, 0).unwrap();
+        assert!(linked_sweep_layout(wood, wood, view, page));
+        assert!(!linked_sweep_layout(chest, wood, view, page));
+        assert!(!linked_sweep_layout(copper, wood, view, page));
+        assert!(!linked_sweep_layout(limited, limited, view, page));
+        assert!(!linked_sweep_layout(
+            wood,
+            wood,
+            View {
+                partner: 10,
+                ..view
+            },
+            page,
+        ));
+        assert!(!linked_sweep_layout(
+            wood,
+            wood,
+            View {
+                secondary_slots: 1,
+                ..view
+            },
+            page,
+        ));
+        assert!(!linked_sweep_layout(
+            wood,
+            wood,
+            View {
+                compression: true,
+                ..view
+            },
+            page,
+        ));
+        let copper_view = ordinary_barrel_view(45, copper);
+        assert!(linked_sweep_layout(
+            copper,
+            copper,
+            copper_view,
+            Page::new(45, 1, true, 0).unwrap(),
+        ));
+        let iron_view = ordinary_barrel_view(54, iron);
+        assert!(!linked_sweep_layout(
+            iron,
+            iron,
+            iron_view,
+            Page::new(54, 1, true, 0).unwrap(),
+        ));
+        assert!(!linked_sweep_layout(
+            iron,
+            iron,
+            View {
+                page: 1,
+                ..iron_view
+            },
+            Page::new(54, 1, true, 1).unwrap(),
+        ));
+    }
 
     #[test]
     fn preserves_live_search_phrase_and_context() {

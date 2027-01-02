@@ -1,0 +1,575 @@
+# Ordinary same-tier linked Barrel settings; Native per-slot controls and matching Stock graphical sweep, canonical warm/cold.
+# -Seed 26711
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6711001: 0 tick\(s\)$ && tick query completed 6711001
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6711002: 5 tick\(s\)$ && tick query completed 6711002
+await-cmd 30 \bLINK_SWEEP_LOADED$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 10 150 4 run say LINK_SWEEP_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bLINK_SWEEP_ARENA$ && execute if block 4 149 4 minecraft:smooth_stone if block 10 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_ARENA
+botstart LinkSweepPay
+await 30 \[bot\] joined as LinkSweepPay
+bot physics manual
+cmd gamemode survival LinkSweepPay
+cmd tp LinkSweepPay 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 LinkSweepPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkSweepPay UUID
+cmd item replace entity LinkSweepPay hotbar.0 with sophisticatedstorage:barrel 1
+cmd item replace entity LinkSweepPay hotbar.5 with sophisticatedstorage:barrel 1
+cmd item replace entity LinkSweepPay hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkedSweepKey:6716}] 1
+cmd item replace entity LinkSweepPay hotbar.1 with minecraft:diamond[minecraft:custom_data={LinkedSweep:6711}] 3
+cmd item replace entity LinkSweepPay hotbar.2 with minecraft:emerald[minecraft:custom_data={LinkedSweep:6712}] 4
+cmd item replace entity LinkSweepPay hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={LinkedSweep:6713}] 5
+cmd item replace entity LinkSweepPay hotbar.4 with minecraft:iron_nugget[minecraft:custom_data={LinkedSweep:6714}] 1
+await-cmd 30 \bLINK_SWEEP_FUNDED$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if data entity LinkSweepPay Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity LinkSweepPay Inventory[{Slot:5b,id:"sophisticatedstorage:barrel",count:1}] if data entity LinkSweepPay Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716}}}] unless data entity LinkSweepPay Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless data entity LinkSweepPay Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_FUNDED
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711003: 29 tick\(s\)$ && tick query completed 6711003
+await-cmd 30 \bLINK_SWEEP_PRIMARY_PLACED$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity LinkSweepPay Inventory[{Slot:0b}] if data entity LinkSweepPay Inventory[{Slot:5b,id:"sophisticatedstorage:barrel",count:1}] if data entity LinkSweepPay Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716}}}] unless data entity LinkSweepPay Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_PRIMARY_PLACED
+cmd tp LinkSweepPay 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot look-at 10.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 10\.5 149\.99 4\.5$
+bot place 10 149 4 up
+await 15 ^\[bot\] did: place 10 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711004: 53 tick\(s\)$ && tick query completed 6711004
+await-cmd 30 \bLINK_SWEEP_ALIAS_PLACED$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] if data entity LinkSweepPay Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716}}}] unless data entity LinkSweepPay Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_ALIAS_PLACED
+cmd tp LinkSweepPay 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711005: 77 tick\(s\)$ && tick query completed 6711005
+await-cmd 30 \bLINK_SWEEP_BOUND_KEY_PAID$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 10 150 4 "sophisticatedstorage:shared_bank" if data entity LinkSweepPay Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716,"moddedmc:data":[B;83b,83b,66b,49b,1b,0b,0b,0b,0b,0b,0b,0b]}}}] unless data entity LinkSweepPay Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_BOUND_KEY_PAID
+cmd tp LinkSweepPay 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot look-at 10.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.02$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711006: 101 tick\(s\)$ && tick query completed 6711006
+await-cmd 30 \bLINK_SWEEP_ALIAS_KEY_CONSUMED$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_KEY_CONSUMED
+await-cmd 30 LinkSweepPay has the following entity data: \[.*\]$ && data get entity LinkSweepPay Inventory
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+cmd tp LinkSweepPay 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711007: 125 tick\(s\)$ && tick query completed 6711007
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 64 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:diamond 3$
+bot expect inventory-within 12 slot 65 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:emerald 4$
+bot expect inventory-within 12 slot 66 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:gold_ingot 5$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 64 shift-left
+await 15 ^\[bot\] did: inventory-click 64 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711008: 145 tick\(s\)$ && tick query completed 6711008
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot expect inventory-within 12 slot 64 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_CARGO_1_PAID$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity LinkSweepPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_CARGO_1_PAID
+bot inventory-click 65 shift-left
+await 15 ^\[bot\] did: inventory-click 65 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711009: 165 tick\(s\)$ && tick query completed 6711009
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+bot expect inventory-within 12 slot 65 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_CARGO_2_PAID$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity LinkSweepPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity LinkSweepPay Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_CARGO_2_PAID
+bot inventory-click 66 shift-left
+await 15 ^\[bot\] did: inventory-click 66 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711010: 185 tick\(s\)$ && tick query completed 6711010
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 66 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_CARGO_3_PAID$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity LinkSweepPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity LinkSweepPay Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] unless data entity LinkSweepPay Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{LinkedSweep:6713}}}]  if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_CARGO_3_PAID
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 shift-left
+await 15 ^\[bot\] did: inventory-click 33 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711011: 205 tick\(s\)$ && tick query completed 6711011
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 1$
+bot expect inventory-within 12 slot 85 minecraft:iron_nugget 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:iron_nugget 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711012: 225 tick\(s\)$ && tick query completed 6711012
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:iron_nugget 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_nugget 1$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711013: 245 tick\(s\)$ && tick query completed 6711013
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 1$
+bot expect inventory-within 12 cursor minecraft:iron_nugget 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_nugget 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711014: 265 tick\(s\)$ && tick query completed 6711014
+bot expect inventory-within 12 slot 85 minecraft:iron_nugget 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:iron_nugget 1$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_OCCUPIED_CURSOR_REFUSED$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity LinkSweepPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity LinkSweepPay Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] unless data entity LinkSweepPay Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_OCCUPIED_CURSOR_REFUSED
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711015: 289 tick\(s\)$ && tick query completed 6711015
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711016: 313 tick\(s\)$ && tick query completed 6711016
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_MEMORY_SELECTED_AT_PRIMARY$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity LinkSweepPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity LinkSweepPay Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] unless data entity LinkSweepPay Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_MEMORY_SELECTED_AT_PRIMARY
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tp LinkSweepPay 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 10.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.02$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711017: 337 tick\(s\)$ && tick query completed 6711017
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 0 swap-1
+await 15 ^\[bot\] did: inventory-click 0 swap-1$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711018: 357 tick\(s\)$ && tick query completed 6711018
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 64 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 1 swap-2
+await 15 ^\[bot\] did: inventory-click 1 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711019: 377 tick\(s\)$ && tick query completed 6711019
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 65 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:emerald 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 2 swap-3
+await 15 ^\[bot\] did: inventory-click 2 swap-3$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711020: 397 tick\(s\)$ && tick query completed 6711020
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 66 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:gold_ingot 5$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_ALIAS_ALL_CARGO_RETURNED$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_ALL_CARGO_RETURNED
+await-cmd 30 LinkSweepPay has the following entity data: \[.*\]$ && data get entity LinkSweepPay Inventory
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 shift-left
+await 15 ^\[bot\] did: inventory-click 33 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711021: 417 tick\(s\)$ && tick query completed 6711021
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_ALIAS_CANONICAL_MEMORY_GHOSTS$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_CANONICAL_MEMORY_GHOSTS
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711022: 437 tick\(s\)$ && tick query completed 6711022
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 1 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 2 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 52 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:lime_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711023: 461 tick\(s\)$ && tick query completed 6711023
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711024: 485 tick\(s\)$ && tick query completed 6711024
+bot expect inventory-within 12 slot 0 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 1 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 2 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 3 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:gray_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_ALIAS_NOSORT_SELECTED_EMPTY$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_NOSORT_SELECTED_EMPTY
+await-cmd 30 LinkSweepPay has the following entity data: \[.*\]$ && data get entity LinkSweepPay Inventory
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 LinkSweepPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkSweepPay UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6711025: 485 tick\(s\)$ && tick query completed 6711025
+await-cmd 30 \bLINK_SWEEP_COLD_MEMBERS_READY$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} run say LINK_SWEEP_COLD_MEMBERS_READY
+botstart LinkSweepPay
+await 30 \[bot\] joined as LinkSweepPay
+bot physics manual
+cmd gamemode survival LinkSweepPay
+cmd tp LinkSweepPay 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 LinkSweepPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkSweepPay UUID
+await-cmd 30 \bLINK_SWEEP_COLD_PAYER_AND_SHELLS$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_COLD_PAYER_AND_SHELLS
+await-cmd 30 LinkSweepPay has the following entity data: \[.*\]$ && data get entity LinkSweepPay Inventory
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711026: 509 tick\(s\)$ && tick query completed 6711026
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 shift-left
+await 15 ^\[bot\] did: inventory-click 33 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711027: 529 tick\(s\)$ && tick query completed 6711027
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_COLD_PRIMARY_MEMORY_EXACT$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_COLD_PRIMARY_MEMORY_EXACT
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711028: 549 tick\(s\)$ && tick query completed 6711028
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 1 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 2 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 3 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:gray_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_COLD_PRIMARY_NOSORT_EXACT$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_COLD_PRIMARY_NOSORT_EXACT
+bot inventory-click 0 right
+await 15 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711029: 573 tick\(s\)$ && tick query completed 6711029
+bot inventory-click 1 right
+await 15 ^\[bot\] did: inventory-click 1 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711030: 597 tick\(s\)$ && tick query completed 6711030
+bot expect inventory-within 12 slot 0 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 1 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 2 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 3 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:gray_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_PRIMARY_NOSORT_CLEAR$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_PRIMARY_NOSORT_CLEAR
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711031: 617 tick\(s\)$ && tick query completed 6711031
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 0 right
+await 15 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711032: 641 tick\(s\)$ && tick query completed 6711032
+bot inventory-click 1 right
+await 15 ^\[bot\] did: inventory-click 1 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711033: 665 tick\(s\)$ && tick query completed 6711033
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_PRIMARY_MEMORY_CLEAR$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_PRIMARY_MEMORY_CLEAR
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tp LinkSweepPay 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 10.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.02$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711034: 689 tick\(s\)$ && tick query completed 6711034
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 shift-left
+await 15 ^\[bot\] did: inventory-click 33 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711035: 709 tick\(s\)$ && tick query completed 6711035
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6711036: 729 tick\(s\)$ && tick query completed 6711036
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 1 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 2 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 3 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:gray_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLINK_SWEEP_ALIAS_BOTH_CLEARED_NO_COPY$ && execute if entity @a[name=LinkSweepPay,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity LinkSweepPay Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity LinkSweepPay Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkSweepPay Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity LinkSweepPay Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity LinkSweepPay Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity LinkSweepPay Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_BOTH_CLEARED_NO_COPY
+await-cmd 30 LinkSweepPay has the following entity data: \[.*\]$ && data get entity LinkSweepPay Inventory
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 LinkSweepPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkSweepPay UUID
+bot quit
+stop

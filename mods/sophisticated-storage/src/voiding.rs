@@ -322,10 +322,15 @@ pub(crate) fn offer(
     })
 }
 
-fn ordered_stash_callbacks(inventory: &Inventory, storage: &Storage, local_carried: bool) -> bool {
+fn ordered_stash_callbacks(
+    inventory: &Inventory,
+    storage: &Storage,
+    local_carried: bool,
+    canonical_ordered: bool,
+) -> bool {
     crate::compacting::active(inventory)
         && (slot_overflow_enabled(inventory, storage)
-            || (local_carried
+            || ((local_carried || canonical_ordered)
                 && !installed(inventory)
                 && !crate::locking::is_locked(inventory.entity_data())))
 }
@@ -375,8 +380,9 @@ fn local_carried_single_always(
 
 /// The ordinary stash offer and canonical carried stash pay the same trial.
 /// Slot Overflow must observe the contents left by each paid compactor callback.
-/// For an unlocked local carrier with no Void wrapper, a paid callback can
-/// also free the ordinary slot needed for the rest of the very same offer.
+/// For an unlocked local carrier or an explicitly qualified ordinary linked
+/// canonical bank with no Void wrapper, a paid callback can also free the
+/// ordinary slot needed for the rest of the very same offer.
 pub(crate) fn offer_stash(
     world: Option<World<'_>>,
     inventory: &mut Inventory,
@@ -384,6 +390,7 @@ pub(crate) fn offer_stash(
     bytes: &[u8],
     limit: u32,
     local_carried: bool,
+    canonical_ordered: bool,
 ) -> Option<(Option<usize>, i32)> {
     if let Some(world) = world
         && local_carried_single_always(inventory, storage, local_carried)
@@ -404,7 +411,7 @@ pub(crate) fn offer_stash(
         });
     }
     if let Some(world) = world
-        && ordered_stash_callbacks(inventory, storage, local_carried)
+        && ordered_stash_callbacks(inventory, storage, local_carried, canonical_ordered)
     {
         return quote_offer(inventory, storage, bytes, limit, |inventory, _| {
             inventory.insert_ordered(
@@ -506,17 +513,19 @@ mod tests {
             Inventory::read(&fastnbt::to_bytes(&data).unwrap(), 54).unwrap()
         };
         let plain = make(vec![compact.clone()], false);
-        assert!(ordered_stash_callbacks(&plain, storage, true));
-        assert!(!ordered_stash_callbacks(&plain, storage, false));
+        assert!(ordered_stash_callbacks(&plain, storage, true, false));
+        assert!(!ordered_stash_callbacks(&plain, storage, false, false));
         assert!(!ordered_stash_callbacks(
             &make(vec![compact.clone()], true),
             storage,
-            true
+            true,
+            false
         ));
         assert!(!ordered_stash_callbacks(
             &make(vec![], false),
             storage,
-            true
+            true,
+            false
         ));
         let disabled = fastnbt::nbt!({
             "id": "sophisticatedstorage:compacting_upgrade",
@@ -528,7 +537,8 @@ mod tests {
         assert!(!ordered_stash_callbacks(
             &make(vec![disabled], false),
             storage,
-            true
+            true,
+            false
         ));
         let always = fastnbt::nbt!({
             "id": "sophisticatedstorage:advanced_void_upgrade",
@@ -540,7 +550,8 @@ mod tests {
         assert!(!ordered_stash_callbacks(
             &make(vec![compact.clone(), always], false),
             storage,
-            true
+            true,
+            false
         ));
         let overflow = fastnbt::nbt!({
             "id": "sophisticatedstorage:advanced_void_upgrade",
@@ -552,6 +563,7 @@ mod tests {
         assert!(ordered_stash_callbacks(
             &make(vec![compact, overflow], true),
             storage,
+            false,
             false
         ));
     }
