@@ -243,7 +243,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = BOILER_HEAT.set(create_heat::require_boiler_heat()?);
     let _ = LIGHT.set(block_light::require()?);
-    let _ = PHYSICS.set(block_physics::require()?);
+    let physics = block_physics::require()?;
+    physics.require_falling()?;
+    let _ = PHYSICS.set(physics);
     let _ = TAGS.set(tags::require()?);
     let automation = item_input::require()?;
     automation.require_output()?;
@@ -256,7 +258,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::SkyLight)?;
     content.require_extension(WorldExtension::BlastResistance)?;
     content.require_extension(WorldExtension::TntExplosion)?;
-    content.require_extension(WorldExtension::FallingBlock)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::PlayerDestroyed)?;
     let _ = INTERACTION.set(interaction);
@@ -528,6 +529,10 @@ pub fn register(
         // sets both destroy time and resistance, and require a correct tool.
         physics.set(registry, id, hardness, hardness, true, "minecraft:stone")?;
     }
+    // Only hot Corium inherits FallingBlock in the release. Use the persistent
+    // native scheduled-tick path for placement and support changes; random heat,
+    // erosion and solidification remain owned by the existing random tick.
+    physics.set_falling(registry, CORIUM)?;
     content.on_random_tick(registry, &[CORIUM, SOLID_CORIUM], corium_tick)?;
     INTERACTION
         .get()
@@ -1425,57 +1430,6 @@ fn reconcile_stirling_drive(
 type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
 static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
 static HAS_WORLDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-// FallingBlock schedules a two-tick check on placement and neighbor updates.
-// Schedule once per position, not every tick for every supported corium block.
-type FallChecks = HashMap<usize, BTreeMap<(i32, i32, i32), u64>>;
-static FALL_CHECKS: LazyLock<Mutex<FallChecks>> = LazyLock::new(Mutex::default);
-static HAS_FALL_CHECKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn tick_falling(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
-    if events.is_empty() && !HAS_FALL_CHECKS.load(std::sync::atomic::Ordering::Acquire) {
-        return;
-    }
-    let Some(corium) = content.state(CORIUM) else {
-        return;
-    };
-    let due = {
-        let mut checks = FALL_CHECKS.lock().unwrap_or_else(PoisonError::into_inner);
-        let pending = checks.entry(world.id()).or_default();
-        for event in events {
-            let pos = key(event.position);
-            if event.reason == content::UNLOADED || event.state != corium {
-                pending.remove(&pos);
-            } else if matches!(
-                event.reason,
-                content::LOADED
-                    | content::STATE_CHANGED
-                    | content::MOVED_STATE_CHANGED
-                    | content::NEIGHBOR_CHANGED
-            ) {
-                pending.entry(pos).or_insert(time.saturating_add(2));
-            }
-        }
-        let mut due = Vec::new();
-        pending.retain(|&(x, y, z), deadline| {
-            if *deadline <= time {
-                due.push(Pos { x, y, z });
-                false
-            } else {
-                true
-            }
-        });
-        HAS_FALL_CHECKS.store(
-            checks.values().any(|entries| !entries.is_empty()),
-            std::sync::atomic::Ordering::Release,
-        );
-        due
-    };
-    for pos in due {
-        // Host verifies exact state, loaded support and vanilla free-space
-        // rules atomically. It owns the falling entity and landing state.
-        world.fall_block(pos, corium);
-    }
-}
 // Release HeatPipeBlock.getTicker captures massPipe, then increments modulo 20.
 // Share the allocation across worlds, rather than hashing block coordinates.
 static PIPE_PHASE: Mutex<u8> = Mutex::new(0);
@@ -1635,7 +1589,6 @@ fn process(
     }
 }
 pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
-    tick_falling(content, world, time, events);
     drop_fuel(world);
     if events.is_empty() && !HAS_WORLDS.load(std::sync::atomic::Ordering::Acquire) {
         return;
