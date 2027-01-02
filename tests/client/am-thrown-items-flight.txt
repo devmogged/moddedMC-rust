@@ -1,0 +1,54 @@
+# Real displays from the ordinary dispenser path. Use the private release pack.
+seed 37781229
+area -9 145 -9 9 163 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -9 149 -9 9 162 12 minecraft:air
+cmd fill -9 148 -9 9 148 12 minecraft:smooth_stone
+cmd fill -9 149 9 9 162 9 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,7.5],"yaw":180,"pitch":0}
+client wait_chunks
+cmd setblock -2 150 -2 minecraft:dispenser[facing=south]
+cmd item replace block -2 150 -2 container.4 with alexsmobs:emu_egg 2
+cmd setblock 0 150 -2 minecraft:dispenser[facing=south]
+cmd item replace block 0 150 -2 container.4 with alexsmobs:cockroach_ootheca 2
+cmd setblock 2 150 -2 minecraft:dispenser[facing=south]
+cmd item replace block 2 150 -2 container.4 with alexsmobs:enderiophage_rocket 2
+cmd setblock -2 150 -3 minecraft:redstone_block
+cmd setblock 0 150 -3 minecraft:redstone_block
+cmd setblock 2 150 -3 minecraft:redstone_block
+tick 7
+client wait_ticks {"ticks":6}
+cmd data get block -2 150 -2 Items[{Slot:4b}].count
+expect block data: 1$
+client assert_item_displays {"pos": [-2, 150, 2], "display_radius": 7, "model": "alexsmobs:emu_egg", "sprites": ["alexsmobs:item/emu_egg"], "count": 1, "pose": true}
+client assert_result {"pointer":"/poses/0/context","equals":"ground"}
+client assert_result {"pointer":"/poses/0/scale","equals":[0.75,0.75,0.75]}
+cmd data get block 0 150 -2 Items[{Slot:4b}].count
+expect block data: 1$
+client assert_item_displays {"pos": [0, 150, 2], "display_radius": 7, "model": "alexsmobs:cockroach_ootheca", "sprites": ["alexsmobs:item/cockroach_ootheca"], "count": 1, "pose": true}
+client assert_result {"pointer":"/poses/0/context","equals":"ground"}
+client assert_result {"pointer":"/poses/0/scale","equals":[0.75,0.75,0.75]}
+cmd data get block 2 150 -2 Items[{Slot:4b}].count
+expect block data: 1$
+client assert_item_displays {"pos": [2, 150, 2], "display_radius": 7, "model": "alexsmobs:enderiophage_rocket", "sprites": ["alexsmobs:item/enderiophage_rocket"], "count": 1, "pose": true}
+client assert_result {"pointer":"/poses/0/context","equals":"ground"}
+client assert_result {"pointer":"/poses/0/scale","equals":[0.75,0.75,0.75]}
+client screenshot {"name":"am-thrown-items-flight","hide_hud":true}
+tick 60
+client wait_ticks {"ticks":6}
+client assert_item_displays {"pos": [-2, 150, 0], "display_radius": 8, "model": "alexsmobs:emu_egg", "count": 0}
+client assert_item_displays {"pos": [-2, 150, 7], "display_radius": 8, "model": "alexsmobs:emu_egg", "count": 0}
+client assert_item_displays {"pos": [0, 150, 0], "display_radius": 8, "model": "alexsmobs:cockroach_ootheca", "count": 0}
+client assert_item_displays {"pos": [0, 150, 7], "display_radius": 8, "model": "alexsmobs:cockroach_ootheca", "count": 0}
+client assert_item_displays {"pos": [2, 150, 0], "display_radius": 8, "model": "alexsmobs:enderiophage_rocket", "count": 0}
+client assert_item_displays {"pos": [2, 150, 7], "display_radius": 8, "model": "alexsmobs:enderiophage_rocket", "count": 0}
+client screenshot {"name":"am-thrown-items-cleared","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

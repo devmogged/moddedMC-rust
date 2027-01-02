@@ -7,7 +7,8 @@ cmd gamerule minecraft:spawn_mobs false
 cmd gamemode creative tester
 cmd tp tester 1025.5 105 1023.5
 cmd forceload add 1025 1025
-await 15 marked for force loading|already marked
+await 15 Marked chunk \[64, 64\] in minecraft:overworld to be force loaded
+await-cmd 30 ^Test passed && execute if loaded 1021 104 1021 if loaded 1021 104 1030 if loaded 1030 104 1021 if loaded 1030 104 1030
 cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1021 105 1021 1030 110 1030 minecraft:air
@@ -19,9 +20,12 @@ cmd recipe give tester alexsmobs:bonemeal_from_fish_bones
 await 10 Unlocked 1 recipe
 cmd item replace entity tester hotbar.0 with alexsmobs:fish_bones
 await-cmd 10 following entity data: "alexsmobs:fish_bones" && data get entity tester Inventory[{Slot:0b}].id
+bot menu-mark closed
 bot use 1025 105 1025 north
+bot expect inventory-within 5 menu-after 46
 bot inventory-click 37 left
 bot inventory-click 1 left
+bot expect inventory-within 5 slot 0 minecraft:bone_meal 2
 bot inventory-click 0 left
 bot inventory-click 37 left
 bot inventory-close
@@ -31,12 +35,15 @@ cmd recipe give tester alexsmobs:bison_fur_to_wool
 await 10 Unlocked 1 recipe
 cmd item replace entity tester hotbar.0 with alexsmobs:bison_fur 4
 await-cmd 10 following entity data: "alexsmobs:bison_fur" && data get entity tester Inventory[{Slot:0b}].id
+bot menu-mark closed
 bot use 1025 105 1025 north
+bot expect inventory-within 5 menu-after 46
 bot inventory-click 37 left
 bot inventory-click 1 right
 bot inventory-click 2 right
 bot inventory-click 4 right
 bot inventory-click 5 right
+bot expect inventory-within 5 slot 0 minecraft:brown_wool 1
 bot inventory-click 0 left
 bot inventory-click 37 left
 bot inventory-close

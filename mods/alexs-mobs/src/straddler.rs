@@ -16,7 +16,6 @@ pub const SHOOT: u64 = 63071;
 const BIOMES: &str = "minecraft:basalt_deltas|biomesoplenty:withered_abyss|incendium:volcanic_deltas|incendium:withered_forest";
 const SPEED: f64 = 0.3_f32 as f64;
 const SPEED_ATTRIBUTE: &str = "minecraft:movement_speed";
-const TRAVEL_MODIFIER: &str = "alexsmobs:straddler_travel";
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct State {
@@ -116,39 +115,61 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         )
     })
 }
-pub fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
+pub fn hurt_allowed(_: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
     !matches!(
         damage,
         "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
-    ) && !(damage == "minecraft:fall" && mob.view().is_some_and(|v| lava(world, pos(v.position))))
+    ) && !(damage == "minecraft:fall" && mob.water_contact().is_some_and(|(_, _, hot)| hot))
 }
 fn death(_: World<'_>, mob: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
         loot.select_default(mob, "alexsmobs:entities/straddler");
     }
 }
-fn speed_lava_contact(
-    contact: Option<(bool, bool, bool)>,
-    fallback: impl FnOnce() -> bool,
-) -> bool {
+fn body_lava(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
     contact.map_or_else(fallback, |(_, _, lava)| lava)
 }
 
-fn travel_modifier(launch: bool, in_lava: bool) -> Option<f64> {
-    let factor = if launch { 0.5 } else { 1. } * if in_lava { 0.2_f32 as f64 } else { 1. };
-    (launch || in_lava).then_some(factor - 1.)
+fn travel_speed(speed: f32, launch: bool, in_lava: bool) -> f32 {
+    speed * if launch { 0.5 } else { 1. } * if in_lava { 0.2 } else { 1. }
 }
-fn float_motion(mut motion: [f64; 3], depth: f64) -> ([f64; 3], bool) {
+
+pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let (Some((water, _, lava)), Ok(steering), Ok(lifecycle)) = (
+        mob.water_contact(),
+        mob_ai::require_steering(),
+        mobs::require_lifecycle(),
+    ) else {
+        return false;
+    };
+    if lifecycle.no_ai(mob) != Some(false) {
+        return false;
+    }
+    // EntityStraddler.travel scales this movement step only, not the shared
+    // movement_speed attribute. The normal carrier still handles dry ground.
+    let speed = travel_speed(
+        mob.attribute_value(SPEED_ATTRIBUTE).unwrap_or(SPEED) as f32,
+        State::load(mob).launch.is_some(),
+        lava,
+    );
+    steering.set_speed(mob, speed)
+        && (water || lava)
+        && super::release_motion::swim_in_fluid(mob, input, false, [0.9; 3], -0.005)
+}
+
+fn float_motion(mut motion: [f64; 3], depth: f64, covered: bool) -> ([f64; 3], bool) {
     if depth > 0. && depth <= 0.5 {
         motion[1] = motion[1].max(0.);
         (motion, true)
+    } else if !covered {
+        // The stable liquid shape below blockPosition() ends below the
+        // creature's feet. Only lava above can still disqualify this surface.
+        (motion, true)
     } else {
-        (
-            [0., (depth - 0.5).clamp(0., 1.) * 0.2_f32 as f64, 0.],
-            false,
-        )
+        ([0., (depth - 0.5).min(1.) * f64::from(0.2_f32), 0.], false)
     }
 }
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return;
@@ -175,31 +196,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let mut s = State::load(mob);
-    let p = pos(v.position);
-    let in_lava = lava(world, p);
-    if let Ok(modifiers) = mobs::require_attribute_modifiers() {
-        let speed_in_lava = speed_lava_contact(mob.water_contact(), || in_lava);
-        if let Some(amount) = travel_modifier(s.launch.is_some(), speed_in_lava) {
-            modifiers.set(
-                mob,
-                SPEED_ATTRIBUTE,
-                TRAVEL_MODIFIER,
-                amount,
-                mobs::AttributeOperation::AddMultipliedTotal,
-                false,
-            );
-        } else {
-            modifiers.remove(mob, SPEED_ATTRIBUTE, TRAVEL_MODIFIER);
-        }
-    }
-    if in_lava {
-        // shortcut: the host exposes fluid blocks, not the native fluid surface height.
-        // Use the top of the contiguous lava column until a fluid-height query exists.
-        let mut top = p.y + 1;
-        while top < p.y + 4 && lava(world, Pos { y: top, ..p }) {
-            top += 1;
-        }
-        let (motion, on_ground) = float_motion(v.motion, top as f64 - v.position[1]);
+    if body_lava(mob.water_contact(), || lava(world, pos(v.position)))
+        && let Some([_, depth]) = mob.fluid_depths()
+    {
+        let covered = lava(world, pos(v.position).offset(0, 1, 0));
+        let (motion, on_ground) = float_motion(v.motion, depth, covered);
         mob.change(&EntityChange {
             mask: entities::SET_MOTION | entities::SET_ON_GROUND,
             motion,
@@ -208,6 +209,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         });
     }
     let target = ai.target(mob);
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = if s.launch.is_some() { "launch" } else { "" };
+        presentation.set(world, mob, pose, "");
+    }
     if let Some(tick) = s.advance() {
         if tick == 2 {
             sound(world, mob, "minecraft:item.crossbow.loading_middle");
@@ -228,7 +233,12 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(mob);
+    if phase == goal_phase::START {
+        ai.set_aggressive(mob, true);
+        return true;
+    }
     if phase == goal_phase::STOP {
+        ai.set_aggressive(mob, false);
         s.stop_shooting();
         s.save(mob);
         ai.stop(mob);
@@ -244,9 +254,11 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }) else {
         return false;
     };
-    let visible = eye(mob)
-        .and_then(|from| world.raycast(from, eyes, Some(mob.id())))
-        .is_some_and(|(block, _)| block.is_none());
+    let visible = target.is_some_and(|id| {
+        mob_ai::require_goal_control().is_ok_and(|g| {
+            g.target_predicates(mob, id) & mob_ai::native_target_predicate::LINE_OF_SIGHT != 0
+        })
+    });
     let delta: [f64; 3] = std::array::from_fn(|i| at[i] - v.position[i]);
     s.observe(visible, delta.iter().map(|d| d * d).sum());
     ai.look_at(mob, eyes);
@@ -254,19 +266,11 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.walk_to(mob, at, 0.5);
     } else {
         ai.stop(mob);
-        let len = delta[0].hypot(delta[2]).max(0.001);
-        let f = if s.backwards { -0.5 } else { 0.5 };
-        let side = if s.clockwise { 0.5 } else { -0.5 };
-        let k = mob.attribute_value(SPEED_ATTRIBUTE).unwrap_or(SPEED);
-        mob.change(&EntityChange {
-            mask: entities::SET_MOTION,
-            motion: [
-                (delta[0] * f - delta[2] * side) / len * k,
-                v.motion[1],
-                (delta[2] * f + delta[0] * side) / len * k,
-            ],
-            ..Default::default()
-        });
+        ai.strafe(
+            mob,
+            if s.backwards { -0.5 } else { 0.5 },
+            if s.clockwise { 0.5 } else { -0.5 },
+        );
     }
     s.save(mob);
     true
@@ -351,7 +355,11 @@ pub(super) fn knockback(target: Entity<'_>, parent: [f64; 3], projectile: [f64; 
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require_attribute_modifiers()?;
+    mobs::require_presentation()?;
+    mobs::require_physics()?;
+    mob_ai::require_steering()?;
+    entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
@@ -404,7 +412,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             kind: KIND,
             key: SHOOT,
             priority: 1,
-            controls: goal_control::MOVE | goal_control::LOOK,
+            controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
         },
     )?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
@@ -428,29 +436,55 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 #[cfg(test)]
-mod speed_lava_contact_tests {
-    use super::speed_lava_contact;
+mod tests {
+    use super::*;
+
+    #[test]
+    fn surface_contact_preserves_sideways_speed_and_limits_only_downward_motion() {
+        let velocity = [0.4, -0.1, -0.25];
+        assert_eq!(float_motion(velocity, 0.5, false), ([0.4, 0., -0.25], true));
+        assert_eq!(float_motion(velocity, 0.8, false), (velocity, true));
+        let rising = [0.4, 0.2, -0.25];
+        assert_eq!(float_motion(rising, 0.2, false), (rising, true));
+        let (lift, grounded) = float_motion(velocity, 2., true);
+        assert!(!grounded);
+        assert_eq!(lift, [0., f64::from(0.2_f32), 0.]);
+    }
+
+    #[test]
+    fn launching_and_lava_scale_only_the_current_movement_step() {
+        assert_eq!(travel_speed(1., false, false), 1.);
+        assert_eq!(travel_speed(1., true, false), 0.5);
+        assert_eq!(travel_speed(1., false, true), 0.2);
+        assert_eq!(travel_speed(1., true, true), 0.1);
+        assert_eq!(travel_speed(1., false, false), 1.);
+    }
+}
+
+#[cfg(test)]
+mod body_lava_tests {
+    use super::body_lava;
     use std::cell::Cell;
 
     #[test]
-    fn known_body_lava_selects_speed_factor_without_fallback() {
-        assert!(speed_lava_contact(Some((false, false, true)), || {
+    fn known_body_lava_skips_the_block_fallback() {
+        assert!(body_lava(Some((false, false, true)), || {
             panic!("known lava must not use the fallback")
         }));
-        assert!(!speed_lava_contact(Some((true, true, false)), || {
+        assert!(!body_lava(Some((true, true, false)), || {
             panic!("water and eyes must not replace the lava flag")
         }));
-        assert!(!speed_lava_contact(Some((false, false, false)), || {
+        assert!(!body_lava(Some((false, false, false)), || {
             panic!("known dry contact must not use the fallback")
         }));
     }
 
     #[test]
-    fn unavailable_contact_preserves_existing_speed_lava_predicate() {
+    fn unavailable_contact_uses_the_block_fallback() {
         for in_lava in [false, true] {
             let reads = Cell::new(0);
             assert_eq!(
-                speed_lava_contact(None, || {
+                body_lava(None, || {
                     reads.set(reads.get() + 1);
                     in_lava
                 }),

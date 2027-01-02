@@ -20,6 +20,11 @@ pub static TABLE_V2: abi::MixedItemBatchV2 = abi::MixedItemBatchV2 {
     compare: compare::<true>,
 };
 
+pub static ADJACENT_TABLE: abi::AdjacentMixedItemBatchV1 = abi::AdjacentMixedItemBatchV1 {
+    size: size_of::<abi::AdjacentMixedItemBatchV1>(),
+    compare: compare_faces::<false>,
+};
+
 pub(super) fn admitted(port: &super::ResolvedSlot) -> bool {
     let cell = port.cell();
     let id = cell.state.to_block().id;
@@ -65,7 +70,39 @@ unsafe extern "C" fn compare<const PAIRED: bool>(
     participants: *const abi::ContentEntityEdit,
     cells: usize,
 ) -> bool {
-    if raw.is_null()
+    // SAFETY: the original v1/v2 contract lends the same bounded arrays;
+    // the old receiver and contact directions must still be identical.
+    unsafe {
+        compare_faces::<PAIRED>(
+            raw,
+            pos,
+            face,
+            face,
+            state,
+            require_empty,
+            credits,
+            count,
+            participants,
+            cells,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn compare_faces<const PAIRED: bool>(
+    raw: WorldRef,
+    pos: Pos,
+    contact_face: u8,
+    face: u8,
+    state: u32,
+    require_empty: bool,
+    credits: *const abi::MixedItemCredit,
+    count: usize,
+    participants: *const abi::ContentEntityEdit,
+    cells: usize,
+) -> bool {
+    if face >= 6
+        || raw.is_null()
         || !crate::content::in_world_tick(raw)
         || credits.is_null()
         || participants.is_null()
@@ -75,7 +112,7 @@ unsafe extern "C" fn compare<const PAIRED: bool>(
         return false;
     }
     let Some(offset) = BlockDirection::all()
-        .get(usize::from(face))
+        .get(usize::from(contact_face))
         .map(BlockDirection::to_offset)
     else {
         return false;

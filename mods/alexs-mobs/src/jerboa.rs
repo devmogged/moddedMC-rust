@@ -262,7 +262,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        p.set(world, mob, pose, "");
+        p.set(world, mob, pose, if s.sleeping { "sleeping" } else { "" });
+        let offset = if super::primate_rigs::baby(mob) {
+            // 0.65 * (24 + 16 * 0.815) - 24, plus the original Z offset.
+            [0.0, -0.924, 1.3]
+        } else {
+            [0.0; 3]
+        };
+        super::primate_rigs::root(world, mob, 1.0, offset);
     }
     if s != old {
         s.save(mob);

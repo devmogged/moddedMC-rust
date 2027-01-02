@@ -1,0 +1,30 @@
+# A real hostile goal should start on an attacker, use sight, then spawn its
+# own stradpole. Do not summon the child, change mod state or run in NoAI.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart ranger
+await 30 \[bot\] joined as ranger
+cmd gamemode creative ranger
+cmd tp ranger 1025.5 150 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1030 150 1030
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 156 1039 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:straddler 1026.5 150 1031.5 {PersistenceRequired:1b,OnGround:1b}
+cmd summon minecraft:villager 1037.5 150 1031.5 {PersistenceRequired:1b,OnGround:1b,NoAI:1b,Tags:["defender"]}
+cmd tick sprint 1t
+await 20 commands\.tick\.sprint\.report
+cmd damage @e[type=alexsmobs:straddler,limit=1] 2 minecraft:mob_attack by @e[tag=defender,limit=1]
+cmd tick rate 6
+cmd tick unfreeze
+await-cmd 25 goals alexsmobs:straddler .*running=\[(?:[^,\]]+,)*custom:63071[,\]] && moddedmc goals alexsmobs:straddler
+await-cmd 25 ^Test passed && execute if entity @e[type=alexsmobs:stradpole]
+cmd tick rate 20
+await-cmd 10 following entity data: 17(?:\.0+)?f$ && data get entity @e[tag=defender,limit=1] Health
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

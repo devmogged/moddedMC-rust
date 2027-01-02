@@ -1,0 +1,23 @@
+# Original 1.22.9 source-backed Hummingbird rig. Requires the staged MMC.
+# Examine the framebuffer and run check_alex_aerial_motion.py on the report.
+seed 3778
+area -16 144 -16 16 166 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -15 149 -15 15 149 15 minecraft:stone
+cmd fill -15 150 -15 15 163 15 minecraft:air
+cmd setblock 0 150 -3 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,151,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:hummingbird 0.5 152 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,24000],data:{"alexsmobs:hummingbird":{Variant:1}},NoGravity:1b}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000005dc0","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:hummingbird","pose":"hover","texture":"alexsmobs:textures/entity/hummingbird_1.png"},"ranges":{"shadow_radius":[0.148,0.152]}}
+client-step 7 entity_presentation {"entity":"00000000-0000-0000-0000-000000005dc0","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:hummingbird","pose":"hover","texture":"alexsmobs:textures/entity/hummingbird_1.png"},"ranges":{"shadow_radius":[0.148,0.152]}}
+client-step 11 entity_presentation {"entity":"00000000-0000-0000-0000-000000005dc0","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:hummingbird","pose":"hover","texture":"alexsmobs:textures/entity/hummingbird_1.png"},"ranges":{"shadow_radius":[0.148,0.152]}}
+client screenshot {"name":"aerial-hummingbird","hide_hud":true}
+client assert_no_render_errors
+stop

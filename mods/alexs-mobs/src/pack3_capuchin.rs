@@ -269,24 +269,21 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
         && (item == "minecraft:shears" || tags.contains("item", "c:tools/shear", item))
     {
         state.dart = false;
-        let committed = if !click.creative {
-            let Some(bytes) = click.stack.read() else {
-                return UseResult::Fail;
-            };
-            let Some(damaged) = moddedmc_api::stacks::require()
-                .ok()
-                .and_then(|stacks| stacks.damage(&bytes, 1))
-            else {
-                return UseResult::Fail;
-            };
-            if damaged == bytes {
-                // Unbreaking can leave the tool untouched.
-                state.save(mob)
-            } else {
-                click.compare_hand_entity(&bytes, &damaged, &before, &state.encode())
-            }
-        } else {
+        // EntityCapuchinMonkey passes the monkey to hurtAndBreak, even for a Creative owner.
+        let Some(bytes) = click.stack.read() else {
+            return UseResult::Fail;
+        };
+        let Some(damaged) = moddedmc_api::stacks::require()
+            .ok()
+            .and_then(|stacks| stacks.damage(&bytes, 1))
+        else {
+            return UseResult::Fail;
+        };
+        let committed = if damaged == bytes {
+            // Unbreaking can leave the tool untouched.
             state.save(mob)
+        } else {
+            click.compare_hand_entity(&bytes, &damaged, &before, &state.encode())
         };
         if !committed {
             return UseResult::Fail;

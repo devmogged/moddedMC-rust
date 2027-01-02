@@ -1,0 +1,20 @@
+seed 3778
+area -8 145 -8 8 160 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 157 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos": [0.5, 150, -2.5], "yaw": 0, "pitch": 25}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:lobster 0.5 150 0.5 {data:{"alexsmobs:lobster_variant":{variant:1b}},NoAI:1b,PersistenceRequired:1b,Age:0,Rotation:[90f,0f],UUID:[I;0,0,0,3779]}
+client-step 12 entity_presentation {"entity": "00000000-0000-0000-0000-000000000ec3", "expected": {"renderer": "alexsmobs:lobster", "custom": true, "visible": true, "texture": "alexsmobs:textures/entity/lobster_blue.png"}}
+client camera {"pos": [0.5, 150, -2.5], "yaw": 0, "pitch": 25}
+client screenshot {"name": "lobster-idle", "hide_hud": true}
+client assert_no_render_errors
+client disconnect
+stop

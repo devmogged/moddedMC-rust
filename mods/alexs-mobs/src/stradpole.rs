@@ -243,6 +243,9 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         e.discard();
         return;
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        presentation.set(world, e, "", "");
+    }
     if e.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
@@ -384,6 +387,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?;
     mob_ai::require_stateful_goals()?;
     content::require()?.require_extension(content::WorldExtension::RandomDistributions)?;
     let es = entities::require()?;

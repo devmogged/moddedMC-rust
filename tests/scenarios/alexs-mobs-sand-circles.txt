@@ -1,0 +1,51 @@
+# ServerEvents.onUseItemOnBlock: force the release's April Fools switch.
+# Only a stick on sand/red sand changes the block, with a shared 30 tick cooldown.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+config-file ../fixtures/alexs-mobs-settings/force-seasons.json alexs-mobs/settings.json
+start
+steps alexs-mobs-keeper-room
+cmd fill 1027 183 1028 1029 183 1028 minecraft:stone
+cmd setblock 1027 184 1028 minecraft:sand
+cmd setblock 1028 184 1028 minecraft:red_sand
+cmd setblock 1029 184 1028 minecraft:gravel
+await-cmd 10 ^Test passed && execute if block 1027 184 1028 minecraft:sand if block 1028 184 1028 minecraft:red_sand if block 1029 184 1028 minecraft:gravel
+cmd item replace entity keeper hotbar.0 with minecraft:bone 1
+await-cmd 10 following entity data: "minecraft:bone" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:bone 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use 1027 184 1028 up main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 5 ^Test passed && execute if block 1027 184 1028 minecraft:sand
+cmd item replace entity keeper hotbar.1 with minecraft:stick 1
+await-cmd 10 following entity data: "minecraft:stick" && data get entity keeper Inventory[{Slot:1b}].id
+bot expect inventory-within 20 slot 37 minecraft:stick 1
+await 25 ^\[bot\] expect inventory ok slot 37
+# A wrong block must not consume a cooldown. Send both valid uses back to
+# back, then check the selected slot so the second attempt has actually run.
+bot use 1029 184 1028 up main
+bot use 1027 184 1028 up main
+bot use 1028 184 1028 up main
+bot hotbar 0
+await 10 \[bot\] sound: block\.sand\.break$
+await-cmd 10 following entity data: 0$ && data get entity keeper SelectedItemSlot
+await-cmd 8 ^Test passed && execute if block 1027 184 1028 alexsmobs:sand_circle if block 1028 184 1028 minecraft:red_sand if block 1029 184 1028 minecraft:gravel
+cmd tick sprint 32t
+await 45 commands\.tick\.sprint\.report
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+bot use 1028 184 1028 up main
+await 10 \[bot\] sound: block\.sand\.break$
+await-cmd 8 ^Test passed && execute if block 1028 184 1028 alexsmobs:red_sand_circle
+await-cmd 5 following entity data: "minecraft:stick" && data get entity keeper Inventory[{Slot:1b}].id
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+await-cmd 8 ^Test passed && execute if block 1027 184 1028 alexsmobs:sand_circle if block 1028 184 1028 alexsmobs:red_sand_circle if block 1029 184 1028 minecraft:gravel
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+stop

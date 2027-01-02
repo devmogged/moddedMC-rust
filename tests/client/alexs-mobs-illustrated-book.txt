@@ -1,0 +1,102 @@
+# Requires the privately staged illustrated dictionary and the book-capable companion.
+# Keep the ordinary guide scenario unchanged for fallback package coverage.
+seed 12345
+area -6 148 -8 6 157 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -8 6 149 8 minecraft:stone
+cmd fill -6 150 -8 6 157 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":-10}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with alexsmobs:animal_dictionary
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client-step 10 use {"ticks":1}
+client read_screen {"button_label":"Cockroach"}
+client assert_result {"pointer":"/title","equals":"Animal Dictionary"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"illustrated-intro"}
+client-step 10 screen_click {"label":"Grizzly Bear"}
+client read_screen {"button_label":"Index"}
+client assert_result {"pointer":"/title","equals":"Grizzly Bear"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"illustrated-grizzly"}
+client-step 10 screen_click {"label":"Index"}
+client-step 10 screen_click {"label":"Hammerhead Shark"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Hammerhead Shark"}
+client screenshot {"name":"illustrated-arrow-recipe"}
+client-step 10 screen_click {"label":"Index"}
+client-step 3 screen_key {"key":"key.keyboard.right"}
+client screenshot {"name":"illustrated-index-second"}
+client read_screen {"button_label":"Shoebill"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 10 screen_click {"label":"Leafcutter Ant"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Leafcutter Ant"}
+client screenshot {"name":"illustrated-leafcutter"}
+client-step 10 screen_click {"label":"Index"}
+client read_screen {"button_label":"Shoebill"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 10 screen_click {"label":"Anaconda"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anaconda"}
+client screenshot {"name":"illustrated-multipart"}
+client-step 10 screen_click {"label":"Index"}
+client read_screen {"button_label":"Shoebill"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 10 screen_click {"label":"Bald Eagle"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Bald Eagle"}
+client-step 3 screen_click {"label":"Next"}
+client-step 3 screen_click {"label":"Next"}
+client read_screen {"button_label":"Previous"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"illustrated-eagle-recipes"}
+client reload_resources {"required":true,"timeout_ms":120000}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"button_label":"Previous"}
+client assert_result {"pointer":"/title","equals":"Bald Eagle"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"illustrated-eagle-reloaded"}
+client-step 3 screen_click {"label":"Previous"}
+client-step 3 screen_click {"label":"Previous"}
+client-step 10 screen_click {"label":"Index"}
+client read_screen {"button_label":"Shoebill"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 3 scroll {"screen_offset":[0,0],"amount":-1}
+client read_screen {"button_label":"Triops"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"illustrated-index-third"}
+client-step 10 screen_click {"label":"Triops"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Triops"}
+client screenshot {"name":"illustrated-triops"}
+client-step 10 screen_click {"label":"Index"}
+client read_screen {"button_label":"Triops"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 3 screen_click {"label":"Previous"}
+client read_screen {"button_label":"Shoebill"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 3 screen_key {"key":"key.keyboard.left"}
+client read_screen {"button_label":"Cockroach"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client close_screen
+client assert_no_render_errors
+# An oversized worker fills the top of its tile with 98 brown pixels. Forge has none.
+client assert_screenshot_pixels {"names":["illustrated-index-second"],"x":546,"y":378,"width":38,"height":6,"rgb":"4d2916","min":0,"max":0}
+# At 1280x720 Forge draws five lines, including the last word over the binding.
+# Count the full text and the final word independently in each 26.4.1 capture.
+client assert_screenshot_pixels {"names":["illustrated-eagle-recipes"],"x":270,"y":188,"width":380,"height":134,"rgb":"303030","min":5904,"max":5904}
+client assert_screenshot_pixels {"names":["illustrated-eagle-recipes"],"x":592,"y":308,"width":54,"height":14,"rgb":"303030","min":244,"max":244}
+client assert_screenshot_pixels {"names":["illustrated-eagle-reloaded"],"x":270,"y":188,"width":380,"height":134,"rgb":"303030","min":5904,"max":5904}
+client assert_screenshot_pixels {"names":["illustrated-eagle-reloaded"],"x":592,"y":308,"width":54,"height":14,"rgb":"303030","min":244,"max":244}
+client disconnect
+stop

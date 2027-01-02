@@ -269,20 +269,28 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     } else if !busy && random(15) == 0 && nearby_food(world, mob).is_none() {
         s.basking = true;
     }
+    let tears = super::marine_rigs::named(mob, "he was");
     if let Ok(p) = mobs::require_presentation() {
         p.set(
             world,
             mob,
             if s.dig_time > 0 {
                 "dig"
-            } else if s.basking {
-                "bask"
+            } else if s.basking && !tears {
+                match mob.id().rem_euclid(5) {
+                    0 => "bask_0",
+                    1 => "bask_1",
+                    2 => "bask_2",
+                    3 => "bask_3",
+                    _ => "bask_4",
+                }
             } else if wet {
                 "swim"
             } else {
                 ""
             },
             match (s.arctic, s.variant) {
+                (true, _) if m.age(mob).is_some_and(|age| age < 0) => "arctic_baby",
                 (true, 0) => "arctic_0",
                 (true, _) => "arctic_1",
                 (false, 0) => "brown_0",
@@ -290,6 +298,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             },
         );
     }
+    super::marine_rigs::overlay(world, mob, if tears { "crying" } else { "" });
     s.save(mob);
 }
 

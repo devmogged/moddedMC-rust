@@ -44,6 +44,15 @@ impl Digestion {
 
 pub(super) struct Swallow;
 
+pub(super) fn appearance(mob: Entity<'_>, index: usize) -> (bool, f32) {
+    let Some(state) = Digestion::read(mob) else {
+        return (false, 0.);
+    };
+    // One saved unit is a quarter of the release model's swell value.
+    let swell = state.swell.get(index).copied().unwrap_or(0).min(FULL_SWELL);
+    (state.shedding > 0, f32::from(swell) * 0.25)
+}
+
 pub(super) fn shedding(mob: Entity<'_>) -> bool {
     Digestion::read(mob).is_some_and(|state| state.shedding > 0)
 }

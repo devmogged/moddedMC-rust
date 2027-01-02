@@ -712,6 +712,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     m.make_persistent(mob);
     mob.set_step_height(2.);
     let mut s = State::load(mob);
+    let opening_jaw = s.jaw > 0;
     s.jaw = s.jaw.saturating_sub(1);
     if mob.flags() & entities::ENTITY_ALIVE != 0 {
         s.chain.ensure(world, mob, super::worm_parts::VOID);
@@ -727,6 +728,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         });
     }
     mob.set_pitch(-v.motion[1].to_degrees() as f32);
+    super::worm_parts::serpent_rigs::void_head(
+        world,
+        mob,
+        opening_jaw,
+        s.portal.is_some_and(|plan| plan.transit > 0),
+    );
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {
@@ -920,9 +927,7 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     }
     if let Ok(loot) = mobs::require_loot() {
         if splitter {
-            loot.suppress(mob);
-        } else {
-            loot.select_default(mob, "alexsmobs:entities/void_worm");
+            loot.select_default(mob, "alexsmobs:entities/void_worm_splitter");
         }
         let flags = abi::death_drop_flags::NO_GRAVITY
             | abi::death_drop_flags::GLOWING
@@ -1082,6 +1087,7 @@ pub(super) fn split(
     });
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?.require_parts()?;
     let es = entities::require()?;
     es.require_extension(entities::EntitiesExtension::GlobalLookup)?;
     es.require_extension(entities::EntitiesExtension::Carriers)?;

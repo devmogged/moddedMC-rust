@@ -1,0 +1,19 @@
+# Private Alex's Mobs 1.22.9 source rig. Inspect the framebuffer capture.
+seed 3778
+area -8 145 -8 8 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 157 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":7}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:farseer 0.5 150 1.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,61080],NoGravity:1b}
+client-step 60 entity_presentation {"entity":"00000000-0000-0000-0000-00000000ee98","expected":{"custom":true,"renderer":"alexsmobs:farseer","visible":true,"texture":"alexsmobs:textures/entity/farseer/farseer.png"},"ranges":{"shadow_radius":[0.899,0.901]}}
+client screenshot {"name":"alexs-mobs-primate-farseer","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -1,0 +1,35 @@
+# Requires host named-actor descriptor delivery and privately staged release art.
+seed 37781230
+area -8 145 -8 8 160 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 159 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd fill 5 149 -5 5 156 5 minecraft:stone
+cmd fill -5 149 3 5 155 3 minecraft:light_gray_concrete
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd summon alexsmobs:ice_shard -2 151.2 0.5 {Motion:[0.25d,0.04d,0.0d]}
+cmd summon alexsmobs:hemolymph -2 150.2 0.5 {Motion:[0.25d,0.04d,0.0d]}
+tick 8
+client wait_ticks {"ticks":5}
+cmd execute if entity @e[type=alexsmobs:ice_shard,x=0,y=151,z=0.5,distance=..1]
+expect ^Test passed
+cmd execute if entity @e[type=alexsmobs:hemolymph,x=0,y=150,z=0.5,distance=..1]
+expect ^Test passed
+client screenshot {"name":"am-arrow-flights-side","hide_hud":true}
+client camera {"pos":[-3.5,149,0.5],"yaw":-90,"pitch":0}
+client screenshot {"name":"am-arrow-flights-tail","hide_hud":true}
+tick 40
+cmd execute unless entity @e[type=alexsmobs:ice_shard]
+expect ^Test passed
+cmd execute unless entity @e[type=alexsmobs:hemolymph]
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+stop

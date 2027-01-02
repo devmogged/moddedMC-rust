@@ -1,43 +1,92 @@
-# A native blobfish bucket keeps the source's scale and slime across a restart.
-mods target\mods\alexs-mobs.mmc
+# The spawn-egg Blobfish receives a real slime ball in Survival. Keep its scale and
+# slime across a bucket restart, then recompute pressure for the current water.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
 start
-botstart tester
-await 20 \[bot\] joined as tester
 cmd gamerule minecraft:spawn_mobs false
-cmd gamemode creative tester
-cmd tp tester 1025.5 105 1025.5
-cmd forceload add 1025 1025
-await-cmd 15 ^Test passed && execute if loaded 1025 105 1025
-cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
-await 15 Successfully filled|No blocks were filled
-cmd fill 1024 105 1024 1028 108 1029 minecraft:air
-await 15 Successfully filled|No blocks were filled
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd clear keeper
 bot hotbar 0
-cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_blobfish
-await-cmd 10 following entity data: "alexsmobs:spawn_egg_blobfish" && data get entity tester Inventory[{Slot:0b}].id
-wait 0.5
-bot use 1025 104 1027 up
-await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}}]
-cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] {NoAI:1b,Health:5f,CustomName:{text:"Bubbles"},data:{"alexsmobs:blobfish":{state:'{"scale":0.8125,"slimed":true,"depressurized":false,"air":2000,"water_destination":null,"bottom_destination":null}'}}}
-cmd gamemode survival tester
-cmd item replace entity tester hotbar.0 with minecraft:water_bucket
-await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
-bot use-entity cod 1025.5 105 1027.5 main
-await-cmd 15 following entity data: "alexsmobs:blobfish_bucket" && data get entity tester Inventory[{Slot:0b}].id
-await-cmd 5 slimed\\?":true && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=creative]
+cmd item replace entity keeper hotbar.0 with alexsmobs:spawn_egg_blobfish 1
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_blobfish" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:spawn_egg_blobfish 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use 1028 184 1028 up main
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:blobfish]
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+# Seed the scale between ticks. A running fish could otherwise save its old state over the edit.
+cmd data merge entity @e[type=alexsmobs:blobfish,limit=1] {NoAI:1b,Health:5f,CustomName:{text:"Bubbles"}}
+cmd data modify entity @e[type=alexsmobs:blobfish,limit=1] data."alexsmobs:blobfish".state set value '{"scale":0.8125,"slimed":false,"depressurized":true,"air":2000}'
+await-cmd 5 scale\\?":0\.8125,.*slimed\\?":false && data get entity @e[type=alexsmobs:blobfish,limit=1] data."alexsmobs:blobfish".state
+cmd gamemode survival keeper
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd item replace entity keeper hotbar.0 with minecraft:slime_ball 2
+await-cmd 10 following entity data: "minecraft:slime_ball" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:slime_ball 2
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cod 1028.5 185 1028.5 main
+await-cmd 10 Found 1 matching item && clear keeper minecraft:slime_ball 0
+await-cmd 5 scale\\?":0\.8125,.*slimed\\?":true && data get entity @e[type=alexsmobs:blobfish,limit=1] data."alexsmobs:blobfish".state
+# A second application is a no-op.
+bot use-entity cod 1028.5 185 1028.5 main
+bot hotbar 1
+await-cmd 8 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 5 Found 1 matching item && clear keeper minecraft:slime_ball 0
+cmd item replace entity keeper hotbar.1 with minecraft:water_bucket 1
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity keeper Inventory[{Slot:1b}].id
+bot expect inventory-within 20 slot 37 minecraft:water_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 37
+bot use-entity cod 1028.5 185 1028.5 main
+await-cmd 15 following entity data: "alexsmobs:blobfish_bucket" && data get entity keeper Inventory[{Slot:1b}].id
+await-cmd 5 scale\\?":0\.8125,.*slimed\\?":true && data get entity keeper Inventory[{Slot:1b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+await-cmd 8 ^Test passed && execute unless entity @e[type=alexsmobs:blobfish]
+cmd save-all flush
+await 30 Saved the game
 bot quit
 stop
+
 start
-botstart tester
-await 20 \[bot\] joined as tester
-bot hotbar 0
+cmd tick freeze
+await 10 The game is frozen
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if block 1028 184 1028 minecraft:stone
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+bot hotbar 1
+await-cmd 8 following entity data: 1$ && data get entity keeper SelectedItemSlot
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+bot expect inventory-within 20 slot 37 alexsmobs:blobfish_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 37
 bot look 0 39
 bot use-item main
-await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}}]
-await-cmd 5 0\.8125 && attribute @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] minecraft:scale base get
-await-cmd 5 slimed\\?":true && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] data."alexsmobs:blobfish".state
-await-cmd 5 following entity data: 5(\.0)?f && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] Health
-await-cmd 5 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
-reject (?i)panic|panicked|\[bot\] error
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:blobfish,name=Bubbles]
+await-cmd 8 following entity data: "minecraft:bucket" && data get entity keeper Inventory[{Slot:1b}].id
+await-cmd 5 following entity data: 5(\.0)?f$ && data get entity @e[type=alexsmobs:blobfish,limit=1] Health
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=alexsmobs:blobfish,limit=1] FromBucket
+await-cmd 5 scale\\?":0\.8125,.*slimed\\?":true,.*depressurized\\?":false && data get entity @e[type=alexsmobs:blobfish,limit=1] data."alexsmobs:blobfish".state
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 5 is 0\.8125$ && attribute @e[type=alexsmobs:blobfish,limit=1] minecraft:scale base get
+await-cmd 5 slimed\\?":true,.*depressurized\\?":true,.*air\\?":2000 && data get entity @e[type=alexsmobs:blobfish,limit=1] data."alexsmobs:blobfish".state
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
 bot quit
 stop

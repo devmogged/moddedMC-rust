@@ -1,0 +1,88 @@
+# Alex's Mobs 1.22.9. Use the registered tables and only seed their RNG.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd tp tester 1031.5 185 1025.5
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 ^Test passed && execute if loaded 1028 185 1032 if loaded 1052 185 1032
+cmd fill 1024 184 1024 1055 184 1039 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1055 192 1039 minecraft:air
+await 10 Successfully filled|No blocks were filled
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+bot hotbar 0
+await-cmd 5 following entity data: "minecraft:diamond_sword"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 0$ && data get entity tester SelectedItemSlot
+
+# The soul requires a player kill even with the same seed.
+cmd summon alexsmobs:skreecher 1028.5 185 1030.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["WildSoul"],DeathLootTableSeed:3L}
+await-cmd 5 following entity data: "alexsmobs:entities/skreecher"$ && data get entity @e[tag=WildSoul,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=WildSoul,limit=1] DeathLootTableSeed
+cmd damage @e[tag=WildSoul,limit=1] 100 minecraft:generic
+await 10 Applied 100 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=WildSoul]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1030.5,distance=..3]
+cmd summon alexsmobs:skreecher 1036.5 185 1030.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["PlayerSoul"],DeathLootTableSeed:3L}
+await-cmd 5 following entity data: "alexsmobs:entities/skreecher"$ && data get entity @e[tag=PlayerSoul,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=PlayerSoul,limit=1] DeathLootTableSeed
+cmd damage @e[tag=PlayerSoul,limit=1] 100 minecraft:player_attack by tester
+await 10 Applied 100 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=PlayerSoul]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1036.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"alexsmobs:skreecher_soul",count:1}}]
+
+# The 1% novelty hat roll succeeds without Looting (0.00932).
+cmd summon alexsmobs:skelewag 1044.5 185 1030.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["RareHat"],DeathLootTableSeed:156L}
+await-cmd 5 following entity data: "alexsmobs:entities/skelewag"$ && data get entity @e[tag=RareHat,limit=1] DeathLootTable
+await-cmd 5 following entity data: 156L$ && data get entity @e[tag=RareHat,limit=1] DeathLootTableSeed
+cmd damage @e[tag=RareHat,limit=1] 100 minecraft:player_attack by tester
+await 10 Applied 100 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=RareHat]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1044.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"alexsmobs:novelty_hat",count:1}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1044.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"minecraft:bone",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1044.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"alexsmobs:skelewag_sword"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1044.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"alexsmobs:fish_bones"}}]
+
+# Seed 13058 rolls 0.16323, 0.01232 and 0.89232 against 0.10, 0.01 and 0.30.
+cmd summon alexsmobs:skelewag 1052.5 185 1030.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["BareFish"],DeathLootTableSeed:13058L}
+await-cmd 5 following entity data: "alexsmobs:entities/skelewag"$ && data get entity @e[tag=BareFish,limit=1] DeathLootTable
+await-cmd 5 following entity data: 13058L$ && data get entity @e[tag=BareFish,limit=1] DeathLootTableSeed
+cmd damage @e[tag=BareFish,limit=1] 100 minecraft:player_attack by tester
+await 10 Applied 100 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=BareFish]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1052.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"minecraft:bone",count:2}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1052.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"alexsmobs:skelewag_sword"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1052.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"alexsmobs:novelty_hat"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1052.5,y=185,z=1030.5,distance=..3,nbt={Item:{id:"alexsmobs:fish_bones"}}]
+
+# Looting III raises those chances to 0.25, 0.055 and 0.90, and adds three bones.
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={"minecraft:looting":3}]
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:looting"
+cmd summon alexsmobs:skelewag 1052.5 185 1037.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["LootFish"],DeathLootTableSeed:13058L}
+await-cmd 5 following entity data: "alexsmobs:entities/skelewag"$ && data get entity @e[tag=LootFish,limit=1] DeathLootTable
+await-cmd 5 following entity data: 13058L$ && data get entity @e[tag=LootFish,limit=1] DeathLootTableSeed
+cmd damage @e[tag=LootFish,limit=1] 100 minecraft:player_attack by tester
+await 10 Applied 100 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=LootFish]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1052.5,y=185,z=1037.5,distance=..3,nbt={Item:{id:"alexsmobs:skelewag_sword",count:1}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1052.5,y=185,z=1037.5,distance=..3,nbt={Item:{id:"alexsmobs:novelty_hat",count:1}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1052.5,y=185,z=1037.5,distance=..3,nbt={Item:{id:"alexsmobs:fish_bones",count:1}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1052.5,y=185,z=1037.5,distance=..3,nbt={Item:{id:"minecraft:bone",count:5}}]
+
+# The same successful context must obey the mob drops gamerule.
+cmd gamerule minecraft:mob_drops false
+cmd summon alexsmobs:skelewag 1044.5 185 1037.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["DisabledFish"],DeathLootTableSeed:13058L}
+await-cmd 5 following entity data: "alexsmobs:entities/skelewag"$ && data get entity @e[tag=DisabledFish,limit=1] DeathLootTable
+await-cmd 5 following entity data: 13058L$ && data get entity @e[tag=DisabledFish,limit=1] DeathLootTableSeed
+cmd damage @e[tag=DisabledFish,limit=1] 100 minecraft:player_attack by tester
+await 10 Applied 100 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=DisabledFish]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1044.5,y=185,z=1037.5,distance=..3]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,156 @@
+# EntityCrow 1.22.9. A successful Animal interaction precedes beak release.
+# Setup supplies one saved tamed bird and one wild bird. All clicks are Survival.
+# Hotbar acknowledgements fence refused clicks before inspecting server state.
+mods target/mods/alexs-mobs.mmc
+start frozen
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1028 1028
+await-cmd 40 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 192 1039 minecraft:air
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 1029.5 185 1026.5 0 0
+await 20 \[bot\] teleported to .*1029\.5.*185\.0.*1026\.5
+cmd clear keeper
+await-cmd 12 CROW_KEEPER_ID$ && execute if data entity keeper {UUID:[I;-1261719165,-973326754,-1588483595,1320720137]} run say CROW_KEEPER_ID
+botstart tester
+await-all 40 \[bot\] joined as tester && tester joined the game
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1028.5 185 1026.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd clear tester
+await-cmd 12 CROW_TESTER_ID$ && execute if data entity tester {UUID:[I;-578668020,-1186318689,-1395204654,-2015160306]} run say CROW_TESTER_ID
+cmd summon minecraft:parrot 1027.5 185 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["crow_wild"],data:{moddedmc:{mob:"alexsmobs:crow"}}}
+cmd summon minecraft:parrot 1029.5 185 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["crow_pet"],data:{moddedmc:{mob:"alexsmobs:crow"},"alexsmobs:pack2_held":{owner:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b],rest:1}}}
+cmd tick sprint 4t
+await 40 commands\.tick\.sprint\.report
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:crow]
+bot expect entity-within 20 minecraft:parrot near 1027.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:parrot
+bot expect entity-within 20 minecraft:parrot near 1029.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:parrot
+cmd item replace entity tester hotbar.0 with minecraft:pumpkin_seeds[minecraft:custom_data={CrowMarker:701}] 2
+cmd item replace entity tester hotbar.1 with minecraft:cookie[minecraft:custom_data={CrowMarker:702}] 2
+cmd item replace entity tester hotbar.2 with minecraft:bread[minecraft:custom_data={CrowMarker:703}] 2
+cmd item replace entity keeper hotbar.0 with minecraft:bread[minecraft:custom_data={CrowMarker:704}] 2
+await-cmd 12 CROW_INITIAL_ITEMS$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:pumpkin_seeds",count:2,components:{"minecraft:custom_data":{CrowMarker:701}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{CrowMarker:702}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bread",count:2,components:{"minecraft:custom_data":{CrowMarker:703}}}] run say CROW_INITIAL_ITEMS
+await-cmd 12 CROW_INITIAL_KEEPER$ && execute if data entity keeper Inventory[{Slot:0b,id:"minecraft:bread",count:2,components:{"minecraft:custom_data":{CrowMarker:704}}}] run say CROW_INITIAL_KEEPER
+# Wild direct seeds must not invoke the parrot's native taming roll.
+bot hotbar 0
+await-cmd 12 CROW_WILD_SEED_READY$ && execute if data entity tester {SelectedItemSlot:0} run say CROW_WILD_SEED_READY
+bot use-entity parrot 1027.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+bot hotbar 1
+await-cmd 12 CROW_WILD_SEED_FENCE$ && execute if data entity tester {SelectedItemSlot:1} run say CROW_WILD_SEED_FENCE
+await-cmd 12 CROW_WILD_SEED_REFUSED$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:pumpkin_seeds",count:2,components:{"minecraft:custom_data":{CrowMarker:701}}}] unless data entity @e[tag=crow_wild,limit=1] Owner if data entity @e[tag=crow_wild,limit=1] {InLove:0} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say CROW_WILD_SEED_REFUSED
+await-cmd 8 Found 2 matching item && clear tester minecraft:pumpkin_seeds 0
+# Cookies cannot poison either a wild crow or another player's crow.
+bot use-entity parrot 1027.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+bot hotbar 2
+await-cmd 12 CROW_WILD_COOKIE_FENCE$ && execute if data entity tester {SelectedItemSlot:2} run say CROW_WILD_COOKIE_FENCE
+await-cmd 12 CROW_WILD_COOKIE_REFUSED$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{CrowMarker:702}}}] if entity @e[tag=crow_wild,type=alexsmobs:crow] unless data entity @e[tag=crow_wild,limit=1] active_effects[{id:"minecraft:poison"}] run say CROW_WILD_COOKIE_REFUSED
+bot hotbar 1
+await-cmd 12 CROW_GUEST_COOKIE_READY$ && execute if data entity tester {SelectedItemSlot:1} run say CROW_GUEST_COOKIE_READY
+bot use-entity parrot 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+bot hotbar 2
+await-cmd 12 CROW_GUEST_COOKIE_FENCE$ && execute if data entity tester {SelectedItemSlot:2} run say CROW_GUEST_COOKIE_FENCE
+await-cmd 12 CROW_GUEST_COOKIE_REFUSED$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{CrowMarker:702}}}] if entity @e[tag=crow_pet,type=alexsmobs:crow] unless data entity @e[tag=crow_pet,limit=1] active_effects[{id:"minecraft:poison"}] run say CROW_GUEST_COOKIE_REFUSED
+await-cmd 8 Found 2 matching item && clear tester minecraft:cookie 0
+# An ordinary food handoff requires the owner.
+bot use-entity parrot 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+bot hotbar 0
+await-cmd 12 CROW_GUEST_BREAD_FENCE$ && execute if data entity tester {SelectedItemSlot:0} run say CROW_GUEST_BREAD_FENCE
+await-cmd 12 CROW_GUEST_BREAD_REFUSED$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bread",count:2,components:{"minecraft:custom_data":{CrowMarker:703}}}] unless data entity @e[tag=crow_pet,limit=1] equipment.mainhand if data entity @e[tag=crow_pet,limit=1] {InLove:0} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say CROW_GUEST_BREAD_REFUSED
+botselect keeper
+bot expect entity-within 20 minecraft:parrot near 1029.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:parrot
+bot hotbar 0
+await-cmd 12 CROW_OWNER_BREAD_READY$ && execute if data entity keeper {SelectedItemSlot:0} run say CROW_OWNER_BREAD_READY
+bot use-entity parrot 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+await-cmd 12 CROW_OWNER_PAID_ONCE$ && execute if data entity keeper Inventory[{Slot:0b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}] if data entity @e[tag=crow_pet,limit=1] {equipment:{mainhand:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say CROW_OWNER_PAID_ONCE
+await-cmd 8 Found 1 matching item && clear keeper minecraft:bread 0
+# The guest feeds the adult without dislodging the owner's marked bread.
+botselect tester
+bot hotbar 0
+await-cmd 12 CROW_GUEST_SEED_READY$ && execute if data entity tester {SelectedItemSlot:0} run say CROW_GUEST_SEED_READY
+bot use-entity parrot 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+await-cmd 12 CROW_GUEST_BRED$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:pumpkin_seeds",count:1,components:{"minecraft:custom_data":{CrowMarker:701}}}] if data entity @e[tag=crow_pet,limit=1] {equipment:{mainhand:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}} if data entity @e[tag=crow_pet,limit=1] {LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} if data entity @e[tag=crow_pet,limit=1] {InLove:600} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say CROW_GUEST_BRED
+await-cmd 8 Found 1 matching item && clear tester minecraft:pumpkin_seeds 0
+await-cmd 12 CROW_BEFORE_SAVE$ && execute if data entity keeper Inventory[{Slot:0b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bread",count:2,components:{"minecraft:custom_data":{CrowMarker:703}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{CrowMarker:702}}}] if data entity @e[tag=crow_pet,limit=1] {equipment:{mainhand:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say CROW_BEFORE_SAVE
+cmd save-all flush
+await 30 Saved the game
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+botselect keeper
+bot quit
+stop
+
+# Cold start. No commands reconstruct the birds or edit inventories.
+start frozen
+cmd forceload add 1028 1028
+await-cmd 40 ^Test passed && execute if loaded 1028 184 1028
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:crow]
+await-cmd 25 CROW_LOADED_PAYMENT$ && execute if data entity @e[tag=crow_pet,limit=1] {equipment:{mainhand:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}} if data entity @e[tag=crow_pet,limit=1] {LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say CROW_LOADED_PAYMENT
+await-cmd 10 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=crow_pet,limit=1] InLove
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 1029.5 185 1026.5 0 0
+await 20 \[bot\] teleported to .*1029\.5.*185\.0.*1026\.5
+await-cmd 12 CROW_KEEPER_RELOADED$ && execute if data entity keeper Inventory[{Slot:0b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}] run say CROW_KEEPER_RELOADED
+botstart tester
+await-all 40 \[bot\] joined as tester && tester joined the game
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1028.5 185 1026.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+await-cmd 12 CROW_TESTER_RELOADED$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:pumpkin_seeds",count:1,components:{"minecraft:custom_data":{CrowMarker:701}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{CrowMarker:702}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bread",count:2,components:{"minecraft:custom_data":{CrowMarker:703}}}] run say CROW_TESTER_RELOADED
+cmd tick sprint 4t
+await 40 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:parrot near 1029.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:parrot
+await-cmd 12 CROW_HELD_AFTER_TICKS$ && execute if data entity @e[tag=crow_pet,limit=1] {equipment:{mainhand:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}} if data entity @e[tag=crow_pet,limit=1] {LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say CROW_HELD_AFTER_TICKS
+# An ordinary empty-hand click releases that exact stack once.
+bot hotbar 3
+await-cmd 12 CROW_EMPTY_READY$ && execute if data entity tester {SelectedItemSlot:3} run say CROW_EMPTY_READY
+await-cmd 12 CROW_EMPTY_CONFIRMED$ && execute unless data entity tester Inventory[{Slot:3b}] run say CROW_EMPTY_CONFIRMED
+bot use-entity parrot 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1029.5,y=185,z=1028.5,distance=..3,nbt={Item:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6]
+await-cmd 12 CROW_RELEASED_ONCE$ && execute unless data entity @e[tag=crow_pet,limit=1] equipment.mainhand if data entity @e[tag=crow_pet,limit=1] {LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} if data entity tester Inventory[{Slot:0b,id:"minecraft:pumpkin_seeds",count:1,components:{"minecraft:custom_data":{CrowMarker:701}}}] run say CROW_RELEASED_ONCE
+# Repeat breeding while already in love. No second debit or handoff.
+bot hotbar 0
+await-cmd 12 CROW_REPEAT_READY$ && execute if data entity tester {SelectedItemSlot:0} run say CROW_REPEAT_READY
+bot use-entity parrot 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+bot hotbar 3
+await-cmd 12 CROW_REPEAT_FENCE$ && execute if data entity tester {SelectedItemSlot:3} run say CROW_REPEAT_FENCE
+await-cmd 12 CROW_REPEAT_REFUSED$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:pumpkin_seeds",count:1,components:{"minecraft:custom_data":{CrowMarker:701}}}] if data entity @e[tag=crow_pet,limit=1] {LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} unless data entity @e[tag=crow_pet,limit=1] equipment.mainhand if entity @e[type=minecraft:item,x=1029.5,y=185,z=1028.5,distance=..3,nbt={Item:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}] run say CROW_REPEAT_REFUSED
+# A second empty-hand click cannot release the bread again.
+bot use-entity parrot 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity parrot
+bot hotbar 0
+await-cmd 12 CROW_SECOND_EMPTY_FENCE$ && execute if data entity tester {SelectedItemSlot:0} run say CROW_SECOND_EMPTY_FENCE
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1029.5,y=185,z=1028.5,distance=..3,nbt={Item:{id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}}]
+await-cmd 12 CROW_FINAL_CUSTODY$ && execute if data entity keeper Inventory[{Slot:0b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{CrowMarker:704}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bread",count:2,components:{"minecraft:custom_data":{CrowMarker:703}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:pumpkin_seeds",count:1,components:{"minecraft:custom_data":{CrowMarker:701}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{CrowMarker:702}}}] if data entity @e[tag=crow_pet,limit=1] {LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} unless data entity @e[tag=crow_pet,limit=1] equipment.mainhand run say CROW_FINAL_CUSTODY
+await-cmd 8 Found 1 matching item && clear keeper minecraft:bread 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:bread 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:pumpkin_seeds 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:cookie 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+botselect keeper
+bot quit
+stop

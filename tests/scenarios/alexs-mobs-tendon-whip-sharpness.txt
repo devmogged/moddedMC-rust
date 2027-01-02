@@ -1,0 +1,59 @@
+# Real Survival melee initiates a chain. Only its second target is measured.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1071 1039
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+# Plain chain. The pig is seven blocks from the player.
+await-cmd 30 ^Test passed && execute if loaded 1031 185 1031
+cmd fill 1025 185 1025 1037 185 1038 minecraft:stone
+cmd fill 1025 186 1025 1037 191 1038 minecraft:air
+cmd tp tester 1031.5 186 1029.5 0 0
+await 20 \[bot\] teleported to .*1031\.5.*1029\.5
+cmd item replace entity tester hotbar.0 with alexsmobs:tendon_whip
+bot hotbar 0
+cmd summon minecraft:cow 1031.5 186 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["WhipPlainCow"]}
+cmd attribute @e[tag=WhipPlainCow,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:pig 1031.5 186 1036.5 {NoAI:1b,PersistenceRequired:1b,Tags:["WhipPlainPig"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=WhipPlainCow,nbt={Health:10f}] if entity @e[tag=WhipPlainPig,nbt={Health:10f}]
+await-cmd 10 following entity data: 0$ && data get entity tester SelectedItemSlot
+await-cmd 10 following entity data: "alexsmobs:tendon_whip"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed && execute unless data entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"
+bot expect entity-within 20 minecraft:cow near 1031.5 186 1031.5 within 2.4 count 1
+await 24 ^\[bot\] expect entity ok minecraft:cow .*
+wait 1.5
+bot attack minecraft:cow 1031.5 186 1031.5
+await 10 ^\[bot\] did: attack minecraft:cow 1031\.5 186 1031\.5$
+await-cmd 10 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=WhipPlainPig,limit=1] Health
+wait 3
+await-cmd 5 ^Test passed && execute if entity @e[tag=WhipPlainPig,nbt={Health:7f}] unless entity @e[type=alexsmobs:tendon_segment]
+# Sharp chain. The pig is seven blocks from the player.
+await-cmd 30 ^Test passed && execute if loaded 1063 185 1031
+cmd fill 1057 185 1025 1069 185 1038 minecraft:stone
+cmd fill 1057 186 1025 1069 191 1038 minecraft:air
+cmd tp tester 1063.5 186 1029.5 0 0
+await 20 \[bot\] teleported to .*1063\.5.*1029\.5
+cmd item replace entity tester hotbar.0 with alexsmobs:tendon_whip[minecraft:enchantments={"minecraft:sharpness":3}]
+bot hotbar 0
+cmd summon minecraft:cow 1063.5 186 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["WhipSharpCow"]}
+cmd attribute @e[tag=WhipSharpCow,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:pig 1063.5 186 1036.5 {NoAI:1b,PersistenceRequired:1b,Tags:["WhipSharpPig"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=WhipSharpCow,nbt={Health:10f}] if entity @e[tag=WhipSharpPig,nbt={Health:10f}]
+await-cmd 10 following entity data: 0$ && data get entity tester SelectedItemSlot
+await-cmd 10 following entity data: "alexsmobs:tendon_whip"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:sharpness"
+bot expect entity-within 20 minecraft:cow near 1063.5 186 1031.5 within 2.4 count 1
+await 24 ^\[bot\] expect entity ok minecraft:cow .*
+wait 1.5
+bot attack minecraft:cow 1063.5 186 1031.5
+await 10 ^\[bot\] did: attack minecraft:cow 1063\.5 186 1031\.5$
+await-cmd 10 following entity data: 5(?:\.0)?f$ && data get entity @e[tag=WhipSharpPig,limit=1] Health
+wait 3
+await-cmd 5 ^Test passed && execute if entity @e[tag=WhipSharpPig,nbt={Health:5f}] unless entity @e[type=alexsmobs:tendon_segment]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

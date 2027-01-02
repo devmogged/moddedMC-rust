@@ -1,0 +1,106 @@
+# -Seed 23410 -SimulationDistance 4
+# Same-world Capsid lift with exact 20/21-tick, replacement and normal reboot controls.
+# Only an empty upper Capsid is supported; use real Survival packets for both slots.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1025.5 185 1037.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1024 184 1024 if loaded 1039 184 1039
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd setblock 1030 185 1026 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1026 alexsmobs:capsid[facing=west]
+cmd setblock 1030 185 1029 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1029 alexsmobs:capsid[facing=west]
+cmd setblock 1030 185 1032 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1032 alexsmobs:capsid[facing=west]
+await-cmd 25 ^Test passed$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 alexsmobs:capsid if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 alexsmobs:capsid if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if block 1030 184 1029 minecraft:stone
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 0
+cmd tp tester 1028.5 185 1026.5
+cmd execute positioned 1028.5 185 1026.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1026\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1026 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1026
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={CapsidLiftProbe:81}] 2
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}]
+bot use 1030 185 1026 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}] if data block 1030 185 1026 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}
+bot use 1030 185 1026 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1026 {stack:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}
+cmd tp tester 1028.5 185 1029.5
+cmd execute positioned 1028.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={CapsidLiftProbe:82}] 1
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}]
+bot use 1030 186 1029 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 186 1029 {stack:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={CapsidLiftProbe:83}] 1
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}]
+bot use 1030 185 1029 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1029 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}}
+cmd tp tester 1028.5 185 1032.5
+cmd execute positioned 1028.5 185 1032.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1032\.5 && ^Test passed\. Count: 1$
+cmd item replace entity tester hotbar.0 with minecraft:cod[minecraft:custom_data={CapsidLiftProbe:84}] 1
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}]
+bot use 1030 185 1032 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}
+cmd tp tester 1025.5 185 1037.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1025.5 185 1037.5 if entity @a[name=tester,distance=..0.25]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 alexsmobs:capsid if data block 1030 185 1026 {stack:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}} unless data block 1030 186 1026 stack
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 alexsmobs:capsid if data block 1030 185 1029 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}} if data block 1030 186 1029 {stack:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+# Each valid pair is held for twenty ticks, even immediately before a transfer attempt.
+cmd tick sprint 20t
+await 50 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 alexsmobs:capsid if data block 1030 185 1026 {stack:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}} unless data block 1030 186 1026 stack
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 alexsmobs:capsid if data block 1030 185 1029 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}} if data block 1030 186 1029 {stack:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+# The replaced C upper must not inherit any of the old upper's twenty ticks.
+cmd setblock 1030 186 1032 minecraft:air
+cmd setblock 1030 186 1032 alexsmobs:capsid[facing=west]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+cmd tick sprint 1t
+await 50 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 alexsmobs:capsid unless data block 1030 185 1026 stack if data block 1030 186 1026 {stack:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 alexsmobs:capsid if data block 1030 185 1029 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}} if data block 1030 186 1029 {stack:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+# C now has one tick on the replacement upper. Save at its new tick 20.
+cmd tick sprint 19t
+await 50 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 alexsmobs:capsid unless data block 1030 185 1026 stack if data block 1030 186 1026 {stack:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 alexsmobs:capsid if data block 1030 185 1029 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}} if data block 1030 186 1029 {stack:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 30 ^Test passed$ && execute if loaded 1030 185 1032 unless data entity tester Inventory[{Slot:0b}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 alexsmobs:capsid unless data block 1030 185 1026 stack if data block 1030 186 1026 {stack:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 alexsmobs:capsid if data block 1030 185 1029 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}} if data block 1030 186 1029 {stack:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+# The saved stack is durable, but an interrupted rise is not persisted by the release.
+cmd tick sprint 1t
+await 50 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+cmd tick sprint 19t
+await 50 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid if data block 1030 185 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} unless data block 1030 186 1032 stack unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+cmd tick sprint 1t
+await 50 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 alexsmobs:capsid unless data block 1030 185 1026 stack if data block 1030 186 1026 {stack:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:81}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 alexsmobs:capsid if data block 1030 185 1029 {stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}} if data block 1030 186 1029 {stack:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:82}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:83}}}}]
+await-cmd 15 ^Test passed$ && execute if block 1030 185 1032 alexsmobs:capsid if block 1030 186 1032 alexsmobs:capsid unless data block 1030 185 1032 stack if data block 1030 186 1032 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}} if data block 1030 186 1032 {capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidLiftProbe:84}}}}]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

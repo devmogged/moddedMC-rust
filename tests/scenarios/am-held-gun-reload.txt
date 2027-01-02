@@ -1,27 +1,49 @@
 # The final shot consumes one sac and ends the burst even while the use key is held.
-mods target\mods\alexs-mobs.mmc
+# Native server packets. Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
 start
-botstart tester
-wait 3
-cmd tp tester 1024.5 101 1024.5 0 -10
-wait 4
-cmd fill 1020 100 1020 1030 100 1030 minecraft:stone
-cmd gamemode survival tester
-cmd item replace entity tester hotbar.0 with alexsmobs:hemolymph_blaster[minecraft:damage=148]
-cmd item replace entity tester inventory.3 with alexsmobs:hemolymph_sac 2
-bot hotbar 0
+steps alexs-mobs-keeper-room
+bot look 0 -25
+cmd item replace entity keeper hotbar.0 with alexsmobs:hemolymph_blaster[minecraft:damage=148] 1
+await-cmd 10 following entity data: "alexsmobs:hemolymph_blaster" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:hemolymph_blaster 1
+await 25 ^\[bot\] expect inventory ok slot 36
+await-cmd 8 following entity data: 148$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:damage"
+cmd item replace entity keeper inventory.3 with alexsmobs:hemolymph_sac[minecraft:custom_data={sentinel:703}] 2
+await-cmd 8 ^Found 2 matching item && clear keeper alexsmobs:hemolymph_sac 0
 bot use-item main
-await-cmd 5 Found 1 matching item && clear tester alexsmobs:hemolymph_sac 0
-wait 1
-await-cmd 5 Test passed && execute if items entity tester weapon.mainhand alexsmobs:hemolymph_blaster[minecraft:damage=0]
+await 10 \[bot\] did: use-item main
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Found 1 matching item && clear keeper alexsmobs:hemolymph_sac 0
+cmd tick sprint 28t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 following entity data: "alexsmobs:hemolymph_blaster" && data get entity keeper Inventory[{Slot:0b}].id
+await-cmd 8 following entity data: 0$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 following entity data: 703$ && data get entity keeper Inventory[{Slot:12b}].components."minecraft:custom_data".sentinel
+await-cmd 8 ^Found 1 matching item && clear keeper alexsmobs:hemolymph_sac 0
 bot release-item
-cmd item replace entity tester hotbar.0 with alexsmobs:blood_sprayer[minecraft:damage=98]
-cmd item replace entity tester inventory.3 with alexsmobs:blood_sac 2
+await 10 \[bot\] did: release-item
+cmd item replace entity keeper hotbar.0 with alexsmobs:blood_sprayer[minecraft:damage=98] 1
+await-cmd 10 following entity data: "alexsmobs:blood_sprayer" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:blood_sprayer 1
+await 25 ^\[bot\] expect inventory ok slot 36
+await-cmd 8 following entity data: 98$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:damage"
+cmd item replace entity keeper inventory.3 with alexsmobs:blood_sac[minecraft:custom_data={sentinel:718}] 2
+await-cmd 8 ^Found 2 matching item && clear keeper alexsmobs:blood_sac 0
 bot use-item main
-await-cmd 5 Found 1 matching item && clear tester alexsmobs:blood_sac 0
-wait 1
-await-cmd 5 Test passed && execute if items entity tester weapon.mainhand alexsmobs:blood_sprayer[minecraft:damage=0]
+await 10 \[bot\] did: use-item main
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Found 1 matching item && clear keeper alexsmobs:blood_sac 0
+cmd tick sprint 28t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 following entity data: "alexsmobs:blood_sprayer" && data get entity keeper Inventory[{Slot:0b}].id
+await-cmd 8 following entity data: 0$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 following entity data: 718$ && data get entity keeper Inventory[{Slot:12b}].components."minecraft:custom_data".sentinel
+await-cmd 8 ^Found 1 matching item && clear keeper alexsmobs:blood_sac 0
 bot release-item
-reject (?i)panic|panicked|failed to register|\[bot\] error
+await 10 \[bot\] did: release-item
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
 bot quit
 stop

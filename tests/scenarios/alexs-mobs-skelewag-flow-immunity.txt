@@ -24,6 +24,8 @@ cmd fill 1026 185 1055 1026 185 1060 minecraft:water
 await-cmd 25 ^Test passed && execute if block 1028 185 1030 minecraft:water[level=2] if block 1028 185 1039 minecraft:water[level=2] if block 1028 185 1048 minecraft:water[level=0] if block 1028 185 1057 minecraft:water[level=2]
 cmd tick freeze
 await 12 The game is frozen
+# A freeze acknowledgment can precede the end of the current simulation tick.
+await-cmd 20 ^Completed overworld game time 101: [0-9]+ tick\(s\)$ && tick query completed 101
 cmd summon alexsmobs:skelewag 1028.5 185 1030.5 {PersistenceRequired:1b,Tags:["CurrentFish"]}
 cmd summon minecraft:pig 1028.5 185 1039.5 {PersistenceRequired:1b,Tags:["CurrentControl"]}
 cmd summon alexsmobs:skelewag 1028.5 185 1048.5 {PersistenceRequired:1b,Tags:["StillFish"]}
@@ -43,6 +45,7 @@ await-cmd 7 following entity data: \[1028\.5d, 185(?:\.0)?d, 1048\.5d\]$ && data
 await-cmd 7 ^CarrierWater has the following entity data: \[1028\.5d, 185(?:\.0)?d, 1057\.5d\]$ && data get entity @e[tag=CurrentCarrier,limit=1] Pos
 cmd tick sprint 30t
 await 45 commands\.tick\.sprint\.report
+await-cmd 20 ^Completed overworld game time 102: [0-9]+ tick\(s\)$ && tick query completed 102
 await-cmd 5 following entity data: (?:103[0-5]|1029)\.[0-9]+d$ && data get entity @e[tag=CurrentControl,limit=1] Pos[0]
 await-cmd 5 following entity data: 1028\.5d$ && data get entity @e[tag=CurrentFish,limit=1] Pos[0]
 await-cmd 5 following entity data: 1028\.5d$ && data get entity @e[tag=StillFish,limit=1] Pos[0]

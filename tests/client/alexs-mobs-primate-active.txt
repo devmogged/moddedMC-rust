@@ -1,0 +1,19 @@
+# Ordinary AI lifecycle with a seeded capuchin coat.
+seed 3778
+area -8 145 -8 8 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 157 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":14}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:capuchin_monkey 0.5 150 1.5 {PersistenceRequired:1b,UUID:[I;0,0,0,61200],data:{"alexsmobs:pack3_variant":{Variant:2}}}
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-00000000ef10","expected":{"custom":true,"renderer":"alexsmobs:capuchin_monkey","visible":true,"texture":"alexsmobs:textures/entity/capuchin_monkey_2.png"}}
+client screenshot {"name":"alexs-mobs-primate-active","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -1,5 +1,7 @@
 # Slow native arrow impacts: the aquatic target receives the released seven-damage
 # follow-up (ordinary hurt cooldown applies); a terrestrial target does not.
+# tester is the offline shooter. A fresh squid takes the ownerless base hit but
+# rejects the post-hit path when no living attacker is available to provoke ink.
 mods target\mods\alexs-mobs.mmc
 start
 botstart tester
@@ -8,17 +10,25 @@ cmd gamerule minecraft:spawn_mobs false
 cmd gamemode creative tester
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
-await 15 marked for force loading|already marked
-cmd fill 1020 104 1020 1035 104 1035 minecraft:stone
-cmd fill 1021 105 1021 1034 109 1034 minecraft:air
+await-cmd 25 ^Test passed && execute if loaded 1030 105 1025
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1030 104 1025 minecraft:stone
 cmd tick freeze
+await 10 The game is frozen
 cmd summon minecraft:squid 1030.5 105 1025.5 {NoAI:1b,NoGravity:1b,Tags:["shark_aquatic"]}
 cmd summon minecraft:cow 1030.5 105 1030.5 {NoAI:1b,NoGravity:1b,Tags:["shark_land"]}
-cmd summon minecraft:arrow 1029.6 105.5 1025.5 {Motion:[0.4d,0.0d,0.0d],NoGravity:1b,damage:2.0d,item:{id:"alexsmobs:shark_tooth_arrow",count:1}}
-cmd summon minecraft:arrow 1029.6 105.5 1030.5 {Motion:[0.4d,0.0d,0.0d],NoGravity:1b,damage:2.0d,item:{id:"alexsmobs:shark_tooth_arrow",count:1}}
-cmd tick step 5
+cmd summon minecraft:arrow 1029.6 105.5 1025.5 {Motion:[0.4d,0.0d,0.0d],NoGravity:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],damage:2.0d,item:{id:"alexsmobs:shark_tooth_arrow",count:1}}
+cmd summon minecraft:arrow 1029.6 105.5 1030.5 {Motion:[0.4d,0.0d,0.0d],NoGravity:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],damage:2.0d,item:{id:"alexsmobs:shark_tooth_arrow",count:1}}
+cmd summon minecraft:squid 1030.5 105 1033.5 {NoAI:1b,NoGravity:1b,Tags:["shark_unowned"]}
+cmd summon minecraft:arrow 1029.6 105.5 1033.5 {Motion:[0.4d,0.0d,0.0d],NoGravity:1b,damage:2.0d,item:{id:"alexsmobs:shark_tooth_arrow",count:1}}
+await-cmd 5 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:arrow,nbt={item:{id:"alexsmobs:shark_tooth_arrow"}}]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:arrow,nbt={Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}]
+cmd tick sprint 5t
+await 30 \[bot\].*commands.tick.sprint.report
 await-cmd 10 following entity data: 3f$ && data get entity @e[tag=shark_aquatic,limit=1] Health
 await-cmd 10 following entity data: 9f$ && data get entity @e[tag=shark_land,limit=1] Health
+await-cmd 10 following entity data: 9f$ && data get entity @e[tag=shark_unowned,limit=1] Health
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

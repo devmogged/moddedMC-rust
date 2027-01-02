@@ -1,5 +1,6 @@
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, block_physics,
+    commands::{self, Argument, Node},
     content::{self, Block, State, WorldExtension},
 };
 
@@ -40,10 +41,53 @@ impl Mod for Fixture {
         block_physics::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .set(reg, ID, 70., 50., true, "minecraft:stone")?;
-        reg.add_command("abi_resistance", "Read block explosion resistance", 0)
+        reg.add_command("abi_resistance", "Read block explosion resistance", 0)?;
+        let axis = |name, parent, tag| Node {
+            name,
+            parent,
+            argument: Argument::Integer {
+                min: -30_000_000,
+                max: 30_000_000,
+            },
+            tag,
+        };
+        commands::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add(
+                reg,
+                "abi_resistance_at",
+                "Read resistance at x y z in this world",
+                2,
+                &[
+                    axis("x", None, None),
+                    axis("y", Some(0), None),
+                    axis("z", Some(1), Some(1)),
+                ],
+            )
     }
 
-    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+    fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 1 {
+            let Ok(args) = commands::require() else {
+                return 0;
+            };
+            let (Some(x), Some(y), Some(z)) = (
+                args.integer(&command, "x"),
+                args.integer(&command, "y"),
+                args.integer(&command, "z"),
+            ) else {
+                return 0;
+            };
+            let result = content::require()
+                .ok()
+                .and_then(|api| api.command_world(&command))
+                .and_then(|world| world.blast_resistance(Pos { x, y, z }));
+            if let Some(value) = result {
+                command.reply(&format!("abi resistance at {x} {y} {z} = {value}"));
+                return 1;
+            }
+            return 0;
+        }
         let passed = content::require().ok().and_then(|api| api.command_world(&command))
             .is_some_and(|world| {
                 let pos = |x, y| Pos { x, y, z: 3000 };

@@ -12,10 +12,10 @@ await 10 The game is frozen
 cmd summon alexsmobs:sea_bear 1031.5 183 1031.5 {PersistenceRequired:1b}
 await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:sea_bear,limit=1]
 cmd attribute @e[type=alexsmobs:sea_bear,limit=1] minecraft:movement_speed base set 0
-cmd tick step 5
-wait 0.5
+# Install the legacy save before the first AI tick caches the default state.
 # Legacy three-slot state {"animation":"Point","tick":0,"cooldown":40,"destinations":[null,null,[1,2,3]]}
 cmd data merge entity @e[type=alexsmobs:sea_bear,limit=1] {Motion:[0.3d,0.5d,0d],data:{moddedmc:{state:[B;123b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,80b,111b,105b,110b,116b,34b,44b,34b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,52b,48b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,115b,34b,58b,91b,110b,117b,108b,108b,44b,110b,117b,108b,108b,44b,91b,49b,44b,50b,44b,51b,93b,93b,125b]}}}
+await-cmd 5 34b, 80b, 111b, 105b, 110b, 116b, 34b, 44b, 34b, 116b, 105b, 99b, 107b, 34b, 58b, 48b, 44b && data get entity @e[type=alexsmobs:sea_bear,limit=1] data.moddedmc.state
 await-cmd 5 following entity data: 0\.5d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[1]
 cmd tick step 1
 wait 0.5

@@ -4,6 +4,7 @@ use moddedmc_api::{
     content::World,
     effects,
     entities::{self, Entity, EntityChange},
+    lightning,
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
@@ -41,6 +42,146 @@ impl State {
         self.hold = 0;
     }
 }
+// ServerEvents.onStruckByLightning. Prefer each actual victim. Older hosts only
+// expose the first strike before the host takes its asymmetric AABB snapshot.
+#[derive(Serialize, Deserialize)]
+struct BlueSquid {
+    #[serde(rename = "Blue")]
+    blue: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conversion_tick: Option<i64>,
+}
+
+impl BlueSquid {
+    fn read(mob: Entity<'_>) -> Option<Self> {
+        fastnbt::from_bytes(&mob.data(KIND)?).ok()
+    }
+
+    fn write(&self, mob: Entity<'_>) -> bool {
+        fastnbt::to_bytes(self).is_ok_and(|bytes| mob.set_data(KIND, &bytes))
+    }
+}
+
+fn lightning_strike(world: World<'_>, [x, y, z]: [f64; 3], _: Option<u64>) {
+    let Ok(es) = entities::require() else {
+        return;
+    };
+    let ids = es.entities_in(
+        world,
+        [x - 3., y - 3., z - 3.],
+        [x + 3., y + 9., z + 3.],
+        -1,
+    );
+    for id in ids {
+        es.with_entity(world, id, |source| {
+            convert_squid(world, source, true);
+        });
+    }
+}
+
+fn hit_vanilla_squid(world: World<'_>, source: Entity<'_>, _: Entity<'_>) -> bool {
+    convert_squid(world, source, false)
+}
+
+fn convert_squid(world: World<'_>, source: Entity<'_>, legacy_first_scan: bool) -> bool {
+    let (Ok(es), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return false;
+    };
+    // The legacy position callback runs before the engine scans for victims, so
+    // the newly published Giant needs its one-tick guard. The actual-victim
+    // callback runs after that snapshot and must not suppress an unrelated bolt.
+    let conversion_tick = if legacy_first_scan {
+        let Some(now) = world.game_time() else {
+            return false;
+        };
+        Some(now)
+    } else {
+        None
+    };
+    // Check the logical type too: giant squid use the very same carrier.
+    if source.registry_id() != "minecraft:squid"
+        || mobs.kind(source).is_some()
+        || source.flags() & entities::ENTITY_ALIVE == 0
+    {
+        return false;
+    }
+    let Some(view) = source.view() else {
+        return false;
+    };
+    let (new_id, legacy_name) = if let Ok(named) = mobs::require_named_conversions() {
+        // An explicit refusal must not be retried through the older, less exact path.
+        let Some(id) = named.spawn_with_source_name(world, KIND, source) else {
+            return false;
+        };
+        (id, None)
+    } else {
+        // Older hosts offered only plain display text. Preserve the former behavior,
+        // including not naming an ordinary squid after its vanilla carrier.
+        let name = source
+            .display_name()
+            .filter(|name| !matches!(name.as_str(), "" | "Squid" | "entity.minecraft.squid"));
+        let Some(id) = mobs.spawn_conversion(world, KIND, view.position) else {
+            return false;
+        };
+        (id, name)
+    };
+    es.with_entity(world, new_id, |giant| {
+        let blue = BlueSquid {
+            blue: true,
+            conversion_tick,
+        };
+        let rotation = EntityChange {
+            mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
+            yaw: view.yaw,
+            head_yaw: view.yaw,
+            body_yaw: view.yaw,
+            ..Default::default()
+        };
+        if !blue.write(giant)
+            || !mobs.make_persistent(giant)
+            || !giant.change(&rotation)
+            || !giant.set_pitch(view.pitch)
+            || legacy_name.as_ref().is_some_and(|name| {
+                giant.set_custom_name(&serde_json::json!({"text":name}).to_string()) != Some(true)
+            })
+            || !source.discard()
+        {
+            giant.discard();
+            false
+        } else {
+            true
+        }
+    })
+    .unwrap_or(false)
+}
+
+pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
+    // The replacement is already present when the host processes this bolt.
+    // Cancel its ignition and damage once, not subsequent strikes.
+    if damage == "minecraft:lightning_bolt"
+        && let Some(mut blue) = BlueSquid::read(mob)
+        && blue.blue
+        && let Some(tick) = blue.conversion_tick.take()
+        && world.game_time() == Some(tick)
+        && blue.write(mob)
+    {
+        if let Ok(mobs) = mobs::require() {
+            mobs.set_on_fire(mob, 0);
+        }
+        return false;
+    }
+    damage != "minecraft:in_wall"
+}
+
+fn variant(blue: bool, depressurized: bool) -> &'static str {
+    match (blue, depressurized) {
+        (true, true) => "blue_depressurized",
+        (true, false) => "blue",
+        (false, true) => "depressurized",
+        (false, false) => "",
+    }
+}
+
 fn pos(at: [f64; 3]) -> Pos {
     Pos::from_coords(at)
 }
@@ -85,7 +226,21 @@ fn death(_: World<'_>, mob: Entity<'_>) {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
-    mobs::require()?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(mobs::MobsExtension::ConversionSpawn)?;
+    mobs.require_extension(mobs::MobsExtension::Taming)?;
+    let es = entities::require()?;
+    es.require_registry_id()?;
+    for extension in [
+        entities::EntitiesExtension::Movement,
+        entities::EntitiesExtension::Carriers,
+        entities::EntitiesExtension::Data,
+        entities::EntitiesExtension::EntityEvents,
+        entities::EntitiesExtension::DisplayName,
+    ] {
+        es.require_extension(extension)?;
+    }
+    lightning::require()?;
     mobs::require_presentation()?;
     effects::require()?.require_mob_sounds()?;
     tags::require()?;
@@ -126,6 +281,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
+    if let Ok(victims) = lightning::require_vanilla_victims() {
+        victims.on_hit(reg, "minecraft:squid", hit_vanilla_squid)?;
+    } else {
+        lightning::require()
+            .map_err(missing)?
+            .on_first_strike(reg, lightning_strike)?;
+    }
     let ai = mob_ai::require().map_err(missing)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     for (key, priority, controls) in [
@@ -377,6 +539,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         .count() as u32;
     let desired = pressure(depth);
     s.pressure += (desired - s.pressure).clamp(-0.1, 0.1);
+    super::marine_rigs::overlay(
+        world,
+        mob,
+        if s.pressure > 0.5 {
+            "depressurized"
+        } else {
+            ""
+        },
+    );
     if let Ok(presentation) = mobs::require_presentation() {
         presentation.set(
             world,
@@ -388,11 +559,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 ""
             },
-            if s.pressure > 0.5 {
-                "depressurized"
-            } else {
-                ""
-            },
+            variant(
+                BlueSquid::read(mob).is_some_and(|data| data.blue),
+                s.pressure > 0.5,
+            ),
         );
     }
     if mob.age().is_some_and(|a| a % 20 == 0)
@@ -597,6 +767,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     s.save(mob);
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BlueSquid, variant};
+
+    #[test]
+    fn blue_variant_survives_pressure_changes_and_conversion_guard_retirement() {
+        let blue = BlueSquid {
+            blue: true,
+            conversion_tick: None,
+        };
+        let bytes = fastnbt::to_bytes(&blue).unwrap();
+        let restored: BlueSquid = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(restored.conversion_tick.is_none());
+        assert_eq!(variant(restored.blue, false), "blue");
+        assert_eq!(variant(restored.blue, true), "blue_depressurized");
+        assert_eq!(variant(false, true), "depressurized");
+        assert_eq!(variant(false, false), "");
+    }
 }
 
 #[cfg(test)]

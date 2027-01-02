@@ -17,7 +17,14 @@ await 15 Successfully filled|No blocks were filled
 cmd item replace entity tester armor.feet with minecraft:iron_boots
 cmd gamemode survival tester
 cmd tp tester 1026.5 205.15 1026.5
-await-cmd 10 following entity data: 205\.05d$ && data get entity tester Pos[1]
+# Idle bots hold their teleport position. Let ordinary boots sink to the stone floor.
+await 10 \[bot\] teleported to .*205\.15
+bot expect block-within 25 1026 204 1026 minecraft:stone
+await 30 ^\[bot\] expect block ok 1026 204 1026 stone$
+bot physics manual
+bot physics-tick 4
+await-cmd 10 following entity data: 205d$ && data get entity tester Pos[1]
+bot physics off
 await-cmd 6 following entity data: [1-9][0-9]*$ && data get entity tester TicksFrozen
 cmd item replace entity tester armor.feet with minecraft:iron_boots[minecraft:custom_data={BisonFur:1b}]
 await 5 Replaced a slot on tester with
@@ -26,10 +33,21 @@ await-cmd 10 following entity data: 206(?:\.[0-9]+)?d$ && data get entity tester
 wait 2
 await-cmd 5 following entity data: 206(?:\.[0-9]+)?d$ && data get entity tester Pos[1]
 await-cmd 5 ^Found no elements matching TicksFrozen$ && data get entity tester TicksFrozen
+# Undead are immune to freezing in 26.4.1. Use a cow for the freeze and thaw checks.
+cmd summon minecraft:cow 1027.5 205.15 1027.5 {NoAI:1b,Tags:["fur_boots_cow"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=fur_boots_cow]
+cmd item replace entity @e[tag=fur_boots_cow,limit=1] armor.feet with minecraft:iron_boots
+await-cmd 10 following entity data: [1-9][0-9]*$ && data get entity @e[tag=fur_boots_cow,limit=1] TicksFrozen
+cmd item replace entity @e[tag=fur_boots_cow,limit=1] armor.feet with minecraft:iron_boots[minecraft:custom_data={BisonFur:1b}]
+await-cmd 10 following entity data: 206(?:\.[0-9]+)?d$ && data get entity @e[tag=fur_boots_cow,limit=1] Pos[1]
+await-cmd 5 ^Found no elements matching TicksFrozen$ && data get entity @e[tag=fur_boots_cow,limit=1] TicksFrozen
+# The same lining must still lift a freeze-immune zombie. Keep daylight from igniting it.
+cmd time set midnight
 cmd summon minecraft:zombie 1025.5 205.15 1025.5 {NoAI:1b,Tags:["fur_boots_mob"]}
 await-cmd 10 ^Test passed && execute if entity @e[tag=fur_boots_mob]
 cmd item replace entity @e[tag=fur_boots_mob,limit=1] armor.feet with minecraft:iron_boots
-await-cmd 10 following entity data: [1-9][0-9]*$ && data get entity @e[tag=fur_boots_mob,limit=1] TicksFrozen
+await-cmd 10 following entity data: 205\.15d$ && data get entity @e[tag=fur_boots_mob,limit=1] Pos[1]
+await-cmd 5 ^Found no elements matching TicksFrozen$ && data get entity @e[tag=fur_boots_mob,limit=1] TicksFrozen
 cmd item replace entity @e[tag=fur_boots_mob,limit=1] armor.feet with minecraft:iron_boots[minecraft:custom_data={BisonFur:1b}]
 await-cmd 10 following entity data: 206(?:\.[0-9]+)?d$ && data get entity @e[tag=fur_boots_mob,limit=1] Pos[1]
 await-cmd 5 ^Found no elements matching TicksFrozen$ && data get entity @e[tag=fur_boots_mob,limit=1] TicksFrozen

@@ -7,7 +7,9 @@ cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 250 1025.5
 cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1027 250 1025
 cmd tick freeze
+await-cmd 5 ^Completed overworld game time 101: \d+ tick\(s\)$ && tick query completed 101
 cmd alexsmobs roadrunner 1027 250 1025
 await 10 Roadrunner spawned:
 cmd tag @e[type=minecraft:chicken,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add flutter_roadrunner
@@ -16,9 +18,10 @@ cmd summon minecraft:chicken 1029.5 250 1025.5 {Tags:["flutter_chicken"],NoGravi
 await-cmd 10 following entity data: -1(?:\.0+)?d$ && data get entity @e[tag=flutter_roadrunner,limit=1] Motion[1]
 await-cmd 10 following entity data: -1(?:\.0+)?d$ && data get entity @e[tag=flutter_chicken,limit=1] Motion[1]
 cmd tick step 1
-wait 0.5
+await 5 ^Stepping 1 tick\(s\)$
+await-cmd 5 ^Completed overworld game time 102: \d+ tick\(s\)$ && tick query completed 102
 await-cmd 10 following entity data: -0\.7[89][0-9]*d$ && data get entity @e[tag=flutter_roadrunner,limit=1] Motion[1]
 await-cmd 10 following entity data: -0\.5[89][0-9]*d$ && data get entity @e[tag=flutter_chicken,limit=1] Motion[1]
-reject (?i)panic|panicked|\[bot\] error
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop

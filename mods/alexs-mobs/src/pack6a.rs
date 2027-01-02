@@ -24,6 +24,7 @@ const GRADE_BREED: u64 = 6033;
 const GRADE_WANDER: u64 = 6034;
 pub const SHARK: &str = "alexsmobs:hammerhead_shark";
 pub const LOBSTER: &str = "alexsmobs:lobster";
+const LOBSTER_BUCKET: &str = "alexsmobs:lobster_bucket";
 const LOBSTER_VARIANT: &str = "alexsmobs:lobster_variant";
 const LOBSTER_VARIANTS: [&str; 6] = ["red", "blue", "yellow", "redblue", "black", "white"];
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -238,19 +239,20 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Destroy)?;
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     content::require()?.require_extension(WorldExtension::CompareState)?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
     items::require()?.require_crafting_remainder()?;
     effects::require()?.require_custom_effects()?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
+    mob_ai::require_ground_steering()?;
     content::require()?.require_extension(WorldExtension::LocalRain)?;
     content::require()?.require_extension(WorldExtension::Surface)?;
     entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     mobs::require_lifecycle()?;
-    mobs::require_presentation()?;
+    mobs::require_presentation()?.require_parts()?;
     let effects = effects::require()?;
     effects.require_mob_sounds()?;
     effects.require_game_events()?;
@@ -317,6 +319,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
+    // Older hosts retain the existing carrier behavior; don't prevent the
+    // rest of Alex's Mobs from loading because this one optional policy is absent.
+    if let Ok(policy) = mobs::require_fish_ground_flop() {
+        policy.disable_carrier_flop(reg, LOBSTER)?;
+    }
+    // EntityLobster is a walking WaterAnimal, not an AbstractFish. Use ordinary
+    // move control on land; its underwater travel override still owns swimming.
+    mob_ai::require_ground_steering()
+        .map_err(missing)?
+        .register(reg, LOBSTER)?;
     super::sunbird::register(reg)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for kind in [LOBSTER, SUNBIRD, ENDERGRADE, SHARK] {
@@ -443,7 +455,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    super::fish_bucket::register_cod_carrier(reg, "alexsmobs:lobster_bucket", "Bucket of Lobster")?;
+    super::fish_bucket::register_cod_carrier(reg, LOBSTER_BUCKET, "Bucket of Lobster")?;
     // The released item is an ordinary, nondamageable stack of size one.
     let defaults = fastnbt::to_bytes(&std::collections::HashMap::from([
         ("id", fastnbt::Value::String("minecraft:paper".into())),
@@ -466,11 +478,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults,
     )?;
-    mobs::require_fish_buckets().map_err(missing)?.bind(
-        reg,
-        "alexsmobs:lobster_bucket",
-        LOBSTER,
-    )?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, LOBSTER_BUCKET, LOBSTER)?;
+    // EntityLobster saves BucketVariantTag. The host restores our existing variant
+    // compound before publication; it contains no transient fields to reset.
+    buckets.preserve_data(reg, LOBSTER_BUCKET, LOBSTER_VARIANT, |_| {})?;
     // The source Arrow.isInWater always returns false, retaining ordinary
     // air drag in water. The native binding retains pickup item identity.
     items::require_arrow_ammo().map_err(missing)?.bind(
@@ -622,12 +634,20 @@ pub fn endergrade_tick(world: World<'_>, grade: Entity<'_>) {
             .map(i64::from_le_bytes)
             .zip(world.game_time())
             .is_some_and(|(end, now)| now < end);
+        let has_saddle = saddled(grade);
         presentation.set(
             world,
             grade,
             if biting { "bite" } else { "" },
-            if saddled(grade) { "saddled" } else { "" },
+            if has_saddle { "saddled" } else { "" },
         );
+        if let Ok(client) = moddedmc_api::client_presentation::require() {
+            client.set_mob_overlay(world, grade, if has_saddle { "saddled" } else { "" });
+        }
+        let mut mouth = mobs::MobPart::new("mouth");
+        mouth.translation[2] = if biting { 0.5 } else { 1.5 };
+        mouth.scale[2] = if biting { 3. } else { 1. };
+        presentation.set_parts(world, grade, &[mouth]);
     }
     if let Some(view) = grade.view()
         && let Some(velocity) = endergrade_trail(view.motion, view.body_yaw)
@@ -1256,6 +1276,8 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
         .state(bird)
         .and_then(|s| <[u8; 14]>::try_from(s).ok())
         .unwrap_or([0; 14]);
+    super::aerial::present(world, bird, "flight", "");
+    super::aerial::overlay(world, bird, if state[0] > 0 { "scorch" } else { "" });
     let scan = age % 100 == 0;
     let pulse = (19..=49).contains(&state[0]) && (state[0] - 19).is_multiple_of(5);
     if scan || pulse {

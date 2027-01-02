@@ -9,16 +9,37 @@ cmd difficulty normal
 cmd time set noon
 cmd fill -20 149 -20 20 149 20 minecraft:stone
 cmd fill -20 150 -20 20 157 20 minecraft:air
+# A waterlogged top slab gives each lane a level, non-flowing destination.
+cmd fill -6 148 8 6 148 8 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":7}
 client wait_chunks {"timeout_ms":60000}
-cmd summon minecraft:cow -5.5 150 3.5 {Age:-24000,Tags:["juvenile","bison"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:bison"}}}
-cmd summon minecraft:fox -1.5 150 3.5 {Age:-24000,Tags:["juvenile","raccoon"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:raccoon"}}}
-cmd summon minecraft:pig 2.5 150 3.5 {Age:-24000,Tags:["juvenile","tusklin"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tusklin"}}}
-cmd summon minecraft:cow 6.5 150 3.5 {Age:-24000,Tags:["juvenile","moose"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:moose"}}}
+# Match the anaconda's 0.15 walk speed so the five-block route lasts through
+# capture. Damage is remembered for 40 ticks and a second route can turn back.
+cmd summon minecraft:cow -5.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:movement_speed",base:0.15d}],Tags:["juvenile","bison"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:bison"}}}
+cmd summon minecraft:fox -1.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:movement_speed",base:0.15d}],Tags:["juvenile","raccoon"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:raccoon"}}}
+cmd summon minecraft:pig 2.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:movement_speed",base:0.15d}],Tags:["juvenile","tusklin"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tusklin"}}}
+cmd summon minecraft:cow 6.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:movement_speed",base:0.15d}],Tags:["juvenile","moose"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:moose"}}}
 client-step 4 wait_ticks {"ticks":4}
 client screenshot {"name":"juveniles-1","hide_hud":true}
+# Set fire while frozen. Nineteen ticks expire before the first periodic burn hit.
+cmd setblock -6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd setblock -2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd setblock 2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd setblock 6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd data merge entity @e[tag=bison,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=bison,x=-5.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block -6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
+cmd data merge entity @e[tag=raccoon,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=raccoon,x=-1.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block -2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
+cmd data merge entity @e[tag=tusklin,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=tusklin,x=2.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block 2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
+cmd data merge entity @e[tag=moose,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=moose,x=6.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block 6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
 cmd damage @e[tag=bison,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
 cmd damage @e[tag=raccoon,limit=1] 1 minecraft:in_fire
@@ -27,24 +48,91 @@ cmd damage @e[tag=tusklin,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
 cmd damage @e[tag=moose,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
-client-step 32 wait_ticks {"ticks":20}
+# A wandering carrier cannot satisfy the running goal and lane destination together.
+tick 6
+completed-clock
+cmd moddedmc goals alexsmobs:bison
+await-console 5000 goals alexsmobs:bison id=\d+ at=-6,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=-6,(?:149|150),8$
+cmd moddedmc goals alexsmobs:raccoon
+await-console 5000 goals alexsmobs:raccoon id=\d+ at=-2,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=-2,(?:149|150),8$
+cmd moddedmc goals alexsmobs:tusklin
+await-console 5000 goals alexsmobs:tusklin id=\d+ at=2,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=2,(?:149|150),8$
+cmd moddedmc goals alexsmobs:moose
+await-console 5000 goals alexsmobs:moose id=\d+ at=6,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=6,(?:149|150),8$
+client-step 26 wait_ticks {"ticks":20}
+completed-clock
 client screenshot {"name":"escape-1","hide_hud":true}
-cmd execute positioned -5.5 150 3.5 if entity @e[tag=bison,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:bison"}}}]
+# Record every lane before the first endpoint assertion, even if a path has ended.
+cmd data get entity @e[tag=bison,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd data get entity @e[tag=raccoon,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd data get entity @e[tag=tusklin,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd data get entity @e[tag=moose,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd moddedmc goals alexsmobs:bison
+await-console 5000 goals alexsmobs:bison id=\d+ at=\S+ .*running=\[.*\] grounded=\S+ navigating=\S+ destination=\S+$
+cmd moddedmc goals alexsmobs:raccoon
+await-console 5000 goals alexsmobs:raccoon id=\d+ at=\S+ .*running=\[.*\] grounded=\S+ navigating=\S+ destination=\S+$
+cmd moddedmc goals alexsmobs:tusklin
+await-console 5000 goals alexsmobs:tusklin id=\d+ at=\S+ .*running=\[.*\] grounded=\S+ navigating=\S+ destination=\S+$
+cmd moddedmc goals alexsmobs:moose
+await-console 5000 goals alexsmobs:moose id=\d+ at=\S+ .*running=\[.*\] grounded=\S+ navigating=\S+ destination=\S+$
+cmd execute positioned -5.5 150 3.5 if entity @e[tag=bison,x=-5.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=bison,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:bison"}}}]
 expect ^Test passed
-cmd execute positioned -1.5 150 3.5 if entity @e[tag=raccoon,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:raccoon"}}}]
+cmd execute positioned -1.5 150 3.5 if entity @e[tag=raccoon,x=-1.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=raccoon,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:raccoon"}}}]
 expect ^Test passed
-cmd execute positioned 2.5 150 3.5 if entity @e[tag=tusklin,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:tusklin"}}}]
+cmd execute positioned 2.5 150 3.5 if entity @e[tag=tusklin,x=2.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=tusklin,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:tusklin"}}}]
 expect ^Test passed
-cmd execute positioned 6.5 150 3.5 if entity @e[tag=moose,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:moose"}}}]
+cmd execute positioned 6.5 150 3.5 if entity @e[tag=moose,x=6.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=moose,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:moose"}}}]
 expect ^Test passed
 cmd kill @e[tag=juvenile]
 tick 22
-cmd summon minecraft:ocelot -5.5 150 3.5 {Age:-24000,Tags:["juvenile","anaconda"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:anaconda"}}}
-cmd summon minecraft:cat -1.5 150 3.5 {Age:-24000,Tags:["juvenile","snow_leopard"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}
-cmd summon minecraft:cat 2.5 150 3.5 {Age:-24000,Tags:["juvenile","tiger"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tiger"}}}
-cmd summon minecraft:cow 6.5 150 3.5 {Age:-24000,Tags:["juvenile","rhinoceros"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}
+cmd fill -6 149 8 6 149 8 minecraft:stone
+cmd summon minecraft:ocelot -5.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:movement_speed",base:0.15d}],Tags:["juvenile","anaconda"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:anaconda"}}}
+# Both cats can randomly rest when squared velocity is below 0.03.
+# On the solid floor, gravity 0.2 leaves vertical velocity near -0.196
+# after travel. This excludes rest without providing any horizontal input.
+cmd summon minecraft:cat -1.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:gravity",base:0.2d},{id:"minecraft:movement_speed",base:0.15d}],Tags:["juvenile","snow_leopard"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}
+# Tiger restores its own 0.25 base every tick, so use a permanent modifier.
+cmd summon minecraft:cat 2.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:gravity",base:0.2d},{id:"minecraft:movement_speed",base:0.25d,modifiers:[{id:"moddedmc:lane",amount:-0.1d,operation:"add_value"}]}],Tags:["juvenile","tiger"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tiger"}}}
+cmd summon minecraft:cow 6.5 150 3.5 {Age:-24000,attributes:[{id:"minecraft:movement_speed",base:0.15d}],Tags:["juvenile","rhinoceros"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}
+# The anaconda can hunt a snow leopard even as a baby. Its melee goal
+# shares navigation with panic, so exclude prey selection before the first tick.
+cmd team add juveniles
+cmd team join juveniles @e[tag=juvenile]
+cmd team list juveniles
+expect \bjuveniles\b[^:\r\n]*\b4\b[^:\r\n]*:
 client-step 4 wait_ticks {"ticks":4}
+completed-clock
+cmd data get entity @e[tag=snow_leopard,limit=1] Motion[1]
+expect following entity data: -0\.19\d*d$
+cmd data get entity @e[tag=tiger,limit=1] Motion[1]
+expect following entity data: -0\.19\d*d$
 client screenshot {"name":"juveniles-2","hide_hud":true}
+# The straight juvenile reaches 0.175 + 5 * 0.425 + 0.4 = 2.7 blocks. Turns can only shorten it.
+cmd execute at @e[tag=anaconda,limit=1] if entity @e[distance=0.17..0.18,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[tag=anaconda,limit=1] if entity @e[distance=..2.71,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 7$
+# Set fire while frozen. Nineteen ticks expire before the first periodic burn hit.
+cmd setblock -6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd setblock -2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd setblock 2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd setblock 6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+cmd data merge entity @e[tag=anaconda,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=anaconda,x=-5.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block -6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
+cmd data merge entity @e[tag=snow_leopard,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=snow_leopard,x=-1.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block -2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
+cmd data merge entity @e[tag=tiger,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=tiger,x=2.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block 2 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
+cmd data merge entity @e[tag=rhinoceros,limit=1] {Fire:19s}
+cmd execute if entity @e[tag=rhinoceros,x=6.5,y=150,z=3.5,distance=..0.49,nbt={Fire:19s}] if block 6 149 8 minecraft:stone_slab[type=top,waterlogged=true]
+expect ^Test passed
 cmd damage @e[tag=anaconda,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
 cmd damage @e[tag=snow_leopard,limit=1] 1 minecraft:in_fire
@@ -53,15 +141,47 @@ cmd damage @e[tag=tiger,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
 cmd damage @e[tag=rhinoceros,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
-client-step 32 wait_ticks {"ticks":20}
+# A wandering carrier cannot satisfy the running goal and lane destination together.
+tick 6
+completed-clock
+cmd moddedmc goals alexsmobs:anaconda
+await-console 5000 goals alexsmobs:anaconda id=\d+ at=-6,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=-6,(?:149|150),8$
+cmd moddedmc goals alexsmobs:snow_leopard
+await-console 5000 goals alexsmobs:snow_leopard id=\d+ at=-2,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=-2,(?:149|150),8$
+cmd moddedmc goals alexsmobs:tiger
+await-console 5000 goals alexsmobs:tiger id=\d+ at=2,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=2,(?:149|150),8$
+cmd moddedmc goals alexsmobs:rhinoceros
+await-console 5000 goals alexsmobs:rhinoceros id=\d+ at=6,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=6,(?:149|150),8$
+client-step 26 wait_ticks {"ticks":20}
+completed-clock
 client screenshot {"name":"escape-2","hide_hud":true}
-cmd execute positioned -5.5 150 3.5 if entity @e[tag=anaconda,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}}]
+# Record every lane before the first endpoint assertion, even if a path has ended.
+cmd data get entity @e[tag=anaconda,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd data get entity @e[tag=snow_leopard,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd data get entity @e[tag=tiger,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd data get entity @e[tag=rhinoceros,limit=1] Pos
+expect following entity data: \[[^,]+d,\s*[^,]+d,\s*[^,]+d\]$
+cmd moddedmc goals alexsmobs:snow_leopard
+await-console 5000 goals alexsmobs:snow_leopard id=\d+ at=\S+ .*running=\[.*\] grounded=\S+ navigating=\S+ destination=\S+$
+cmd moddedmc goals alexsmobs:tiger
+await-console 5000 goals alexsmobs:tiger id=\d+ at=\S+ .*running=\[.*\] grounded=\S+ navigating=\S+ destination=\S+$
+cmd moddedmc goals alexsmobs:rhinoceros
+await-console 5000 goals alexsmobs:rhinoceros id=\d+ at=\S+ .*running=\[.*\] grounded=\S+ navigating=\S+ destination=\S+$
+# The anaconda head must still be following its original water route.
+cmd moddedmc goals alexsmobs:anaconda
+await-console 5000 goals alexsmobs:anaconda id=\d+ at=-6,150,\d+ .*running=\[(?:[^,\]]+,)*baby_panic(?:,[^,\]]+)*\] grounded=(?:true|false) navigating=true destination=-6,(?:149|150),8$
+cmd execute at @e[tag=anaconda,limit=1] if entity @e[distance=..2.71,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 7$
+cmd execute positioned -5.5 150 3.5 if entity @e[tag=anaconda,x=-5.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=anaconda,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}}]
 expect ^Test passed
-cmd execute positioned -1.5 150 3.5 if entity @e[tag=snow_leopard,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}]
+cmd execute positioned -1.5 150 3.5 if entity @e[tag=snow_leopard,x=-1.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=snow_leopard,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}]
 expect ^Test passed
-cmd execute positioned 2.5 150 3.5 if entity @e[tag=tiger,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:tiger"}}}]
+cmd execute positioned 2.5 150 3.5 if entity @e[tag=tiger,x=2.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=tiger,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:tiger"}}}]
 expect ^Test passed
-cmd execute positioned 6.5 150 3.5 if entity @e[tag=rhinoceros,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}]
+cmd execute positioned 6.5 150 3.5 if entity @e[tag=rhinoceros,x=6.5,y=150,z=8.5,distance=..3.5] if entity @e[tag=rhinoceros,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}]
 expect ^Test passed
 cmd kill @e[tag=juvenile]
 tick 22

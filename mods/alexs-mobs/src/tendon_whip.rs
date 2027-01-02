@@ -89,8 +89,31 @@ struct Segment {
     retract: u8,
     expires: i64,
 }
-fn damage(index: usize) -> f32 {
-    (4_f32 - index as f32).max(2.)
+// EntityTendonSegment.getDamageFor selects the held whip at impact.
+fn whip_bonus(bytes: &[u8]) -> Option<f32> {
+    let root = fastnbt::from_bytes::<super::MobNbt>(bytes).ok()?;
+    if !matches!(root.get("id"), Some(Value::String(id)) if id == WHIP) {
+        return None;
+    }
+    let Some(Value::Compound(components)) = root.get("components") else {
+        return Some(0.);
+    };
+    let Some(Value::Compound(levels)) = components.get("minecraft:enchantments") else {
+        return Some(0.);
+    };
+    // Java passes the player creator's mob type to getDamageBonus.
+    Some(match levels.get("minecraft:sharpness") {
+        Some(Value::Int(level @ 1..=255)) => 0.5 * (*level as f32 + 1.),
+        _ => 0.,
+    })
+}
+
+fn damage(index: usize, hands: impl IntoIterator<Item = Vec<u8>>) -> f32 {
+    let bonus = hands
+        .into_iter()
+        .find_map(|stack| whip_bonus(&stack))
+        .unwrap_or(0.);
+    (4_f32 - index as f32).max(2.) + bonus
 }
 fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum()
@@ -158,7 +181,7 @@ pub(super) fn tick_players(world: World<'_>, es: entities::Entities, players: &[
                 expires,
             };
             if let Ok(data) = serde_json::to_vec(&segment)
-                && player.set_data(ACTIVE, &expires.to_le_bytes())
+                && player.set_opaque_data(ACTIVE, &expires.to_le_bytes())
                 && !super::gust::spawn_projectile(world, "alexsmobs:tendon_segment", from, &data)
             {
                 player.set_opaque_data(ACTIVE, &[]);
@@ -203,12 +226,17 @@ fn tick(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, segment: &mut Se
     }
     es.with_entity(world, target, |e| {
         if e.flags() & entities::ENTITY_ALIVE != 0 {
+            let hands = owner
+                .player_selected_slot()
+                .into_iter()
+                .chain([40])
+                .filter_map(|slot| owner.player_inventory_stack(slot));
             m.hurt_from(
                 e,
                 actor,
                 owner,
                 "minecraft:mob_projectile",
-                damage(segment.targets.len() - 1),
+                damage(segment.targets.len() - 1, hands),
             );
         }
     });
@@ -303,4 +331,66 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         actor.discard();
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WHIP, damage, map, text};
+    use fastnbt::Value;
+
+    fn stack(id: &str, component: &'static str, enchantment: &'static str, level: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&crate::MobNbt::from([
+            ("id".into(), text(id)),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                map([(component, map([(enchantment, Value::Int(level))]))]),
+            ),
+        ]))
+        .unwrap()
+    }
+
+    fn sharp(level: i32) -> Vec<u8> {
+        stack(WHIP, "minecraft:enchantments", "minecraft:sharpness", level)
+    }
+
+    #[test]
+    fn tendon_sharpness_adds_to_each_decayed_base() {
+        for (index, base) in [4., 3., 2., 2., 2.].into_iter().enumerate() {
+            assert_eq!(damage(index, []), base);
+            assert_eq!(damage(index, [sharp(1)]), base + 1.);
+            assert_eq!(damage(index, [sharp(3)]), base + 2.);
+            assert_eq!(damage(index, [sharp(5)]), base + 3.);
+        }
+    }
+
+    #[test]
+    fn tendon_uses_first_held_whip_and_only_applied_sharpness() {
+        let sword = stack(
+            "minecraft:iron_sword",
+            "minecraft:enchantments",
+            "minecraft:sharpness",
+            5,
+        );
+        let plain = fastnbt::to_bytes(&crate::MobNbt::from([
+            ("id".into(), text(WHIP)),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .unwrap();
+        let stored = stack(
+            WHIP,
+            "minecraft:stored_enchantments",
+            "minecraft:sharpness",
+            5,
+        );
+        let smite = stack(WHIP, "minecraft:enchantments", "minecraft:smite", 5);
+        assert_eq!(damage(1, [sword.clone()]), 3.);
+        assert_eq!(damage(1, [sword, sharp(3)]), 5.);
+        assert_eq!(damage(1, [plain, sharp(5)]), 3.);
+        assert_eq!(damage(1, [sharp(1), sharp(5)]), 4.);
+        assert_eq!(damage(1, [stored]), 3.);
+        assert_eq!(damage(1, [smite]), 3.);
+        assert_eq!(damage(1, [sharp(0)]), 3.);
+        assert_eq!(damage(1, [sharp(-1)]), 3.);
+    }
 }

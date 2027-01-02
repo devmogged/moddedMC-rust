@@ -73,6 +73,11 @@ impl State {
         crate::save_mob_state_cached(mob, self);
     }
 }
+/// Capsid hatches, unlike dimension-selected eggs, start on the original variant zero.
+pub(super) fn capsid_hatch_state() -> Option<Vec<u8>> {
+    serde_json::to_vec(&State::default()).ok()
+}
+
 fn unit() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }
@@ -618,6 +623,32 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     mob.reset_fall_distance();
     if let Some(id) = mob.vehicle() {
         ride(world, mob, &mut s, id);
+        if let Ok(presentation) = mobs::require_presentation() {
+            let variant = match s.variant {
+                1 => "overworld",
+                2 => "nether",
+                _ => "end",
+            };
+            let attached = mob.vehicle().is_some();
+            let pose = if attached {
+                "attached"
+            } else if s.flying {
+                "fly"
+            } else {
+                ""
+            };
+            presentation.set(world, mob, pose, variant);
+            let mut eye = mobs::MobPart::new("eye");
+            eye.visible = !s.missing_eye;
+            let mut body = mobs::MobPart::new("body");
+            if attached {
+                body.rotation[0] = std::f32::consts::FRAC_PI_2;
+            }
+            presentation.set_parts(world, mob, &[eye, body]);
+            if let Ok(client) = moddedmc_api::client_presentation::require() {
+                client.set_mob_overlay(world, mob, variant);
+            }
+        }
         s.save(mob);
         return;
     }
@@ -658,6 +689,32 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             motion,
             ..Default::default()
         });
+    }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let variant = match s.variant {
+            1 => "overworld",
+            2 => "nether",
+            _ => "end",
+        };
+        let attached = mob.vehicle().is_some();
+        let pose = if attached {
+            "attached"
+        } else if s.flying {
+            "fly"
+        } else {
+            ""
+        };
+        presentation.set(world, mob, pose, variant);
+        let mut eye = mobs::MobPart::new("eye");
+        eye.visible = !s.missing_eye;
+        let mut body = mobs::MobPart::new("body");
+        if attached {
+            body.rotation[0] = std::f32::consts::FRAC_PI_2;
+        }
+        presentation.set_parts(world, mob, &[eye, body]);
+        if let Ok(client) = moddedmc_api::client_presentation::require() {
+            client.set_mob_overlay(world, mob, variant);
+        }
     }
     s.save(mob);
 }

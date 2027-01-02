@@ -91,7 +91,20 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state_cached(mob)
+        crate::load_mob_state_cached_custom(mob, |mob| {
+            let data = mobs::require().ok().and_then(|m| m.state(mob));
+            match data.as_deref() {
+                Some([]) => {
+                    // Save the initial moisture and random variant before the cache
+                    // suppresses unchanged writes for NoAI or hydrated shrimp.
+                    let initial = Self::default();
+                    initial.save(mob);
+                    initial
+                }
+                Some(bytes) => serde_json::from_slice(bytes).unwrap_or_default(),
+                None => Self::default(),
+            }
+        })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
         crate::save_mob_state_cached(mob, self)
@@ -531,6 +544,46 @@ fn punch(world: World<'_>, mob: Entity<'_>, s: &State) {
         }
     });
 }
+fn skin(variant: u8) -> &'static str {
+    match variant {
+        1 => "1",
+        2 => "2",
+        3 => "3",
+        _ => "0",
+    }
+}
+
+// The simulation stores quarter units of the original 0..2 punch progress.
+fn punch_parts(progress: u8) -> [mobs::MobPart<'static>; 6] {
+    let f = f32::from(progress.min(8)) / 8.0;
+    let arm = |name: &'static str, side: f32| mobs::MobPart {
+        translation: [side * f, -7.0 * f, 0.0],
+        rotation: [70_f32.to_radians() * f, 0.0, 0.0],
+        ..mobs::MobPart::new(name)
+    };
+    let fist = |name: &'static str, side: f32| mobs::MobPart {
+        translation: [0.0, -2.0 * f, -2.0 * f],
+        rotation: [
+            -240_f32.to_radians() * f,
+            0.0,
+            side * 10_f32.to_radians() * f,
+        ],
+        ..mobs::MobPart::new(name)
+    };
+    let flapper = |name: &'static str, side: f32| mobs::MobPart {
+        rotation: [0.0, side * 50_f32.to_radians() * f, 0.0],
+        ..mobs::MobPart::new(name)
+    };
+    [
+        arm("arm_left", -1.0),
+        arm("arm_right", 1.0),
+        fist("fist_left", -1.0),
+        fist("fist_right", 1.0),
+        flapper("flapper_left", -1.0),
+        flapper("flapper_right", 1.0),
+    ]
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else { return };
     let mut s = State::load(mob);
@@ -580,8 +633,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             10 + random(8) as u32,
         );
     }
+    let previous_progress = s.punch_progress;
     if s.punch_tick() {
         punch(world, mob, &s);
+    }
+    if let Ok(presentation) = mobs::require_presentation() {
+        presentation.set(world, mob, "", skin(s.variant));
+        if s.punch_progress > 0 {
+            presentation.set_parts(world, mob, &punch_parts(s.punch_progress));
+        } else if previous_progress > 0 {
+            presentation.set_parts(world, mob, &[]);
+        }
     }
     s.save(mob);
 }
@@ -1136,6 +1198,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     mobs::require_loot()?;
+    mobs::require_presentation()?.require_parts()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -1232,6 +1295,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rendered_skin_and_punch_follow_release_progress() {
+        assert_eq!([0, 1, 2, 3, 255].map(skin), ["0", "1", "2", "3", "0"]);
+        let mut s = State {
+            punch: 4,
+            ..State::default()
+        };
+        for expected in [4, 8, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0] {
+            s.punch_tick();
+            assert_eq!(s.punch_progress, expected);
+            let [left, right, lf, rf, flap_l, flap_r] = punch_parts(expected);
+            let f = f32::from(expected) / 8.0;
+            assert_eq!(left.translation, [-f, -7.0 * f, 0.0]);
+            assert_eq!(right.translation, [f, -7.0 * f, 0.0]);
+            assert_eq!(lf.translation, [0.0, -2.0 * f, -2.0 * f]);
+            assert_eq!(lf.rotation[0], -240_f32.to_radians() * f);
+            assert_eq!(rf.rotation[2], 10_f32.to_radians() * f);
+            assert_eq!(lf.rotation[2], -rf.rotation[2]);
+            assert_eq!(flap_l.rotation[1], -flap_r.rotation[1]);
+            assert_eq!(flap_r.rotation[1], 50_f32.to_radians() * f);
+        }
+    }
 
     #[test]
     fn no_ai_preserves_moisture_and_dry_out_resumes_after_reenable() {

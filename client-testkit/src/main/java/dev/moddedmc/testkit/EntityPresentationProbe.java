@@ -1,5 +1,6 @@
 package dev.moddedmc.testkit;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -12,6 +13,8 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.entity.state.WolfRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import java.util.ArrayList;
@@ -21,6 +24,14 @@ import java.util.Map;
 /** Observe one requested entity during the normal world render, never force extraction. */
 public final class EntityPresentationProbe {
     private EntityPresentationProbe() {}
+
+    // Match decimal JSON expectations against exactly the numbers the report sends.
+    // Promoting a Float to a double inside JsonPrimitive.equals changes e.g. 1.35f.
+    static JsonArray partPose(float... values) {
+        var pose = new JsonArray(values.length);
+        for (float value : values) pose.add(Double.valueOf(Float.toString(value)));
+        return pose;
+    }
     private static Entity target;
     private static EntityRenderState extracted;
     private static Object renderer;
@@ -78,6 +89,8 @@ public final class EntityPresentationProbe {
                     "custom", false, "pose", living.pose.name().toLowerCase(Locale.ROOT),
                     "animation", null, "elapsed_ticks", null, "duration_ticks", null,
                     "animation_progress", null, "keyframe_index", null, "keyframe_progress", null,
+                    "entity_age", living.ageInTicks, "stride_phase", living.walkAnimationPos,
+                    "stride_amount", living.walkAnimationSpeed,
                     "visible", bodySubmitted, "invisible", living.isInvisible,
                     "invisible_to_player", living.isInvisibleToPlayer, "hurt_overlay", living.hasRedOverlay,
                     "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick(),
@@ -123,6 +136,11 @@ public final class EntityPresentationProbe {
         result.addProperty("custom", true);
         result.addProperty("renderer", value(frame, "kind").toString());
         result.addProperty("texture", value(frame, "texture").toString());
+        var selectedOverlay = (Identifier) value(frame, "overlay");
+        result.addProperty("selected_overlay_texture", selectedOverlay == null ? null : selectedOverlay.toString());
+        result.addProperty("selected_overlay_submissions", 0);
+        result.addProperty("selected_overlay_cutout_submissions", 0);
+        result.addProperty("selected_overlay_translucent_submissions", 0);
         result.addProperty("model", model.getClass().getName());
         result.addProperty("pose", pose);
         result.addProperty("elapsed_ticks", (Number) value(frame, "age"));
@@ -186,7 +204,29 @@ public final class EntityPresentationProbe {
         try {
             String material = (String) value(frame, "material");
             if (frame != targetFrame && value(frame, "baseFrame") != targetFrame) return;
+            // Same actor, same frame and the actual render type; a selected texture alone
+            // does not prove the overlay was submitted by the renderer.
+            if (frame == targetFrame && material.isEmpty()
+                    && value(frame, "overlay") instanceof Identifier overlay) {
+                boolean translucent = submit.renderType().equals(RenderTypes.entityTranslucent(overlay));
+                // An identical base texture could otherwise make its own cutout pass count as snow.
+                boolean cutout = !overlay.equals(value(frame, "texture"))
+                        && submit.renderType().equals(RenderTypes.entityCutout(overlay));
+                if (translucent || cutout) {
+                    String field = cutout ? "selected_overlay_cutout_submissions" : "selected_overlay_translucent_submissions";
+                    pending.addProperty(field, pending.get(field).getAsInt() + 1);
+                    pending.addProperty("selected_overlay_submissions",
+                            pending.get("selected_overlay_submissions").getAsInt() + 1);
+                }
+            }
             var field = submit.model().getClass().getDeclaredField("parts");
+            if (material.isEmpty()) {
+                var root = submit.model().root();
+                pending.add("model_root_scale", partPose(root.xScale, root.yScale, root.zScale));
+                pending.addProperty("model_root_x", root.x);
+                pending.addProperty("model_root_y", root.y);
+                pending.addProperty("model_root_z", root.z);
+            }
             field.setAccessible(true);
             Map<String, ModelPart> parts = (Map<String, ModelPart>) field.get(submit.model());
             var visible = new ArrayList<String>();
@@ -213,9 +253,9 @@ public final class EntityPresentationProbe {
                 }
                 if (shown && !part.skipDraw && !part.isEmpty()) visible.add(entry.getKey());
                 if (material.isEmpty()) {
-                    pending.add("part_pose." + entry.getKey(), Wire.GSON.toJsonTree(
-                            new float[]{part.x, part.y, part.z, part.xRot, part.yRot, part.zRot,
-                                    part.xScale, part.yScale, part.zScale}));
+                    pending.add("part_pose." + entry.getKey(), partPose(
+                            part.x, part.y, part.z, part.xRot, part.yRot, part.zRot,
+                            part.xScale, part.yScale, part.zScale));
                 }
             }
             var scattered = (java.util.List<String>) value(submit.model(), "renderedScatterParts");

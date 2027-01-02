@@ -785,14 +785,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             if let Some(owner) = s.owner {
                 m.update_native_pet(mob, owner, false);
             }
-            if let Ok(presentation) = mobs::require_presentation() {
-                let pose = if s.control_cooldown > 15 {
-                    "tackle"
-                } else {
-                    "flying"
-                };
-                presentation.set(world, mob, pose, "hooded");
-            }
+            let pose = if s.control_cooldown > 15 {
+                "tackle"
+            } else {
+                "flying"
+            };
+            super::aerial::eagle(world, mob, pose, s.hood);
             s.save(mob);
             return;
         }
@@ -870,6 +868,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         return_to_glove(world, mob, &mut s);
     }
     m.set_no_gravity(mob, s.flying);
+    let pose = if s.flying {
+        "flying"
+    } else if s.attack_progress > 0 {
+        "attack"
+    } else if sitting {
+        "perch"
+    } else {
+        ""
+    };
+    super::aerial::eagle(world, mob, pose, s.hood);
     if s.save(mob)
         && let Some(owner) = s.owner
     {

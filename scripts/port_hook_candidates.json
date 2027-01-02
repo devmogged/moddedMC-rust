@@ -177,6 +177,20 @@
     ]
   },
   {
+    "candidate": "moddedmc:villager_trades.register",
+    "review": "Verify profession, career level, direction, item counts and demand. Fixed offers do not cover every trade factory.",
+    "targets": [
+      "net/minecraftforge/event/village/VillagerTradesEvent"
+    ]
+  },
+  {
+    "candidate": "moddedmc:wandering_trades.register",
+    "review": "Check common and uncommon pools, configuration and random selection independently.",
+    "targets": [
+      "net/minecraftforge/event/village/WandererTradesEvent"
+    ]
+  },
+  {
     "candidate": "moddedmc:lifecycle.on_player_join",
     "review": "Compare join timing and data availability.",
     "targets": [
@@ -252,12 +266,37 @@
     ]
   },
   {
+    "candidate": "moddedmc:mobs.on_projectile_impact",
+    "review": "Check the hit kind, owner, piercing and whether the handler cancels the original impact.",
+    "targets": [
+      "net/minecraftforge/event/entity/ProjectileImpactEvent"
+    ]
+  },
+  {
     "candidate": "moddedmc:mobs.on_spawn_context",
     "review": "Only for fresh spawns of registered mobs. Review reload and transfer behavior.",
     "targets": [
       "net/minecraftforge/event/entity/living/MobSpawnEvent$FinalizeSpawn",
       "net/neoforged/neoforge/event/entity/living/MobSpawnEvent$FinalizeSpawn",
       "net/minecraft/world/entity/Mob.finalizeSpawn"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:effects.register_custom_effect",
+    "review": "Review the registered effect's per-instance action separately from its timing predicate. Compare each affected actor, amplifier and source; an override alone does not prove registration, execution or native parity.",
+    "targets": [
+      "net/minecraft/world/effect/MobEffect.applyEffectTick(Lnet/minecraft/world/entity/LivingEntity;I)V",
+      "net/minecraft/world/effect/MobEffect.m_6742_(Lnet/minecraft/world/entity/LivingEntity;I)V"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:effects.register_custom_effect",
+    "review": "The original duration predicate selects when the action runs; its false result does not remove the effect. The native callback returns false to end the effect. Test the last active tick, unaffected ticks, early removal and distinct amplifiers.",
+    "targets": [
+      "net/minecraft/world/effect/MobEffect.isDurationEffectTick(II)Z",
+      "net/minecraft/world/effect/MobEffect.m_6584_(II)Z"
     ]
   },
   {

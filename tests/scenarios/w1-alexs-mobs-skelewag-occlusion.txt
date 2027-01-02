@@ -1,0 +1,48 @@
+# Paired passive dolphin lanes; remove only the opaque wall after proving the shielded control.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1071
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd gamemode spectator tester
+cmd tp tester 1037.5 193 1047.5
+await-cmd 35 ^Test passed$ && execute if loaded 1035 185 1028 if loaded 1035 185 1064
+cmd fill 1024 184 1024 1039 190 1032 minecraft:water
+cmd fill 1024 184 1060 1039 190 1068 minecraft:water
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1028 minecraft:water if block 1035 185 1028 minecraft:water if block 1028 185 1064 minecraft:water if block 1035 185 1064 minecraft:water
+cmd fill 1024 183 1060 1039 183 1068 minecraft:stone
+cmd fill 1024 191 1060 1039 191 1068 minecraft:stone
+cmd fill 1024 184 1060 1039 190 1060 minecraft:stone
+cmd fill 1024 184 1068 1039 190 1068 minecraft:stone
+cmd fill 1032 184 1061 1032 190 1067 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1032 186 1064 minecraft:stone
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:drowned 1028.5 185 1028.5 {PersistenceRequired:1b,Tags:["PassiveHunter"],data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,78b,111b,110b,101b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:dolphin 1035.5 185 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Air:240s,Health:10f,Tags:["PassiveDolphin"]}
+cmd attribute @e[tag=PassiveDolphin,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:drowned 1028.5 185 1064.5 {PersistenceRequired:1b,Tags:["PassiveControl"],data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,78b,111b,110b,101b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:dolphin 1035.5 185 1064.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Air:240s,Health:10f,Tags:["ShieldedDolphin"]}
+cmd attribute @e[tag=ShieldedDolphin,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=alexsmobs:skelewag,tag=PassiveHunter] if entity @e[type=alexsmobs:skelewag,tag=PassiveControl] if entity @e[type=minecraft:dolphin,tag=PassiveDolphin,nbt={Health:10f}] if entity @e[type=minecraft:dolphin,tag=ShieldedDolphin,nbt={Health:10f}]
+cmd tick rate 5
+cmd tick unfreeze
+await-cmd 24 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:dolphin,tag=PassiveDolphin] unless entity @e[tag=PassiveDolphin,nbt={Health:10f}] if entity @e[type=minecraft:dolphin,tag=ShieldedDolphin,nbt={Health:10f}]
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 10 following entity data: (?:[1-9][0-9]*)s$ && data get entity @e[tag=PassiveDolphin,limit=1] Air
+await-cmd 10 following entity data: (?:[1-9][0-9]*)s$ && data get entity @e[tag=ShieldedDolphin,limit=1] Air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:dolphin,tag=PassiveDolphin] unless entity @e[tag=PassiveDolphin,nbt={Health:10f}] if entity @e[type=minecraft:dolphin,tag=ShieldedDolphin,nbt={Health:10f}]
+cmd fill 1032 184 1061 1032 190 1067 minecraft:water
+await-cmd 10 ^Test passed$ && execute if block 1032 186 1064 minecraft:water
+cmd tick unfreeze
+await-cmd 24 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:dolphin,tag=ShieldedDolphin] unless entity @e[tag=ShieldedDolphin,nbt={Health:10f}]
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 10 following entity data: (?:[1-9][0-9]*)s$ && data get entity @e[tag=ShieldedDolphin,limit=1] Air
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

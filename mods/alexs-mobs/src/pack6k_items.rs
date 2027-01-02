@@ -36,7 +36,7 @@ fn modifier(attribute: &str, id: &str, amount: f64, slot: &str) -> Value {
 fn armor(boots: bool) -> Value {
     let (damage, defense, enchant, repair, slot, id) = if boots {
         (
-            13 * 9,
+            11 * 9,
             1.,
             8,
             "#alexsmobs:flying_fish_repair",
@@ -45,7 +45,7 @@ fn armor(boots: bool) -> Value {
         )
     } else {
         (
-            11 * 10,
+            13 * 10,
             2.,
             30,
             "minecraft:bone",
@@ -89,7 +89,7 @@ fn centipede_armor() -> Value {
     // AMItemRegistry.java:41,92,326; AMArmorMaterial.java:10.
     map([
         ("minecraft:max_stack_size", Value::Int(1)),
-        ("minecraft:max_damage", Value::Int(15 * 20)),
+        ("minecraft:max_damage", Value::Int(16 * 20)),
         ("minecraft:damage", Value::Int(0)),
         ("minecraft:enchantable", map([("value", Value::Int(22))])),
         (
@@ -118,10 +118,31 @@ fn centipede_armor() -> Value {
             map([
                 ("slot", text("legs")),
                 ("equip_sound", text("minecraft:item.armor.equip_turtle")),
-                ("asset_id", text("minecraft:iron")),
+                (
+                    "asset_id",
+                    text(if cfg!(feature = "release-armor") {
+                        "alexsmobs:centipede"
+                    } else {
+                        "minecraft:iron"
+                    }),
+                ),
             ]),
         ),
     ])
+}
+
+#[test]
+fn release_armor_durability_uses_the_registered_type() {
+    for (item, expected) in [
+        (armor(true), 99),
+        (armor(false), 130),
+        (centipede_armor(), 320),
+    ] {
+        let Value::Compound(data) = item else {
+            panic!("missing item components")
+        };
+        assert_eq!(data["minecraft:max_damage"], Value::Int(expected));
+    }
 }
 
 // ServerEvents.java:668–677. Only wall contact outside water enables climbing.
@@ -276,6 +297,14 @@ struct Boost {
     glide: bool,
 }
 
+impl Boost {
+    fn save(&self, player: Entity<'_>) {
+        if let Ok(bytes) = fastnbt::to_bytes(self) {
+            player.set_data(BOOST, &bytes);
+        }
+    }
+}
+
 fn launch(motion: [f64; 3], pitch: f32, yaw: f32, forward: f64, lift: f64) -> [f64; 3] {
     let pitch = f64::from(pitch).to_radians();
     let yaw = f64::from(yaw).to_radians();
@@ -355,23 +384,22 @@ pub(super) fn tick(world: World<'_>, es: entities::Entities, players: &[i32]) {
             };
             let wearing_leggings = armor[2] == LEGGINGS;
             let wearing_boots = armor[3] == BOOTS;
-            if !wearing_leggings && !wearing_boots {
-                if let Some(bytes) = player.data(BOOST)
-                    && let Ok(boost) = fastnbt::from_bytes::<Boost>(&bytes)
-                {
-                    if boost.glide {
-                        player.set_player_fall_flying(false);
-                    }
-                    if boost.ticks != 0 || boost.glide {
-                        player.set_data(BOOST, &[]);
-                    }
-                }
-                return;
-            }
             let mut boost: Boost = player
                 .data(BOOST)
                 .and_then(|b| fastnbt::from_bytes(&b).ok())
                 .unwrap_or_default();
+            // ServerEvents only ticks FlyingFishBootsUtil while equipped.
+            // Release the forced glide, but keep the wearer's remaining boost.
+            if !wearing_boots {
+                if boost.glide {
+                    player.set_player_fall_flying(false);
+                    boost.glide = false;
+                    boost.save(player);
+                }
+                if !wearing_leggings {
+                    return;
+                }
+            }
             let Some(mut view) = player.view() else {
                 return;
             };
@@ -379,8 +407,8 @@ pub(super) fn tick(world: World<'_>, es: entities::Entities, players: &[i32]) {
                 return;
             };
             if let Some(motion) = climb_motion(
-                armor[2] == LEGGINGS,
-                armor[2] == LEGGINGS && player.horizontal_collision() == Some(true),
+                wearing_leggings,
+                wearing_leggings && player.horizontal_collision() == Some(true),
                 wet,
                 player.flags() & entities::ENTITY_SNEAKING != 0,
                 view.motion,
@@ -393,13 +421,7 @@ pub(super) fn tick(world: World<'_>, es: entities::Entities, players: &[i32]) {
                 });
                 view.motion = motion;
             }
-            if armor[3] != BOOTS {
-                if boost.glide {
-                    player.set_player_fall_flying(false);
-                }
-                if boost.ticks != 0 || boost.glide {
-                    player.set_data(BOOST, &[]);
-                }
+            if !wearing_boots {
                 return;
             }
             let jumping = m
@@ -450,9 +472,7 @@ pub(super) fn tick(world: World<'_>, es: entities::Entities, players: &[i32]) {
                     boost.glide = false;
                 }
                 boost.ticks -= 1;
-                if let Ok(bytes) = fastnbt::to_bytes(&boost) {
-                    player.set_data(BOOST, &bytes);
-                }
+                boost.save(player);
             } else if boost.glide {
                 player.set_player_fall_flying(false);
                 player.set_data(BOOST, &[]);

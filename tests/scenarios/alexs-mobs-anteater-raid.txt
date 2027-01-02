@@ -1,0 +1,48 @@
+# Release 1.22.9 AnteaterAIRaidNest checks griefing on actions, not on goal start.
+# moddedmc.state is a byte array: match the UTF-8 key "cooldown": and a nonzero 3+ digit value.
+mods target/mods/alexs-mobs.mmc
+start
+botstart ranger
+await 25 \[bot\] joined as ranger
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamemode creative ranger
+cmd tp ranger 1025.5 151 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1030 149 1030
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 155 1039 minecraft:air
+# Keep the fungus out of direct skylight: exposed chambers turn to dirt.
+cmd fill 1024 154 1024 1039 154 1039 minecraft:stone
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1030 149 1030 alexsmobs:leafcutter_ant_chamber[fungus=5]
+cmd tick sprint 2t
+await 30 commands\.tick\.sprint\.report
+cmd summon alexsmobs:anteater 1030.5 150 1030.5 {PersistenceRequired:1b}
+cmd tick sprint 40t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 goals alexsmobs:anteater .*running=\[(?:[^,\]]+,)*custom:66194[,\]] && moddedmc goals alexsmobs:anteater
+cmd tick sprint 350t
+await 50 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if block 1030 149 1030 alexsmobs:leafcutter_ant_chamber[fungus=5]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:gongylidia"}}]
+await-cmd 5 34b, 99b, 111b, 111b, 108b, 100b, 111b, 119b, 110b, 34b, 58b, (?:49|5[0-7])b, (?:4[89]|5[0-7])b, (?:4[89]|5[0-7])b && data get entity @e[type=alexsmobs:anteater,limit=1] data.moddedmc.state
+cmd kill @e[type=alexsmobs:anteater]
+cmd tick sprint 30t
+await 30 commands\.tick\.sprint\.report
+cmd gamerule minecraft:mob_griefing true
+# A fresh adult must find and walk to the chamber before it can eat it.
+cmd summon alexsmobs:anteater 1026.5 150 1030.5 {PersistenceRequired:1b,OnGround:1b}
+cmd tick sprint 25t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 goals alexsmobs:anteater .*at=(?:1029|1030),150,1030 .*running=\[(?:[^,\]]+,)*custom:66194[,\]] && moddedmc goals alexsmobs:anteater
+cmd tick rate 80
+cmd tick unfreeze
+await-cmd 35 ^Test passed && execute if block 1030 149 1030 minecraft:coarse_dirt
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:gongylidia",count:1}}]
+await-cmd 10 34b, 99b, 111b, 111b, 108b, 100b, 111b, 119b, 110b, 34b, 58b, (?:49|5[0-7])b, (?:4[89]|5[0-7])b, (?:4[89]|5[0-7])b && data get entity @e[type=alexsmobs:anteater,limit=1] data.moddedmc.state
+cmd tick rate 20
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

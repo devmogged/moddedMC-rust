@@ -133,6 +133,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         water(world, q) || world.block_solid(q) == Some(true)
     });
     mob.set_pitch(-(v.motion[1] as f32 * 2.2).to_degrees());
+    if let Ok(presentation) = mobs::require_presentation() {
+        let variant = if s.depressurized {
+            "depressurized"
+        } else {
+            "pressurized"
+        };
+        presentation.set(world, mob, "swim", variant);
+    }
     if s.slimed {
         m.make_persistent(mob);
     }
@@ -244,6 +252,7 @@ fn food_defaults() -> super::MobNbt {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?;
     mobs::require_lifecycle()?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_fish_buckets()?.require_preserved_data()?;

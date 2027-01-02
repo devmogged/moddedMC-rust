@@ -1,0 +1,26 @@
+# Alex's Mobs 1.22.9, original locally staged cave rigs.
+seed 3778
+area -14 145 -14 14 162 14
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -12 150 -12 12 159 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":13}
+cmd summon minecraft:spider 0.5 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37781],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:centipede_head",state:[B;123b,34b,115b,101b,103b,109b,101b,110b,116b,115b,34b,58b,53b,125b]}}}
+client-step 12 wait_ticks {"ticks":12}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009395","expected":{"renderer":"alexsmobs:centipede_head","custom":true,"texture":"alexsmobs:textures/entity/cave_centipede.png","visible":true,"model_pass.eyes.mode":"EMISSIVE","model_pass.eyes.correct_type":true,"part_pose.root":[0,24,21,0,0,0,1,1,1],"part_pose.tail_root":[0,24,93,0,0,0,1,1,1]}}
+client screenshot {"name":"cave-centipede-front","hide_hud":true}
+# Support the raised side camera so gravity cannot move the player one block down.
+cmd setblock 6 150 2 minecraft:stone
+client camera {"pos":[6.5,151,2.5],"yaw":90,"pitch":21}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009395","expected":{"renderer":"alexsmobs:centipede_head","custom":true,"texture":"alexsmobs:textures/entity/cave_centipede.png","visible":true}}
+client screenshot {"name":"cave-centipede-side","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

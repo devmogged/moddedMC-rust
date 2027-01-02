@@ -1,0 +1,113 @@
+# ServerEvents.onUseItem and EntityElephant.triggerCharge. The tusked adult
+# is pre-owned by offline tester; this is an interaction test, not taming proof.
+# -ViewDistance 3 -SimulationDistance 3; all mounted checks use one arena.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1030 149 1030
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 158 1039 minecraft:air
+await-cmd 5 ^Test passed && execute if block 1030 149 1030 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1029.5 150 1027.5 0 0
+cmd clear tester
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:elephant 1029.5 150 1030.5 {Tags:["charge"],PersistenceRequired:1b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=charge,type=alexsmobs:elephant]
+cmd data merge entity @e[tag=charge,limit=1] {Health:50.0f,data:{"alexsmobs:pack3_variant":{Tusked:1b},"alexsmobs:pack3_taming":{Feedings:0,Owner:[B;-35b,-126b,58b,12b,-71b,74b,54b,-97b,-84b,-42b,-35b,-46b,-121b,-29b,24b,14b]}}}
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=charge,limit=1] data."alexsmobs:pack3_variant".Tusked
+cmd item replace entity tester hotbar.0 with minecraft:wheat 3
+bot hotbar 0
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 3t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 Found 3 matching item && clear tester minecraft:wheat 0
+await-cmd 5 following entity data: 50f$ && data get entity @e[tag=charge,limit=1] Health
+cmd item replace entity tester hotbar.0 with minecraft:air
+await-cmd 5 ^No items were found && clear tester minecraft:wheat 0
+cmd tp @e[tag=charge,limit=1] 1029.5 150 1030.5
+bot use-entity cow 1029.5 150 1030.5 main
+cmd tick sprint 3t
+await 20 \[bot\].*commands.tick.sprint.report
+bot expect riding cow
+await 10 \[bot\] expect riding ok cow
+cmd item replace entity tester hotbar.0 with minecraft:wheat 3
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+cmd tick sprint 5t
+await 20 \[bot\].*commands.tick.sprint.report
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 3t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 Found 2 matching item && clear tester minecraft:wheat 0
+await-cmd 5 following entity data: 52f$ && data get entity @e[tag=charge,limit=1] Health
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=charge,limit=1] data."alexsmobs:elephant_charge".Ridden
+cmd tick sprint 24t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 0\.64[0-9]+d$ && data get entity @e[tag=charge,limit=1] attributes[{id:"minecraft:movement_speed"}].base
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 50t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 5 Found 2 matching item && clear tester minecraft:wheat 0
+await-cmd 5 Found no elements matching && data get entity @e[tag=charge,limit=1] data."alexsmobs:elephant_charge".Ridden
+await-cmd 5 following entity data: [0-9]+[lL]$ && data get entity @e[tag=charge,limit=1] data."alexsmobs:elephant_charge".Cooldown
+await-cmd 5 following entity data: 0\.34[0-9]+d$ && data get entity @e[tag=charge,limit=1] attributes[{id:"minecraft:movement_speed"}].base
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 5t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 Found 2 matching item && clear tester minecraft:wheat 0
+await-cmd 5 following entity data: 52f$ && data get entity @e[tag=charge,limit=1] Health
+cmd tick sprint 200t
+await 100 \[bot\].*commands.tick.sprint.report
+bot expect riding cow
+bot use-item main
+await 10 \[bot\] did: use-item main
+await-cmd 5 Found 1 matching item && clear tester minecraft:wheat 0
+await-cmd 5 following entity data: 54f$ && data get entity @e[tag=charge,limit=1] Health
+# A fresh offhand charge must consume the exact last wheat there and leave
+# the selected main hand alone. Creative still heals but does not pay.
+cmd tick sprint 276t
+await 100 \[bot\].*commands.tick.sprint.report
+cmd item replace entity tester weapon.offhand with minecraft:wheat
+await-cmd 5 Found 2 matching item && clear tester minecraft:wheat 0
+bot use-item off
+await 10 \[bot\] did: use-item off
+await-cmd 5 following entity data: 56f$ && data get entity @e[tag=charge,limit=1] Health
+await-cmd 5 following entity data: "minecraft:wheat" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:-106b}]
+await-cmd 5 Found 1 matching item && clear tester minecraft:wheat 0
+cmd tick sprint 276t
+await 100 \[bot\].*commands.tick.sprint.report
+cmd gamemode creative tester
+bot expect riding cow
+await 10 \[bot\] expect riding ok cow
+bot use-item main
+await 10 \[bot\] did: use-item main
+await-cmd 5 following entity data: 58f$ && data get entity @e[tag=charge,limit=1] Health
+await-cmd 5 Found 1 matching item && clear tester minecraft:wheat 0
+# Untusked riders never enter the charge state, even after cooldown.
+cmd tick sprint 276t
+await 100 \[bot\].*commands.tick.sprint.report
+cmd gamemode survival tester
+cmd data merge entity @e[tag=charge,limit=1] {data:{"alexsmobs:pack3_variant":{Tusked:0b}}}
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=charge,limit=1] data."alexsmobs:pack3_variant".Tusked
+bot expect riding cow
+await 10 \[bot\] expect riding ok cow
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 5t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 Found 1 matching item && clear tester minecraft:wheat 0
+await-cmd 5 following entity data: 58f$ && data get entity @e[tag=charge,limit=1] Health
+await-cmd 5 Found no elements matching && data get entity @e[tag=charge,limit=1] data."alexsmobs:elephant_charge".Ridden
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

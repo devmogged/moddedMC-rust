@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 mod archive_drops;
 pub mod player_split;
+pub mod registered_cell_hatch;
 pub mod secondary;
 pub use archive_drops::TABLE as ARCHIVE_DROPS;
 pub use archive_drops::TABLE_V2 as ARCHIVE_DROPS_V2;

@@ -1,0 +1,74 @@
+# ServerEvents:718 and FlyingFishBootsUtil:34-65. Boost ticks belong to the
+# wearer and only run while the boots are equipped. Use real hand/feet swaps.
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+# Keep an independent copy of the paused byte in a saved, empty block entity.
+cmd setblock 1036 185 1028 alexsmobs:capsid
+cmd fill 1027 185 1027 1029 185 1029 minecraft:stone
+cmd setblock 1028 185 1028 minecraft:water
+cmd item replace entity keeper hotbar.0 with alexsmobs:flying_fish_boots[minecraft:damage=17,minecraft:custom_data={FishTrial:9}]
+cmd item replace entity keeper hotbar.1 with minecraft:iron_boots
+await-cmd 10 ^Test passed$ && execute if block 1028 185 1028 minecraft:water if data entity keeper Inventory[{Slot:0b,id:"alexsmobs:flying_fish_boots"}] if data entity keeper Inventory[{Slot:1b,id:"minecraft:iron_boots"}]
+bot use-item main
+await-cmd 10 following entity data: "alexsmobs:flying_fish_boots"$ && data get entity keeper equipment.feet.id
+# Hold the feet just below the surface without standing on the pool floor.
+cmd tick rate 5
+cmd tick unfreeze
+cmd tp keeper 1028.5 185.625 1028.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.625.*1028\.5
+bot input jump
+await-cmd 10 following entity data: (?:2[0-9]|3[0-4])b$ && data get entity keeper data."alexsmobs:flying_fish_boost".ticks
+bot input none
+cmd tp keeper 1033.5 185.625 1028.5
+await-cmd 6 following entity data: 1b$ && data get entity keeper FallFlying
+bot hotbar 1
+bot use-item main
+await-cmd 6 ^Test passed$ && execute if data entity keeper Inventory[{Slot:100b,id:"minecraft:iron_boots"}] if data entity keeper Inventory[{Slot:1b,id:"alexsmobs:flying_fish_boots",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{FishTrial:9}}}]
+await-cmd 6 following entity data: 0b$ && data get entity keeper FallFlying
+# The old port erased the entire boost here. Wait longer than a full launch.
+await-cmd 5 following entity data: (?:[1-9]|[12][0-9]|3[0-4])b$ && data get entity keeper data."alexsmobs:flying_fish_boost".ticks
+cmd data modify block 1036 185 1028 PausedTicks set from entity keeper data."alexsmobs:flying_fish_boost".ticks
+await-cmd 5 following block data: (?:[1-9]|[12][0-9]|3[0-4])b$ && data get block 1036 185 1028 PausedTicks
+cmd tick rate 20
+cmd tick sprint 40t
+await 30 commands\.tick\.sprint\.report|Sprint completed with
+await-cmd 5 following entity data: 0b$ && data get entity keeper FallFlying
+# Compare once. Retrying a changed write would overwrite the reference.
+cmd data modify block 1036 185 1028 PausedTicks set from entity keeper data."alexsmobs:flying_fish_boost".ticks
+await 5 Nothing changed\. The specified properties already have these values$
+# Also exercise the path that still ticks Centipede Leggings.
+cmd item replace entity keeper armor.legs with alexsmobs:centipede_leggings
+await-cmd 8 following entity data: "alexsmobs:centipede_leggings"$ && data get entity keeper equipment.legs.id
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd tick rate 5
+cmd tp keeper 1033.5 185.625 1028.5
+await 15 \[bot\] teleported to .*1033\.5.*185\.625.*1028\.5
+await-cmd 10 ^Test passed$ && execute if block 1033 185 1028 minecraft:air if data block 1036 185 1028 PausedTicks if data entity keeper Inventory[{Slot:100b,id:"minecraft:iron_boots"}] if data entity keeper Inventory[{Slot:101b,id:"alexsmobs:centipede_leggings"}]
+await-cmd 8 following entity data: 0b$ && data get entity keeper FallFlying
+await-cmd 8 following entity data: (?:[1-9]|[12][0-9]|3[0-4])b$ && data get entity keeper data."alexsmobs:flying_fish_boost".ticks
+cmd data modify block 1036 185 1028 PausedTicks set from entity keeper data."alexsmobs:flying_fish_boost".ticks
+await 8 Nothing changed\. The specified properties already have these values$
+# No water, jump input or elytra. Only the paused boost can resume flight.
+bot hotbar 1
+bot use-item main
+await-cmd 6 following entity data: 1b$ && data get entity keeper FallFlying
+await-cmd 6 ^Test passed$ && execute if data entity keeper Inventory[{Slot:1b,id:"minecraft:iron_boots"}] if data entity keeper Inventory[{Slot:100b,id:"alexsmobs:flying_fish_boots",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{FishTrial:9}}}]
+cmd tick rate 20
+cmd tick sprint 40t
+await 30 commands\.tick\.sprint\.report|Sprint completed with
+await-cmd 8 ^Test passed$ && execute unless data entity keeper data."alexsmobs:flying_fish_boost"
+await-cmd 8 following entity data: 0b$ && data get entity keeper FallFlying
+await-cmd 8 ^Found 1 matching item && clear keeper alexsmobs:flying_fish_boots 0
+await-cmd 8 ^Found 1 matching item && clear keeper minecraft:iron_boots 0
+reject-log (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -28,6 +28,11 @@ cmd execute at TestClient if entity @e[distance=..3.5,nbt={data:{moddedmc:{mob:"
 expect ^Test passed
 freeze
 client screenshot {"name":"catfish-at-lantern","hide_hud":true}
+# Freeze the fish where it reached the lure before moving clear of its hitbox.
+client camera {"pos":[-4.4,150,-0.5],"yaw":-128,"pitch":8}
+client wait_chunks {"timeout_ms":30000}
+client frame_stats {"frames":4,"timeout_ms":10000}
+client screenshot {"name":"catfish-profile","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop

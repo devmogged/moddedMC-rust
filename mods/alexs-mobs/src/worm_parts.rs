@@ -1,4 +1,5 @@
 //! Persistent linked living parts for the Void Worm, Bone Serpent and Anaconda.
+pub(super) mod serpent_rigs;
 use std::{
     collections::HashSet,
     sync::{LazyLock, Mutex, PoisonError},
@@ -16,6 +17,8 @@ use serde::{Deserialize, Serialize};
 pub const VOID: &str = "alexsmobs:void_worm_part";
 pub const BONE: &str = "alexsmobs:bone_serpent_part";
 pub const ANACONDA: &str = "alexsmobs:anaconda_part";
+const ANACONDA_PARTS: usize = 7;
+const ANACONDA_WIDTH: f64 = 0.8;
 const ANACONDA_CHAIN: &str = "alexsmobs:anaconda_parts";
 
 pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
@@ -28,6 +31,93 @@ pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
         if let Ok(data) = serde_json::to_vec(&chain) {
             head.set_opaque_data(ANACONDA_CHAIN, &data);
         }
+    }
+    position_anaconda(world, head, &chain);
+}
+
+fn anaconda_scale(m: mobs::Mobs, head: Entity<'_>) -> f64 {
+    // LivingEntity.getScale on EntityAnacondaPart, distinct from the head's 0.75.
+    if m.age(head).is_some_and(|age| age < 0) {
+        0.5
+    } else {
+        1.
+    }
+}
+
+fn anaconda_offsets(index: usize, scale: f64) -> [f64; 2] {
+    // EntityAnacondaPart.tickMultipartPosition places the centre halfway from
+    // the parent's rear joint to our rear joint, using the scaled body width.
+    let parent = if index == 0 { 0. } else { 0.5 };
+    let own = if index == ANACONDA_PARTS - 1 {
+        0.4
+    } else {
+        0.5
+    };
+    let width = ANACONDA_WIDTH * scale;
+    [parent * scale, (own + 0.5 * width) * scale * 0.5]
+}
+
+fn position_anaconda(world: World<'_>, head: Entity<'_>, chain: &Chain) {
+    let (Ok(m), Ok(es), Some(view)) = (mobs::require(), entities::require(), head.view()) else {
+        return;
+    };
+    let Some(uuid) = m.uuid(head) else { return };
+    let scale = anaconda_scale(m, head);
+    let mut parent = uuid;
+    let mut position = view.position;
+    let mut parent_yaw = view.yaw;
+    let mut yaw = view.yaw;
+    // As in EntityAnaconda.tick, walk the chain in order from this tick's head.
+    // Keep heading history separate from displacement. Each link inherits
+    // its predecessor's heading but starts at the newly computed joint.
+    // shortcut: full release yaw history, slither and terrain pitch remain separate work.
+    for (index, &child) in chain.parts.iter().take(ANACONDA_PARTS).enumerate() {
+        let Some(id) = m.by_uuid(world, &child) else {
+            break;
+        };
+        let Some(old_yaw) = es
+            .with_entity(world, id, |mob| {
+                if m.kind(mob) != Some(ANACONDA) || mob.flags() & entities::ENTITY_ALIVE == 0 {
+                    return None;
+                }
+                let part = read_part(mob)?;
+                if part.head != uuid || part.parent != parent || part.index != index {
+                    return None;
+                }
+                let pose = mob.view()?;
+                let [back, centre] = anaconda_offsets(index, scale);
+                let joint = behind(position, parent_yaw, back, 0.);
+                position = behind(joint, yaw, centre, 0.);
+                let width = ANACONDA_WIDTH * scale;
+                if mob
+                    .body()
+                    .is_some_and(|b| (b.max[0] - b.min[0] - width).abs() > 1e-5)
+                {
+                    let width = width as f32;
+                    mob.set_mob_dimensions([width, width, width * 0.5]);
+                }
+                mob.set_position(position);
+                mob.change(&EntityChange {
+                    mask: entities::SET_MOTION
+                        | entities::SET_YAW
+                        | entities::SET_BODY_YAW
+                        | entities::SET_HEAD_YAW,
+                    motion: [0.; 3],
+                    yaw,
+                    body_yaw: yaw,
+                    head_yaw: yaw,
+                    ..Default::default()
+                });
+                serpent_rigs::snake_part(world, mob, head, index, scale as f32, pose.pitch);
+                Some(pose.yaw)
+            })
+            .flatten()
+        else {
+            break;
+        };
+        parent = child;
+        parent_yaw = yaw;
+        yaw = old_yaw;
     }
 }
 
@@ -86,12 +176,7 @@ fn layout(index: usize, count: usize, tail_count: usize, void: bool) -> (bool, f
 }
 
 fn radius(part: &Part, kind: &str) -> f64 {
-    if kind == ANACONDA {
-        // AnacondaPartIndex uses a shorter tail offset and no offset for the head.
-        let own = if part.tail { 0.4 } else { 0.5 };
-        let parent = if part.index == 0 { 0. } else { 0.5 };
-        parent + own
-    } else if kind == VOID {
+    if kind == VOID {
         1. + part.scale * if part.tail { 0.65 } else { 0.3 }
             + if part.index == 0 { 0.8 } else { 0. }
     } else {
@@ -249,7 +334,7 @@ impl Chain {
             self.count = if void {
                 25 + super::random(15) as usize
             } else if kind == ANACONDA {
-                7
+                ANACONDA_PARTS
             } else {
                 7 + super::random(8) as usize
             };
@@ -271,6 +356,7 @@ impl Chain {
             };
             at
         };
+        let snake_scale = (kind == ANACONDA).then(|| anaconda_scale(m, head));
         while self.parts.len() < self.count {
             let index = self.parts.len();
             let (tail, scale, offset_y) = layout(index, self.count, self.tail_count, void);
@@ -290,7 +376,13 @@ impl Chain {
             } else {
                 position
             };
-            position = behind(origin, view.yaw, radius(&part, kind), offset_y);
+            let distance = if let Some(scale) = snake_scale {
+                let [back, centre] = anaconda_offsets(index, scale);
+                back + centre
+            } else {
+                radius(&part, kind)
+            };
+            position = behind(origin, view.yaw, distance, offset_y);
             let Some(id) = m.spawn(world, kind, position) else {
                 break;
             };
@@ -410,6 +502,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let kind = m.kind(mob).unwrap_or(BONE);
     let void = kind == VOID;
     let bone = kind == BONE;
+    // The silverfish carrier can otherwise drown and forward that damage to the head.
+    if kind == ANACONDA && mob.water_contact().is_some_and(|wet| wet.0) {
+        mob.set_air_supply(300);
+    }
+    serpent_rigs::publish_part(world, mob, kind, &part);
     m.set_no_gravity(mob, true);
     if part.emergence_ticks > 0 {
         part.emergence_ticks -= 1;
@@ -440,16 +537,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
             let view = parent.view()?;
             let previous = parent.previous_position().unwrap_or(view.position);
-            let (position, yaw) = if bone || kind == ANACONDA {
+            let (position, yaw) = if bone {
                 linked_parent_pose(
                     view.position,
                     view.yaw,
                     previous,
-                    if bone {
-                        parent.previous_yaw().unwrap_or(view.yaw)
-                    } else {
-                        view.yaw
-                    },
+                    parent.previous_yaw().unwrap_or(view.yaw),
                 )
             } else {
                 (previous, view.yaw)
@@ -476,6 +569,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if part.missing_ticks != 0 {
         part.missing_ticks = 0;
         write_part(mob, &part);
+    }
+    if kind == ANACONDA {
+        // The head owns placement. Keep the normal orphan checks above.
+        return;
     }
     if part.emergence_ticks > 0 {
         part.emergence_ticks -= 1;
@@ -642,4 +739,22 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     push.exclude_pair(reg, super::pack5::ANACONDA, ANACONDA)?;
     push.exclude_pair(reg, ANACONDA, ANACONDA)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::anaconda_offsets;
+
+    #[test]
+    fn anaconda_centres_follow_scaled_joints() {
+        for (scale, neck, middle, tail) in [(1., 0.45, 0.95, 0.9), (0.5, 0.175, 0.425, 0.4)] {
+            for (i, expected) in [neck, middle, middle, middle, middle, middle, tail]
+                .into_iter()
+                .enumerate()
+            {
+                let [back, centre] = anaconda_offsets(i, scale);
+                assert!((back + centre - expected).abs() < 1e-6);
+            }
+        }
+    }
 }

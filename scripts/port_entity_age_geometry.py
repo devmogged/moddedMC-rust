@@ -27,7 +27,7 @@ CP_BYTES = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4, 11: 4,
             12: 4, 15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
 
 
-def method_access(raw):
+def method_access(raw, name=NAME, descriptor=DESC):
     """Read access flags only; the JDK separately verifies the canonical owner and method body."""
     view, cursor = memoryview(raw), 0
 
@@ -68,8 +68,8 @@ def method_access(raw):
         attributes()
     hits = []
     for _ in range(u2()):
-        flags, name, desc = struct.unpack(">HHH", take(6))
-        if utf.get(name) == NAME.encode() and utf.get(desc) == DESC.encode():
+        flags, n, desc = struct.unpack(">HHH", take(6))
+        if utf.get(n) == name.encode() and utf.get(desc) == descriptor.encode():
             hits.append(flags)
         attributes()
     if len(hits) != 1:

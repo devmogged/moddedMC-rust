@@ -43,6 +43,9 @@ public final class MobModels {
     private static final int MAX_SCATTER_INSTANCES = 512;
     private static volatile Map<Identifier, Definition> definitions = Map.of();
     private static volatile boolean hasAmbientEmitters;
+    private static volatile long bookGeneration;
+
+    static long bookGeneration() { return bookGeneration; }
 
     public interface Holder {
         Frame moddedmc$mobFrame();
@@ -231,6 +234,7 @@ public final class MobModels {
             }
         }
         definitions = Map.copyOf(next);
+        bookGeneration++;
         hasAmbientEmitters = next.values().stream().anyMatch(definition -> definition.ambientParticles() != null);
     }
 
@@ -621,7 +625,7 @@ public final class MobModels {
             };
         }
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents,
-                BabyBoneScales.parse(json, models, scatter == null ? null : scatter.part()),
+                BabyBoneScales.parse(json, root, models, scatter == null ? null : scatter.part()),
                 RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part()), loopDurations), base,
                 textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
@@ -896,6 +900,54 @@ public final class MobModels {
                         part.zScale += (value[2] - 1) * weight;
                     }
                 }
+            }
+        }
+    }
+
+    /** GUI-only snapshot. Lookup occurs after resource reload, never by carrier ID. */
+    static BookState bookState(Identifier kind, int bodyModel, float age, float delta,
+                               IllustratedBook.Pose pose) {
+        var definition = definitions.get(kind);
+        if (definition == null || !Companion.negotiated()) return null;
+        String variant = bodyModel == 0 ? "" : Integer.toString(bodyModel);
+        Map<String, MobPresentation.PartTransform> parts = Map.of();
+        if (pose != null) {
+            if (!definition.hidden().contains(pose.part())
+                    || !definition.variants().containsKey(pose.variant())) return null;
+            variant = pose.variant();
+            var zero = new MobPresentation.Vector(0, 0, 0);
+            var one = new MobPresentation.Vector(1, 1, 1);
+            parts = Map.of(pose.part(), new MobPresentation.PartTransform(zero, zero, one, true));
+        }
+        var texture = definition.variants().getOrDefault(variant, definition.texture());
+        var frame = new Frame(definition, texture, null, "", age,
+                0, 0, 0, 0, false, kind, variant, parts, "", null,
+                gameTime(delta), null, List.of(), age);
+        return new BookState(frame);
+    }
+
+    public static final class BookState
+            extends net.minecraft.client.renderer.entity.state.EntityRenderState {
+        private final Frame frame;
+
+        private BookState(Frame frame) { this.frame = frame; }
+
+        public void submit(PoseStack pose, SubmitNodeCollector collector) {
+            var definition = frame.definition();
+            int light = 0xf000f0;
+            int overlay = net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY;
+            pose.pushPose();
+            try {
+                float scale = definition.scale();
+                pose.scale(scale, -scale, -scale);
+                pose.translate(0, -1.501, 0);
+                collector.submitModel(definition.model(), frame, pose,
+                        RenderTypes.entityCutout(frame.texture()), light, overlay, -1, null, 0);
+                definition.materials().forEach((name, material) ->
+                        collector.submitModel(definition.model(), frame.forMaterial(name), pose,
+                                material.renderType(), light, overlay, -1, material.uvMapping(frame), 0));
+            } finally {
+                pose.popPose();
             }
         }
     }

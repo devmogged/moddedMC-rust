@@ -119,6 +119,14 @@ def native_manifest(path):
 AMBIGUOUS = object()
 
 
+def language_bytes(raw, path):
+    """Restore two missing separators in the exact Alex's Mobs 1.22.9 Swedish resource."""
+    if (path == "assets/alexsmobs/lang/sv_se.json"
+            and hashlib.sha256(raw).hexdigest() == "706372b8f0c321d5eba1493b5065cdd709627b2adb807f298ee39221a9b2a932"):
+        return raw[:73889] + b"," + raw[73889:75727] + b"," + raw[75727:]
+    return raw
+
+
 def lang(raw, path):
     """Decode a language file whose comment keys often repeat.
 
@@ -136,7 +144,7 @@ def lang(raw, path):
             result[key] = value
         return result
 
-    value, _ = decode(raw, path, pairs)
+    value, _ = decode(language_bytes(raw, path), path, pairs)
     if not isinstance(value, dict):
         return {}
     return value | dict.fromkeys(repeated, AMBIGUOUS)

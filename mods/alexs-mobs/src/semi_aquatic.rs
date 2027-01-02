@@ -1,7 +1,7 @@
 //! Shared release movement and surface-spawn height for aquatic species.
 use moddedmc_api::{
     Pos,
-    abi::MobNavigator,
+    abi::{CollisionBox, MobNavigator},
     content::{self, World},
     entities::{self, Entity, EntityChange},
     mob_ai::{self, StatefulGoal},
@@ -96,6 +96,40 @@ pub(super) fn steer_sink(
     )
 }
 
+// Both bottom walkers move and collide first. Jumping amplifies only lobster velocity;
+// unlike swimming fish, they sink even while pursuing a target.
+fn bottom_motion(motion: [f64; 3], jumping: bool, jump_scale: f64) -> [f64; 3] {
+    let mut motion = motion.map(|v| v * if jumping { jump_scale } else { 0.4 });
+    motion[1] += if jumping { 0.72 } else { -0.08 };
+    motion
+}
+
+pub(super) fn bottom_travel(mob: Entity<'_>, input: [f64; 3], jump_scale: f64) -> bool {
+    let (Ok(physics), Ok(lifecycle)) = (mobs::require_physics(), mobs::require_lifecycle()) else {
+        return false;
+    };
+    if lifecycle.no_ai(mob) != Some(false) || !mob.water_contact().is_some_and(|(wet, _, _)| wet) {
+        return false;
+    }
+    let Some(state) = physics.travel_state(mob) else {
+        return false;
+    };
+    if !physics.move_relative(mob, input, f64::from(state.speed)) {
+        return false;
+    }
+    if let Some(view) = mob.view() {
+        mob.move_by(view.motion);
+    }
+    if let Some(view) = mob.view() {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: bottom_motion(view.motion, state.jumping, jump_scale),
+            ..Default::default()
+        });
+    }
+    true
+}
+
 pub(super) fn sink_travel(mob: Entity<'_>) -> bool {
     if !mob.water_contact().is_some_and(|wet| wet.0) {
         return false;
@@ -142,6 +176,10 @@ pub(super) fn travel(
     !sitting && super::release_motion::swim(mob, input, stopped, lava, [0.9; 3], -0.005)
 }
 
+pub(super) fn water(world: World<'_>, p: Pos) -> bool {
+    world.is_water(p)
+}
+
 // AMEntityRegistry uses the 1.20.1 surface-water rule for Flying Fish and Triops.
 // Its height band follows the dimension's sea level, not the Overworld constant.
 pub(super) fn surface_spawn_height(y: i32, sea_level: Option<i32>) -> bool {
@@ -174,10 +212,6 @@ pub(super) fn surface_spawn(world: World<'_>, p: Pos) -> bool {
                 .describe_state(world.block_state(q)?)
         },
     )
-}
-
-pub(super) fn water(world: World<'_>, p: Pos) -> bool {
-    world.is_water(p)
 }
 
 pub(super) fn find_water(
@@ -281,20 +315,48 @@ fn ready(mob: Entity<'_>) -> bool {
         .is_ok_and(|ai| ai.target(mob).is_some() || mob.combat_random_int(30) == Some(0))
 }
 
+// A cod carrier clears on_ground during its pre-AI flop, before the release
+// selector can see that the lobster landed. Recover only real floor contact,
+// not a ceiling hit or a point in mid-air. Never synthesize or cancel velocity.
+fn floor_contact([x, y, z]: [f64; 3], shape: &[CollisionBox]) -> bool {
+    shape.iter().any(|b| {
+        (y - b.max[1]).abs() < 1e-6
+            && (b.min[0]..=b.max[0]).contains(&x)
+            && (b.min[2]..=b.max[2]).contains(&z)
+    })
+}
+
+fn lobster_landed(world: World<'_>, mob: Entity<'_>, [x, y, z]: [f64; 3]) -> bool {
+    if mob.vertical_collision() != Some(true) {
+        return false;
+    }
+    let below = Pos::from_coords([x, y - 1e-6, z]);
+    let local = [
+        x - f64::from(below.x),
+        y - f64::from(below.y),
+        z - f64::from(below.z),
+    ];
+    world
+        .collision_shape(below)
+        .is_some_and(|shape| floor_contact(local, &shape))
+}
+
 impl StatefulGoal for FindWater {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
         let Some(view) = mob.view() else { return false };
         let pos = Pos::from_coords(view.position);
-        if !view.on_ground || water(world, pos) {
-            return false;
-        }
-        let Some((range, enter)) = mobs::require()
-            .ok()
-            .and_then(|m| Self::release_parameters(m.kind(mob)?))
-        else {
+        let Some(kind) = mobs::require().ok().and_then(|m| m.kind(mob)) else {
             return false;
         };
-        if !enter(world, mob) || !ready(mob) {
+        if !view.on_ground
+            && (kind != super::pack6a::LOBSTER || !lobster_landed(world, mob, view.position))
+        {
+            return false;
+        }
+        let Some((range, enter)) = Self::release_parameters(kind) else {
+            return false;
+        };
+        if water(world, pos) || !enter(world, mob) || !ready(mob) {
             return false;
         }
         self.0 = search_water(world, pos, range, None, || mob.combat_random_int(range));
@@ -382,7 +444,33 @@ impl StatefulGoal for LeaveWater {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pos, surface_spawn_candidate, surface_spawn_height};
+    use super::{
+        CollisionBox, Pos, bottom_motion, floor_contact, surface_spawn_candidate,
+        surface_spawn_height,
+    };
+
+    #[test]
+    fn lobster_floor_contact_distinguishes_landing_from_ceiling_and_air() {
+        let step = [CollisionBox {
+            min: [0.; 3],
+            max: [0.75, 0.5, 1.],
+        }];
+        assert!(floor_contact([0.5, 0.5, 0.5], &step));
+        assert!(!floor_contact([0.5, 0., 0.5], &step));
+        assert!(!floor_contact([0.5, 0.51, 0.5], &step));
+        assert!(!floor_contact([0.8, 0.5, 0.5], &step));
+        assert!(!floor_contact([0.5, 0.5, 0.5], &[]));
+    }
+
+    #[test]
+    fn bottom_walkers_sink_but_lobsters_jump_harder() {
+        let start = [1., 0., -1.];
+        for jump_scale in [1., 1.4] {
+            assert_eq!(bottom_motion(start, false, jump_scale), [0.4, -0.08, -0.4]);
+        }
+        assert_eq!(bottom_motion(start, true, 1.), [1., 0.72, -1.]);
+        assert_eq!(bottom_motion(start, true, 1.4), [1.4, 0.72, -1.4]);
+    }
 
     #[test]
     fn surface_height_follows_the_actual_sea_level() {

@@ -13,6 +13,7 @@ impl crate::semi_aquatic::FindWater {
         match kind {
             "alexsmobs:alligator_snapping_turtle" => Some((10, |_, _| true)),
             "alexsmobs:anaconda" => Some((12, crate::anaconda_water::enter)),
+            "alexsmobs:lobster" => Some((5, |_, _| true)),
             "alexsmobs:terrapin" => Some((10, crate::terrapin::enter)),
             _ => None,
         }
@@ -25,6 +26,7 @@ impl crate::semi_aquatic::LeaveWater {
         match kind {
             "alexsmobs:alligator_snapping_turtle" => Some((|_, _| false,)),
             "alexsmobs:anaconda" => Some((crate::anaconda_water::leave,)),
+            "alexsmobs:lobster" => Some((|_, _| false,)),
             "alexsmobs:murmur" => Some((|_, _| true,)),
             "alexsmobs:terrapin" => Some((crate::terrapin::leave,)),
             _ => None,
@@ -41,6 +43,16 @@ impl crate::wander::Bottom {
             "alexsmobs:frilled_shark" => Some((0.800000011920929, 7)),
             "alexsmobs:sea_bear" => Some((1.0, 7)),
             "alexsmobs:triops" => Some((1.0, 7)),
+            _ => None,
+        }
+    }
+}
+
+#[rustfmt::skip]
+impl crate::wander::BottomFeeder {
+    pub(crate) fn release_parameters(kind: &str) -> Option<(f64, i32, i32)> {
+        match kind {
+            "alexsmobs:lobster" => Some((1.0, 10, 50)),
             _ => None,
         }
     }
@@ -102,6 +114,7 @@ pub(crate) fn register_replacements(registry: &mut Registry<'_>) -> Result<(), R
         "alexsmobs:frilled_shark",
         "alexsmobs:giant_squid",
         "alexsmobs:hammerhead_shark",
+        "alexsmobs:lobster",
         "alexsmobs:sea_bear",
         "alexsmobs:skelewag",
         "alexsmobs:triops",
@@ -243,6 +256,13 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexsmobs:leafcutter_ant" => {
             stateful.add::<crate::wander::Ranged>(registry, &Goal { kind, key: 0x3379_7569_8c4a_b130, priority: 6, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
+        }
+        "alexsmobs:lobster" => {
+            stateful.add::<crate::semi_aquatic::FindWater>(registry, &Goal { kind, key: 0x870e_f646_b6a2_2229, priority: 1, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::semi_aquatic::LeaveWater>(registry, &Goal { kind, key: 0x8aae_65bb_f43d_ccf8, priority: 1, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::wander::BottomFeeder>(registry, &Goal { kind, key: 0xc037_c578_3d26_10ca, priority: 3, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
+            goals.add(registry, kind, 4, NativeGoal::LookAround)?;
+            goals.add(registry, kind, 5, NativeGoal::LookAt { target: "minecraft:player", range: 6.0 })?;
         }
         "alexsmobs:mantis_shrimp" => {
             mobs.add_breeding_goal(registry, kind, 5, 0.8)?;

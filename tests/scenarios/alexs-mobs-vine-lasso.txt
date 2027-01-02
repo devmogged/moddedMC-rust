@@ -1,0 +1,60 @@
+# Launch a Vine Lasso from the actual hand, without injecting a tether.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+cmd summon minecraft:cow 1028.5 185 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tether"]}
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:cow near 1028.5 185 1029.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cow .*\(1 visible\)
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=tether,limit=1] data."alexsmobs:vine_lasso"
+cmd item replace entity keeper hotbar.0 with alexsmobs:vine_lasso 1
+await-cmd 10 following entity data: "alexsmobs:vine_lasso" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:vine_lasso 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot look 0 15
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot release-item
+await-cmd 8 ^Test passed && execute unless data entity keeper Inventory[{id:"alexsmobs:vine_lasso"}]
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute if data entity @e[tag=tether,limit=1] data."alexsmobs:vine_lasso".actor
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:vine_lasso]
+bot input sneak
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 5 ^Test passed && execute if data entity @e[tag=tether,limit=1] data."alexsmobs:vine_lasso".actor unless entity @e[type=minecraft:item]
+bot input none
+# The wrong animal has a copy of the tether marker, not the other half
+# of a valid bond. Touching it must never return or discard the real lasso.
+cmd summon minecraft:cow 1030.5 185 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["decoy"]}
+cmd data modify entity @e[tag=decoy,limit=1] data."alexsmobs:vine_lasso" set from entity @e[tag=tether,limit=1] data."alexsmobs:vine_lasso"
+await-cmd 8 ^Test passed && execute if data entity @e[tag=decoy,limit=1] data."alexsmobs:vine_lasso".actor
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:cow near 1030.5 185 1027.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cow .*\(1 visible\)
+bot use-entity cow 1030.5 185 1027.5 main
+bot hotbar 0
+await-cmd 10 following entity data: 0$ && data get entity keeper SelectedItemSlot
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:vine_lasso] unless entity @e[type=minecraft:item]
+bot use-entity cow 1028.5 185 1029.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=tether,limit=1] data."alexsmobs:vine_lasso".actor
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:vine_lasso",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:vine_lasso] unless data entity keeper Inventory[{id:"alexsmobs:vine_lasso"}]
+cmd kill @e[tag=tether]
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute unless entity @e[tag=tether]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:vine_lasso",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:vine_lasso] unless data entity keeper Inventory[{id:"alexsmobs:vine_lasso"}]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

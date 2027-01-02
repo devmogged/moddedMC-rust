@@ -579,11 +579,18 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         super::grizzly_hive::stop(mob);
     }
     if let Ok(p) = mobs::require_presentation() {
-        p.set(
+        super::mammal_rigs::publish(
+            p,
             world,
             mob,
-            if s.animation != 0 {
+            if raiding && s.animation != 0 {
                 "standing"
+            } else if s.animation == 1 {
+                "maul"
+            } else if s.animation == 2 {
+                "swipe_l"
+            } else if s.animation == 3 {
+                "swipe_r"
             } else if !s.stack.is_empty() {
                 "eating"
             } else if s.rest > 0 || command == 2 {
@@ -591,13 +598,26 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 ""
             },
-            match (snowy, s.timer > 0) {
-                (true, true) => "snowy_honeyed",
-                (true, false) => "snowy",
-                (false, true) => "honeyed",
-                _ => "",
-            },
+            "base",
+            false,
         );
+        if mobs.age(mob).is_some_and(|age| age < 0) {
+            let mut root = mobs::MobPart::new("root");
+            root.translation = [0., -0.2, 0.7];
+            p.set_parts(world, mob, &[root]);
+        } else {
+            p.set_parts(world, mob, &[]);
+        }
+    }
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        let overlay = if snowy {
+            "snowy"
+        } else if s.timer > 0 {
+            "honeyed"
+        } else {
+            ""
+        };
+        client.set_mob_overlay(world, mob, overlay);
     }
     if s.save(mob) {
         if let Some(owner) = s.owner {
@@ -625,8 +645,18 @@ pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let riding = mobs::require().is_ok_and(|mobs| !mobs.passengers(mob).is_empty());
     (!riding && (s.rest > 0 || !s.stack.is_empty() || command(mob) == 2)).then_some([0.; 3])
 }
+
+fn spawned(_: World<'_>, mob: Entity<'_>, _: u8, _: u64, claimed: bool) -> bool {
+    // EntityGrizzlyBear.finalizeSpawn supplies AgeableMobGroupData(1.0F).
+    // The first bear claims the group as an adult. Every later bear is a cub.
+    !claimed || mobs::require().is_ok_and(|m| m.set_age(mob, -24_000))
+}
+
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
+    mobs::require()
+        .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?
+        .on_spawned(reg, BEAR, spawned)?;
     items::register_lifecycle(reg, BEAR)
 }

@@ -11,6 +11,16 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+const SPECIES: Mob<'static> = Mob {
+    id: KIND,
+    carrier: "minecraft:cod",
+    attributes: &[
+        ("minecraft:max_health", 10.),
+        ("minecraft:movement_speed", 0.25),
+        ("minecraft:follow_range", 16.),
+        ("minecraft:attack_damage", 2.),
+    ],
+};
 pub const KIND: &str = "alexsmobs:catfish";
 pub const FOOD: u64 = 0x4341_5402;
 pub const LANTERN: u64 = 0x4341_5404;
@@ -27,6 +37,7 @@ const LOOT: [&str; 3] = [
     "alexsmobs:entities/catfish_large",
 ];
 const VARIANTS: [&str; 3] = ["small", "medium", "large"];
+const SPIT_VARIANTS: [&str; 3] = ["small_spit", "medium_spit", "large_spit"];
 const BLOCK_TAG: &str = "alexsmobs:catfish_block_fascinations";
 const IGNORE_TAG: &str = "alexsmobs:catfish_ignore_eating";
 
@@ -365,12 +376,12 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
         }
     }
     if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            e,
-            if s.spit > 0 { "spit" } else { "" },
-            VARIANTS[s.size],
-        );
+        let (pose, variant) = if s.spit > 0 {
+            ("spit", SPIT_VARIANTS[s.size])
+        } else {
+            ("swim", VARIANTS[s.size])
+        };
+        p.set(world, e, pose, variant);
     }
     s.save(e);
 }
@@ -403,18 +414,18 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
         && b.max[1] - b.min[1] <= 1.
         && restorable_prey(e).is_some()
 }
-fn nearest(
-    world: World<'_>,
-    e: Entity<'_>,
-    radius: f64,
-    predicate: impl Fn(Entity<'_>) -> bool,
-) -> Option<i32> {
+// EntityCatfish.TargetFoodGoal.canUse inflates the whole fish, including its height.
+fn food_search_bounds(body: abi::EntityBody) -> ([f64; 3], [f64; 3]) {
+    (body.min.map(|x| x - 8.), body.max.map(|x| x + 8.))
+}
+
+fn nearest_food(world: World<'_>, e: Entity<'_>, at: [f64; 3], s: &State) -> Option<i32> {
     let es = entities::require().ok()?;
-    let at = e.view()?.position;
+    let (min, max) = food_search_bounds(e.body()?);
     es.entities_matching(
         world,
-        at.map(|x| x - radius),
-        at.map(|x| x + radius),
+        min,
+        max,
         e.id(),
         entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_IS_PLAYER,
     )
@@ -422,7 +433,7 @@ fn nearest(
     .filter_map(|id| {
         es.with_entity(world, id, |other| {
             let v = other.view()?;
-            (other.flags() & entities::ENTITY_ALIVE != 0 && predicate(other))
+            (other.flags() & entities::ENTITY_ALIVE != 0 && food_kind(s, other))
                 .then_some((id, distance(at, v.position)))
         })
         .flatten()
@@ -499,7 +510,15 @@ fn swallow(world: World<'_>, fish: Entity<'_>, prey: Entity<'_>, s: &mut State) 
     }
     // Reject contents that cannot fit the host's saved state or bucket NBT before
     // removing the source entity. A failed removal leaves the old state intact.
-    if bucket_bytes(&next).is_none_or(|b| b.len() > abi::MAX_STACK_BYTES) || !next.save(fish) {
+    let projected = mobs::require_storage()
+        .ok()
+        .and_then(|api| api.save(fish))
+        .and_then(|record| {
+            super::manual_bucket::filled(&record, &SPECIES, BUCKET_DATA, |_: State| {
+                bucket_payload(next.clone())
+            })
+        });
+    if projected.is_none_or(|b| b.len() > abi::MAX_STACK_BYTES) || !next.save(fish) {
         return;
     }
     if !prey.discard() {
@@ -575,7 +594,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                 s.food = if s.full() {
                     None
                 } else {
-                    nearest(world, e, 8., |o| food_kind(&s, o))
+                    nearest_food(world, e, v.position, &s)
                 };
                 s.food.is_some()
             }
@@ -667,67 +686,35 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     s.save(e);
     result
 }
-fn stack(id: &str) -> super::MobNbt {
-    [
-        ("id".into(), fastnbt::Value::String(id.into())),
-        ("count".into(), fastnbt::Value::Int(1)),
-    ]
-    .into_iter()
-    .collect()
-}
-fn bucket_bytes(s: &State) -> Option<Vec<u8>> {
-    use fastnbt::Value;
-    let mut n = stack(BUCKETS[s.size]);
-    let stored = State {
-        size: s.size,
-        initialized: true,
-        from_bucket: true,
-        items: s.items.clone(),
-        swallowed: s.swallowed.clone(),
-        bucket_health: s.bucket_health,
-        ..Default::default()
-    };
-    n.insert(
-        "components".into(),
-        Value::Compound(
-            [(
-                "minecraft:custom_data".into(),
-                Value::Compound(
-                    [(
-                        "CatfishData".into(),
-                        Value::String(serde_json::to_string(&stored).ok()?),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        ),
-    );
-    fastnbt::to_bytes(&n).ok()
-}
-fn bucket_state(bytes: &[u8]) -> Option<State> {
-    use fastnbt::Value;
-    let n: super::MobNbt = fastnbt::from_bytes(bytes).ok()?;
-    let Value::Compound(c) = n.get("components")? else {
+const BUCKET_DATA: &str = "CatfishData";
+
+fn bucket_payload(s: State) -> Option<(&'static str, State)> {
+    let id = *BUCKETS.get(s.size)?;
+    if s.items.len() > s.capacity() || (s.size != 2 && s.swallowed.is_some()) {
         return None;
-    };
-    let Value::Compound(d) = c.get("minecraft:custom_data")? else {
-        return None;
-    };
-    let Value::String(s) = d.get("CatfishData")? else {
-        return None;
-    };
-    serde_json::from_str(s).ok()
+    }
+    Some((
+        id,
+        State {
+            size: s.size,
+            initialized: true,
+            from_bucket: true,
+            items: s.items,
+            swallowed: s.swallowed,
+            ..Default::default()
+        },
+    ))
 }
+
+fn fill_bucket(record: &[u8]) -> Option<Vec<u8>> {
+    super::manual_bucket::filled(record, &SPECIES, BUCKET_DATA, bucket_payload)
+}
+
 pub fn is_bucket(item: &str) -> bool {
     BUCKETS.contains(&item)
 }
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
-    let (Some(e), Some(_), Ok(m), Some(bytes)) =
-        (click.mob, click.player, mobs::require(), click.stack.read())
-    else {
+    let (Some(e), Some(_), Some(bytes)) = (click.mob, click.player, click.stack.read()) else {
         return UseResult::Pass;
     };
     let Ok(n) = fastnbt::from_bytes::<super::MobNbt>(&bytes) else {
@@ -739,8 +726,8 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if click.stack.count() == 0 {
         return UseResult::Pass;
     }
-    let mut s = State::load(e);
     if id == "minecraft:sea_pickle" {
+        let mut s = State::load(e);
         spit(click.world, e, &mut s);
         s.save(e);
         return UseResult::Success;
@@ -748,121 +735,49 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if id != "minecraft:water_bucket" {
         return UseResult::Pass;
     }
-    s.bucket_health = m.health(e).map(|(h, _)| h);
-    if bucket_bytes(&s).is_none_or(|b| !click.give(&b)) {
-        return UseResult::Fail;
+    if super::manual_bucket::capture(click, fill_bucket) {
+        UseResult::Consume
+    } else {
+        UseResult::Fail
     }
-    if !click.creative {
-        click.stack.shrink(1);
-    }
-    if let Some(v) = e.view() {
-        sound(
-            click.world,
-            v.position,
-            &s,
-            "minecraft:item.bucket.fill_fish",
-        );
-    }
-    e.discard();
-    UseResult::Success
 }
+
 pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
-    let (Ok(m), Ok(es), Ok(c)) = (mobs::require(), entities::require(), content::require()) else {
-        return UseResult::Fail;
-    };
     let Some(size) = BUCKETS.iter().position(|id| *id == click.item) else {
         return UseResult::Pass;
     };
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(usize::from(click.face)) else {
+    // ItemModFishBucket derives the final size from the bucket ID. Provide
+    // that size's max health before the host decodes the saved Health.
+    let mut attrs = SPECIES.attributes.to_vec();
+    let Some((_, value)) = attrs
+        .iter_mut()
+        .find(|(id, _)| *id == "minecraft:max_health")
+    else {
         return UseResult::Fail;
     };
-    let clicked = click.position;
-    let p = if water(click.world, clicked) {
-        clicked
-    } else {
-        Pos {
-            x: clicked.x + dx,
-            y: clicked.y + dy,
-            z: clicked.z + dz,
-        }
+    *value = f64::from(health(size));
+    let mob = Mob {
+        attributes: &attrs,
+        ..SPECIES
     };
-    if click.stack.count() == 0
-        || !(water(click.world, p)
-            || block(click.world, p).is_some_and(|b| {
-                matches!(
-                    b.as_str(),
-                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
-                )
-            }))
-    {
-        return UseResult::Fail;
-    }
-    let mut before = [0];
-    let Some(water) = c.state("minecraft:water[level=0]") else {
-        return UseResult::Fail;
-    };
-    if !click.world.read(&[p], &mut before) {
-        return UseResult::Fail;
-    }
-    let write = |state| {
-        click.world.write(&[abi::BlockUpdate {
-            position: p,
-            state,
-            flags: abi::UPDATE_ALL,
-        }]) == 1
-    };
-    let changed = before[0] != water;
-    if changed && !write(water) {
-        return UseResult::Fail;
-    }
-    let Some(id) = m.spawn(click.world, KIND, center(p)) else {
-        if changed {
-            write(before[0]);
-        }
-        return UseResult::Fail;
-    };
-    let mut s = click
-        .stack
-        .read()
-        .and_then(|b| bucket_state(&b))
-        .unwrap_or_default();
-    s.size = size;
-    s.initialized = true;
-    s.from_bucket = true;
-    es.with_entity(click.world, id, |e| {
-        apply_size(e, &s);
-        s.bucket_health = None;
-        s.save(e);
-        m.make_persistent(e);
-    });
-    if !click.creative {
-        if fastnbt::to_bytes(&stack("minecraft:bucket"))
-            .ok()
-            .is_none_or(|b| !click.give(&b))
-        {
-            es.with_entity(click.world, id, |e| e.discard());
-            if changed {
-                write(before[0]);
+    super::manual_bucket::release(
+        click,
+        &mob,
+        BUCKET_DATA,
+        super::manual_bucket::Medium::Water,
+        |s: &mut State, root| {
+            if s.initialized && s.size != size {
+                return None;
             }
-            return UseResult::Fail;
-        }
-        click.stack.shrink(1);
-    }
-    sound(
-        click.world,
-        center(p),
-        &s,
-        "minecraft:item.bucket.empty_fish",
-    );
-    UseResult::Success
+            s.size = size;
+            if let Some(health) = s.bucket_health.take() {
+                root.entry("Health".into())
+                    .or_insert(fastnbt::Value::Float(health));
+            }
+            *s = bucket_payload(std::mem::take(s))?.1;
+            Some(())
+        },
+    )
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_storage()?;
@@ -884,19 +799,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
-    m.add_mob(
-        reg,
-        &Mob {
-            id: KIND,
-            carrier: "minecraft:cod",
-            attributes: &[
-                ("minecraft:max_health", 10.),
-                ("minecraft:movement_speed", 0.25),
-                ("minecraft:follow_range", 16.),
-                ("minecraft:attack_damage", 2.),
-            ],
-        },
-    )?;
+    m.add_mob(reg, &SPECIES)?;
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [0.9, 0.6, 0.51], false, "")?;
@@ -970,6 +873,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 mod tests {
     use super::*;
     #[test]
+    fn food_search_extends_eight_blocks_from_each_live_body_face() {
+        let body = abi::EntityBody {
+            min: [-1.625, 62., 4.375],
+            max: [-0.375, 62.9, 5.625],
+            ..Default::default()
+        };
+        let (min, max) = food_search_bounds(body);
+        assert_eq!(min, [-9.625, 54., -3.625]);
+        assert_eq!(max, [7.625, 70.9, 13.625]);
+    }
+
+    #[test]
     fn failed_publication_does_not_retry_spend_or_reorder_cargo() {
         let mut fish = State {
             items: vec![vec![1], vec![2]],
@@ -1001,5 +916,45 @@ mod tests {
         );
         fish.return_first_stack::<()>(|_| panic!("empty"), |_| panic!("empty"));
         assert!(fish.items.is_empty());
+    }
+
+    #[test]
+    fn bucket_limits_reject_incompatible_payloads_without_slicing_items() {
+        let mut s = State {
+            items: vec![vec![1]; 3],
+            food: Some(89),
+            lantern: Some([1, 2, 3]),
+            ..Default::default()
+        };
+        let (id, small) = bucket_payload(s.clone()).unwrap();
+        assert_eq!(id, BUCKETS[0]);
+        assert_eq!(small.items, s.items);
+        assert!(
+            small.from_bucket
+                && small.initialized
+                && small.food.is_none()
+                && small.lantern.is_none()
+        );
+        s.items.push(vec![2]);
+        assert!(bucket_payload(s.clone()).is_none());
+        s.size = 1;
+        s.items.resize(9, vec![3]);
+        assert_eq!(bucket_payload(s.clone()).unwrap().1.items, s.items);
+        s.items.push(vec![4]);
+        assert!(bucket_payload(s.clone()).is_none());
+        s.size = 2;
+        assert!(bucket_payload(s.clone()).is_none());
+        s.items.clear();
+        s.swallowed = Some(Swallowed {
+            kind: "minecraft:villager".into(),
+            nbt: vec![5; 32],
+        });
+        let (id, large) = bucket_payload(s.clone()).unwrap();
+        assert_eq!(id, BUCKETS[2]);
+        assert_eq!(large.swallowed.unwrap().nbt, vec![5; 32]);
+        s.size = 1;
+        assert!(bucket_payload(s.clone()).is_none());
+        s.size = 3;
+        assert!(bucket_payload(s).is_none());
     }
 }

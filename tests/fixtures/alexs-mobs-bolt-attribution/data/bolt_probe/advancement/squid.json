@@ -1,0 +1,1 @@
+{"criteria": {"struck": {"trigger": "minecraft:channeled_lightning", "conditions": {"victims": [{"predicate": {"minecraft:entity_type": "minecraft:squid"}}]}}}}

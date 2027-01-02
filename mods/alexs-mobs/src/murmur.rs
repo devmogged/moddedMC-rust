@@ -104,7 +104,7 @@ fn kimono_components() -> fastnbt::Value {
     });
     map([
         ("minecraft:max_stack_size", Value::Int(1)),
-        ("minecraft:max_damage", Value::Int(16 * 8)),
+        ("minecraft:max_damage", Value::Int(15 * 8)),
         ("minecraft:damage", Value::Int(0)),
         ("minecraft:enchantable", map([("value", Value::Int(15))])),
         (
@@ -268,6 +268,76 @@ fn choose_target(world: World<'_>, e: Entity<'_>, linked: Option<i32>) {
         ai.set_target(world, e, Some(id));
     }
 }
+
+fn publish_murmur_body(world: World<'_>, e: Entity<'_>, s: &State) {
+    let Ok(p) = mobs::require_presentation() else {
+        return;
+    };
+    let linked = partner(world, e, s, HEAD);
+    let angry = linked
+        .and_then(|id| {
+            entities::require()
+                .ok()?
+                .with_entity(world, id, |head| State::load(head).angry)
+        })
+        .unwrap_or(s.angry);
+    let variant = match (linked.is_some(), angry) {
+        (true, true) => "angry",
+        (true, false) => "linked",
+        (false, true) => "solo_angry",
+        (false, false) => "solo",
+    };
+    p.set(world, e, "", variant);
+}
+
+fn publish_murmur_head(world: World<'_>, e: Entity<'_>, s: &State, linked: Option<i32>) {
+    let Ok(p) = mobs::require_presentation() else {
+        return;
+    };
+    p.set(
+        world,
+        e,
+        if s.extended { "extended" } else { "" },
+        if s.angry { "angry" } else { "" },
+    );
+    let mut samples = Vec::with_capacity(4);
+    if let (Some(id), Some(v), Ok(es)) = (linked, e.view(), entities::require())
+        && let Some(b) = es.with_entity(world, id, |body| body.view()).flatten()
+    {
+        let [hx, hy, hz] = v.position;
+        let [bx, by, bz] = b.position;
+        let (sin, cos) = f64::from(v.body_yaw).to_radians().sin_cos();
+        let dx = bx - hx;
+        let dz = bz - hz;
+        let x = cos * dx + sin * dz;
+        let y = hy - (by + HEIGHT - 0.4);
+        let z = sin * dx - cos * dz;
+        let horizontal = x.hypot(z);
+        let length = horizontal.hypot(y);
+        if length.is_finite() && length > 0.2 {
+            // shortcut: one continuous neck until the companion can instance
+            // the source's curved, individually lit chain of neck sections.
+            let mut neck = mobs::MobPart::new("link_neck");
+            neck.rotation[0] = horizontal.atan2(y) as f32;
+            neck.rotation[1] = x.atan2(z) as f32;
+            neck.scale = [1. / 0.85, (length / 0.85).min(16.) as f32, 1. / 0.85];
+            samples.push(neck);
+        }
+    }
+    if s.angry {
+        for (name, pitch, roll) in [
+            ("backHair", -20_f32, 0_f32),
+            ("rightHair", -10., 25.),
+            ("leftHair", -10., -25.),
+        ] {
+            let mut hair = mobs::MobPart::new(name);
+            hair.rotation = [pitch.to_radians(), 0., roll.to_radians()];
+            samples.push(hair);
+        }
+    }
+    p.set_parts(world, e, &samples);
+}
+
 fn body_tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(g), Some(v)) = (
         mobs::require(),
@@ -307,6 +377,7 @@ fn body_tick(world: World<'_>, e: Entity<'_>) {
         ..Default::default()
     });
     s.save(e);
+    publish_murmur_body(world, e, &s);
 }
 fn head_tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(ai), Ok(g), Some(v)) = (
@@ -381,14 +452,7 @@ fn head_tick(world: World<'_>, e: Entity<'_>) {
         e.discard();
         return;
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            e,
-            if s.extended { "extended" } else { "" },
-            if s.angry { "angry" } else { "" },
-        );
-    }
+    publish_murmur_head(world, e, &s, linked);
     // Ambient audio is suppressed while the head is attacking.
     if !s.extended && !s.angry && random(1000) == 0 {
         sound(world, v.position, "alexsmobs:murmur_idle", 1.);
@@ -396,7 +460,17 @@ fn head_tick(world: World<'_>, e: Entity<'_>) {
     s.save(e);
 }
 pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
-    if mobs::require().is_ok_and(|m| m.kind(e) == Some(HEAD)) {
+    let is_head = mobs::require().is_ok_and(|m| m.kind(e) == Some(HEAD));
+    if mobs::require_lifecycle().is_ok_and(|l| l.no_ai(e) == Some(true)) {
+        let s = State::load(e);
+        if is_head {
+            publish_murmur_head(world, e, &s, partner(world, e, &s, KIND));
+        } else {
+            publish_murmur_body(world, e, &s);
+        }
+        return;
+    }
+    if is_head {
         head_tick(world, e);
     } else {
         body_tick(world, e);
@@ -587,7 +661,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
     mobs::require_lifecycle()?;
-    mobs::require_presentation()?;
+    mobs::require_presentation()?.require_parts()?;
     mobs::require_loot()?.require_select_default()?;
     mob_ai::require_goal_control()?;
     mob_ai::require_target_veto()?;

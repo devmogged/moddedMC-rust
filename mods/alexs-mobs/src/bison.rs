@@ -591,6 +591,40 @@ fn clear_snow(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         };
     }
 }
+fn coat_keys(sheared: bool, snowy: bool, calf: bool) -> (&'static str, &'static str) {
+    let variant = if calf {
+        "calf"
+    } else if sheared {
+        "sheared"
+    } else {
+        "base"
+    };
+    let overlay = match (snowy, calf) {
+        (true, true) => "calf_snowy",
+        (true, false) => "snowy",
+        _ => "",
+    };
+    (variant, overlay)
+}
+
+fn publish_visual(world: World<'_>, mob: Entity<'_>, state: &State) {
+    let calf = baby(mob);
+    let (variant, overlay) = coat_keys(state.sheared, state.snowy, calf);
+    let pose = match (state.animation, calf) {
+        (Animation::Eat, true) => "calf_eat",
+        (Animation::Eat, false) => "eat",
+        (Animation::Prepare, false) => "prepare_charge",
+        (Animation::Attack, false) => "attack",
+        _ => "",
+    };
+    if let Ok(p) = mobs::require_presentation() {
+        super::mammal_rigs::publish(p, world, mob, pose, variant, false);
+    }
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        client.set_mob_overlay(world, mob, overlay);
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
         return;
@@ -672,6 +706,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         s.charged_speed_applied = s.charging;
     }
     clear_snow(world, mob, &mut s);
+    publish_visual(world, mob, &s);
     s.advance();
     s.save(mob);
 }
@@ -741,6 +776,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     } else {
         return UseResult::Pass;
     };
+    publish_visual(click.world, mob, &s);
     if !click.creative
         && item != "minecraft:snow"
         && let Some(worn) = st.damage(&raw, 1)
@@ -853,7 +889,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 #[cfg(test)]
 mod tests {
-    use super::State;
+    use super::{State, coat_keys};
+
+    #[test]
+    fn calf_geometry_wins_over_shearing_and_snow_is_a_second_material() {
+        assert_eq!(coat_keys(false, false, false), ("base", ""));
+        assert_eq!(coat_keys(true, false, false), ("sheared", ""));
+        assert_eq!(coat_keys(true, true, false), ("sheared", "snowy"));
+        assert_eq!(coat_keys(false, true, true), ("calf", "calf_snowy"));
+        assert_eq!(coat_keys(true, false, true), ("calf", ""));
+        assert_eq!(coat_keys(true, true, true), ("calf", "calf_snowy"));
+    }
 
     #[test]
     fn existing_natural_coat_can_melt_from_wetness_or_positive_fire_ticks() {

@@ -1,0 +1,76 @@
+# The bison takes a living hit, a panic trigger in the original release.
+# The other seven exercise this engine's panic_causes tag without active fire.
+# Hold each juvenile still to sample goal admission. The client checks travel.
+mods target/mods/alexs-mobs.mmc
+start frozen
+botstart observer
+await 30 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed && execute if loaded 1024 185 1024 if loaded 1055 185 1055
+cmd fill 1024 184 1024 1055 184 1055 minecraft:stone
+cmd fill 1024 185 1024 1055 191 1055 minecraft:air
+cmd tp observer 1039.5 185 1038.5
+await-cmd 30 ^Completed overworld game time 401: 0 tick\(s\)$ && execute if entity @a[name=observer,gamemode=creative,x=1039.5,y=185,z=1038.5,distance=..0.5] run tick query completed 401
+cmd summon minecraft:cow 1030.5 185 1032.5 {Age:-24000,OnGround:1b,Tags:["juvenile","bison"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:bison"}}}
+cmd attribute @e[tag=bison,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+cmd summon minecraft:fox 1036.5 185 1032.5 {Age:-24000,OnGround:1b,Tags:["juvenile","raccoon"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:raccoon"}}}
+cmd attribute @e[tag=raccoon,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+cmd summon minecraft:pig 1042.5 185 1032.5 {Age:-24000,OnGround:1b,Tags:["juvenile","tusklin"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tusklin"}}}
+cmd attribute @e[tag=tusklin,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+cmd summon minecraft:cow 1048.5 185 1032.5 {Age:-24000,OnGround:1b,Tags:["juvenile","moose"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:moose"}}}
+cmd attribute @e[tag=moose,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+cmd summon minecraft:ocelot 1030.5 185 1044.5 {Age:-24000,OnGround:1b,Tags:["juvenile","anaconda"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:anaconda"}}}
+cmd attribute @e[tag=anaconda,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+# Match the client fixture. Keep both cats above the random rest threshold
+# on the floor, including the first tick, without adding horizontal velocity.
+cmd summon minecraft:cat 1036.5 185 1044.5 {Age:-24000,OnGround:1b,Motion:[0.0d,-0.196d,0.0d],attributes:[{id:"minecraft:gravity",base:0.2d}],Tags:["juvenile","snow_leopard"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}
+cmd attribute @e[tag=snow_leopard,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+cmd summon minecraft:cat 1042.5 185 1044.5 {Age:-24000,OnGround:1b,Motion:[0.0d,-0.196d,0.0d],attributes:[{id:"minecraft:gravity",base:0.2d}],Tags:["juvenile","tiger"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tiger"}}}
+cmd attribute @e[tag=tiger,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+cmd summon minecraft:cow 1048.5 185 1044.5 {Age:-24000,OnGround:1b,Tags:["juvenile","rhinoceros"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}
+cmd attribute @e[tag=rhinoceros,limit=1] minecraft:movement_speed modifier add moddedmc:hold -1 add_multiplied_total
+await-cmd 5 ^Test passed\. Count: 8$ && execute if entity @e[tag=juvenile]
+# The anaconda can hunt a snow leopard even as a baby. Its melee goal
+# shares navigation with panic, so exclude prey selection before the first tick.
+cmd team add juveniles
+cmd team join juveniles @e[tag=juvenile]
+cmd team list juveniles
+await 5 \bjuveniles\b[^:\r\n]*\b8\b[^:\r\n]*:
+cmd summon minecraft:cow 1027.5 185 1032.5 {NoAI:1b,Tags:["attacker"]}
+cmd attribute @e[tag=bison,limit=1] minecraft:knockback_resistance base set 1
+cmd damage @e[tag=bison,limit=1] 1 minecraft:mob_attack by @e[tag=attacker,limit=1]
+await 5 Applied 1 damage
+cmd damage @e[tag=raccoon,limit=1] 1 minecraft:in_fire
+await 5 Applied 1 damage
+cmd damage @e[tag=tusklin,limit=1] 1 minecraft:in_fire
+await 5 Applied 1 damage
+cmd damage @e[tag=moose,limit=1] 1 minecraft:in_fire
+await 5 Applied 1 damage
+cmd damage @e[tag=anaconda,limit=1] 1 minecraft:in_fire
+await 5 Applied 1 damage
+cmd damage @e[tag=snow_leopard,limit=1] 1 minecraft:in_fire
+await 5 Applied 1 damage
+cmd damage @e[tag=tiger,limit=1] 1 minecraft:in_fire
+await 5 Applied 1 damage
+cmd damage @e[tag=rhinoceros,limit=1] 1 minecraft:in_fire
+await 5 Applied 1 damage
+# Allow repeated position sampling inside the 40-tick damage memory.
+# Step only once. A sprint report goes to players, and a step acknowledgement
+# alone does not prove that the last simulation tick has finished.
+cmd tick step 24
+await 5 ^Stepping 24 tick\(s\)$
+await-cmd 25 ^Completed overworld game time 402: 24 tick\(s\)$ && tick query completed 402
+await-cmd 5 goals alexsmobs:bison id=\d+ at=1030,185,1032 .*running=\[(?:[^,\]]+,)*baby_panic[,\]].*navigating=true destination=(?!1030,185,1032$)\d+,185,\d+$ && moddedmc goals alexsmobs:bison
+await-cmd 5 goals alexsmobs:raccoon id=\d+ at=1036,185,1032 .*running=\[(?:[^,\]]+,)*baby_panic[,\]] && moddedmc goals alexsmobs:raccoon
+await-cmd 5 goals alexsmobs:tusklin id=\d+ at=1042,185,1032 .*running=\[(?:[^,\]]+,)*baby_panic[,\]] && moddedmc goals alexsmobs:tusklin
+await-cmd 5 goals alexsmobs:moose id=\d+ at=1048,185,1032 .*running=\[(?:[^,\]]+,)*baby_panic[,\]] && moddedmc goals alexsmobs:moose
+await-cmd 5 goals alexsmobs:anaconda id=\d+ at=1030,185,1044 .*running=\[(?:[^,\]]+,)*baby_panic[,\]] && moddedmc goals alexsmobs:anaconda
+await-cmd 5 goals alexsmobs:snow_leopard id=\d+ at=1036,185,1044 .*running=\[(?:[^,\]]+,)*baby_panic[,\]] && moddedmc goals alexsmobs:snow_leopard
+await-cmd 5 goals alexsmobs:tiger id=\d+ at=1042,185,1044 .*running=\[(?:[^,\]]+,)*baby_panic[,\]] && moddedmc goals alexsmobs:tiger
+await-cmd 5 goals alexsmobs:rhinoceros id=\d+ at=1048,185,1044 .*running=\[(?:[^,\]]+,)*baby_panic[,\]] && moddedmc goals alexsmobs:rhinoceros
+await-cmd 5 ^Completed overworld game time 403: 24 tick\(s\)$ && tick query completed 403
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

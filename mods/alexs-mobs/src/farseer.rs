@@ -26,6 +26,7 @@ struct State {
     emerged: bool,
     emerge_ticks: u8,
     laser: bool,
+    visual_beam: bool,
     charge: u8,
     shots: u8,
     cooldown: u8,
@@ -41,6 +42,7 @@ impl Default for State {
             emerged: false,
             emerge_ticks: 0,
             laser: true,
+            visual_beam: false,
             charge: 0,
             shots: 0,
             cooldown: 0,
@@ -203,6 +205,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             ..Default::default()
         });
     }
+    super::primate_rigs::farseer(
+        world,
+        mob,
+        s.emerge_ticks != 0,
+        s.ready() && s.visual_beam,
+        s.hands,
+    );
     s.save(mob);
 }
 pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -307,6 +316,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => enemy.is_some(),
             goal_phase::STOP => {
+                s.visual_beam = false;
                 s.charge = 0;
                 s.cooldown = 0;
                 s.shots = 0;
@@ -329,6 +339,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }) && effects::require()
                         .is_ok_and(|fx| fx.has_effect(mob, "minecraft:blindness") == Some(false));
                     let beam = s.cooldown == 0 && s.laser && visible && d > 2.;
+                    s.visual_beam = beam;
                     ai.look_at(mob, t.position);
                     if beam {
                         if s.charge == 0 {

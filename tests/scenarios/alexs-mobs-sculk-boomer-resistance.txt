@@ -1,0 +1,35 @@
+# Build tests/fixtures/host-blast-resistance; stage only its native library in target/fixtures/resistance/.
+# The read-only probe queries registered values; TNT and block observations are real gameplay.
+mods target/mods/alexs-mobs.mmc target/fixtures/resistance/*host_blast_resistance_fixture.*
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1040 200 1026
+cmd forceload add 1024 1024 1055 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1024 190 1024 if loaded 1055 190 1039
+cmd tick freeze
+await 15 The game is frozen
+cmd setblock 1026 190 1028 alexsmobs:sculk_boomer[open=false,powered=false]
+await-cmd 15 ^Test passed$ && execute if block 1026 190 1028 alexsmobs:sculk_boomer[open=false,powered=false]
+await-cmd 15 ^abi resistance at 1026 190 1028 = 12$ && abi_resistance_at 1026 190 1028
+cmd summon minecraft:tnt 1026.5 190.5 1028.5 {fuse:1s,explosion_power:2.0f,NoGravity:1b,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1026.5 190.5 1028.5 if entity @e[type=minecraft:tnt,distance=..1,nbt={fuse:1s,explosion_power:2.0f}]
+cmd setblock 1038 190 1028 minecraft:sculk_catalyst
+await-cmd 15 ^Test passed$ && execute if block 1038 190 1028 minecraft:sculk_catalyst
+await-cmd 15 ^abi resistance at 1038 190 1028 = 3$ && abi_resistance_at 1038 190 1028
+cmd summon minecraft:tnt 1038.5 190.5 1028.5 {fuse:1s,explosion_power:2.0f,NoGravity:1b,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1038.5 190.5 1028.5 if entity @e[type=minecraft:tnt,distance=..1,nbt={fuse:1s,explosion_power:2.0f}]
+cmd setblock 1050 190 1028 minecraft:obsidian
+await-cmd 15 ^Test passed$ && execute if block 1050 190 1028 minecraft:obsidian
+await-cmd 15 ^abi resistance at 1050 190 1028 = 1200$ && abi_resistance_at 1050 190 1028
+cmd summon minecraft:tnt 1050.5 190.5 1028.5 {fuse:1s,explosion_power:2.0f,NoGravity:1b,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1050.5 190.5 1028.5 if entity @e[type=minecraft:tnt,distance=..1,nbt={fuse:1s,explosion_power:2.0f}]
+cmd tick sprint 3t
+await 30 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:tnt] if block 1038 190 1028 minecraft:air if block 1050 190 1028 minecraft:obsidian
+await-cmd 15 ^Test passed$ && execute if block 1026 190 1028 alexsmobs:sculk_boomer[open=false,powered=false]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -217,6 +217,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         click.compare_hand_entity(&raw, &remaining, &before, &after)
     };
     if committed {
+        crate::update_mob_state_cache(mob, &s);
         items::sync_hand(mob, &s.held);
         UseResult::Success
     } else {

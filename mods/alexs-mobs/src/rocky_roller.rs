@@ -212,6 +212,14 @@ fn add_native(mob: Entity<'_>) {
         }
     }
 }
+fn coat(rolling: bool, angry: bool) -> &'static str {
+    match (rolling, angry) {
+        (true, _) => "rolling",
+        (false, true) => "angry",
+        (false, false) => "",
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(ai), Some(v), Some(body)) = (
         mobs::require(),
@@ -312,7 +320,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             world,
             mob,
             if s.limit > 0 { "roll" } else { "" },
-            if angry { "angry" } else { "" },
+            coat(s.limit > 0, angry),
         );
     }
     s.save(mob);
@@ -593,4 +601,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod coat_tests {
+    use super::coat;
+
+    #[test]
+    fn rolling_overrides_anger_and_clears_on_stop() {
+        assert_eq!(coat(false, false), "");
+        assert_eq!(coat(false, true), "angry");
+        assert_eq!(coat(true, false), "rolling");
+        assert_eq!(coat(true, true), "rolling");
+    }
 }

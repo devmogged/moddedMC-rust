@@ -1,0 +1,12 @@
+# Observe natural retaliation by the real registered Lobster. Only the initial injury is commanded.
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-lobster-pinch-arena
+cmd tick step 14
+wait 2
+await-cmd 10 ^Test passed && execute unless entity @e[tag=PinchTarget,nbt={Health:10f}] if entity @e[type=minecraft:pig,tag=PinchTarget]
+cmd tellraw pinchwitness {"text":"moddedmc_harness_packet_fence_77262"}
+await 10 moddedmc_harness_packet_fence_77262
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

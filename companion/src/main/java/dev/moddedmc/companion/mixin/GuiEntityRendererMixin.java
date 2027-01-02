@@ -19,6 +19,8 @@ abstract class GuiEntityRendererMixin {
             CameraRenderState camera, double x, double y, double z, PoseStack pose, SubmitNodeCollector collector) {
         if (state instanceof GuiRigState preview) {
             preview.frame.submit(pose, collector, camera);
+        } else if (state instanceof dev.moddedmc.companion.MobModels.BookState book) {
+            book.submit(pose, collector);
         } else {
             dispatcher.submit(state, camera, x, y, z, pose, collector);
         }

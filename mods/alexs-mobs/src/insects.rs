@@ -261,6 +261,65 @@ pub(super) fn natural_spawns() -> impl Iterator<Item = Spawn<'static>> {
         })
 }
 
+#[test]
+fn cockroach_default_pool_filters_before_selection() {
+    // Evaluate emitted spawn rows using the host's biome expression semantics.
+    fn weight(kind: &str, biome: &str, tags: &[&str]) -> i32 {
+        let contains = |term: &str| term == biome || tags.contains(&term);
+        natural_spawns()
+            .filter(|row| row.kind == kind && row.category == SpawnCategory::Ambient)
+            .filter(|row| {
+                row.biomes.split('|').any(|group| {
+                    group.split('&').all(|term| match term.strip_prefix('!') {
+                        Some(excluded) => !contains(excluded),
+                        None => contains(term),
+                    })
+                })
+            })
+            .map(|row| row.weight)
+            .sum()
+    }
+
+    let mut rows = natural_spawns().filter(|row| row.kind == ROACH);
+    let row = rows.next().expect("cockroach spawn row");
+    assert!(rows.next().is_none());
+    assert_eq!((row.weight, row.min_count, row.max_count), (4, 5, 5));
+
+    let overworld = "#minecraft:is_overworld";
+    let ocean = [overworld, "#minecraft:is_ocean"];
+    assert_eq!(weight(ROACH, "minecraft:plains", &[overworld]), 4);
+    assert_eq!(weight(ROACH, "minecraft:deep_ocean", &ocean), 0);
+    assert_eq!(weight(ROACH, "minecraft:deep_dark", &[overworld]), 0);
+    assert_eq!(weight(ROACH, "minecraft:mushroom_fields", &[overworld]), 0);
+    assert_eq!(
+        weight(ROACH, "example:fungal", &[overworld, "#forge:is_mushroom"]),
+        0
+    );
+    assert_eq!(weight(ROACH, "minecraft:nether_wastes", &[]), 0);
+    assert_eq!(weight(FLY, "minecraft:deep_ocean", &ocean), 3);
+
+    for cave in [
+        "andesite",
+        "desert",
+        "diorite",
+        "granite",
+        "ice",
+        "infested",
+        "thermal",
+        "crystal",
+        "frostfire",
+        "mantle",
+        "deep",
+        "tuff",
+    ] {
+        let biome = format!("terralith:cave/{cave}_caves");
+        assert_eq!(weight(ROACH, &biome, &[]), 4, "{biome}");
+        assert_eq!(weight(ROACH, &biome, &[overworld]), 4, "{biome}");
+        assert_eq!(weight(ROACH, &biome, &ocean), 4, "{biome}");
+    }
+    assert_eq!(weight(ROACH, "terralith:cave/unknown_caves", &[]), 0);
+}
+
 type SpawnPool = (
     &'static str,
     SpawnCategory,
@@ -330,12 +389,22 @@ const SPAWNS: &[SpawnPool] = &[
         4,
         5,
         5,
-        &["#minecraft:is_overworld"],
+        &[concat!(
+            "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom",
+            "&!minecraft:mushroom_fields&!minecraft:deep_dark",
+            "|terralith:cave/andesite_caves|terralith:cave/desert_caves",
+            "|terralith:cave/diorite_caves|terralith:cave/granite_caves",
+            "|terralith:cave/ice_caves|terralith:cave/infested_caves",
+            "|terralith:cave/thermal_caves|terralith:cave/crystal_caves",
+            "|terralith:cave/frostfire_caves|terralith:cave/mantle_caves",
+            "|terralith:cave/deep_caves|terralith:cave/tuff_caves"
+        )],
     ),
     // Leafcutter ants originate from anthill world generation, not a mob pool.
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?;
     mob_ai::require()?.require_extension(mob_ai::MobAiExtension::FlightAndClimbing)?;
     effects::require()?.require_mob_sounds()?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
@@ -496,6 +565,7 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & entities::ENTITY_ALIVE == 0 {
         return;
     }
+    super::aerial::fly(world, mob);
     mob.reset_fall_distance();
     if mob.age() == Some(1)
         && let Ok(ai) = mob_ai::require()
@@ -1123,24 +1193,30 @@ pub fn roach_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     {
         ai.stop(mob);
     }
-    if let Ok(presentation) = mobs::require_presentation() {
-        presentation.set(
-            world,
-            mob,
-            if next_progress > 0 { "dancing" } else { "" },
-            if flag(&state, "Headless") {
-                "headless"
-            } else {
-                ""
-            },
-        );
-    }
     save_roach(mob, &state);
     false
 }
 
-pub(super) fn roach_geometry(mob: Entity<'_>) {
-    let mode = u8::from(flag(&roach_state(mob), "Dancing"));
+pub(super) fn roach_geometry(world: World<'_>, mob: Entity<'_>) {
+    let state = roach_state(mob);
+    let mode = u8::from(flag(&state, "Dancing"));
+    if let Ok(presentation) = mobs::require_presentation() {
+        let baby = mobs::require()
+            .ok()
+            .and_then(|m| m.age(mob))
+            .is_some_and(|age| age < 0);
+        let variant = match (baby, flag(&state, "Headless")) {
+            (false, false) => "",
+            (false, true) => "headless",
+            (true, false) => "baby",
+            (true, true) => "baby_headless",
+        };
+        let dancing = matches!(
+            state.get("DanceProgress"),
+            Some(fastnbt::Value::Int(progress)) if *progress > 0
+        );
+        presentation.set(world, mob, if dancing { "dancing" } else { "" }, variant);
+    }
     if mob.age() == Some(1)
         || mob.opaque_data("alexsmobs:roach_geometry").as_deref() != Some(&[mode])
     {
@@ -1244,7 +1320,9 @@ pub(super) fn ant_tick(world: World<'_>, mob: Entity<'_>) {
             g.add(mob, kind, priority, speed, target);
         }
     }
-    let queen = flag(&ant_state(mob), "Queen");
+    let ant = ant_state(mob);
+    let queen = flag(&ant, "Queen");
+    let angry = matches!(ant.get("AngerTime"), Some(fastnbt::Value::Int(n)) if *n > 0);
     mob.set_step_height(if queen { 1. } else { 0.5 });
     let mode = u8::from(queen);
     if mob.age() == Some(1) || mob.opaque_data("alexsmobs:ant_geometry").as_deref() != Some(&[mode])
@@ -1267,8 +1345,12 @@ pub(super) fn ant_tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        let variant = if queen {
+        let variant = if queen && angry {
+            "queen_angry"
+        } else if queen {
             "queen"
+        } else if angry {
+            "angry"
         } else {
             match face {
                 1 => "ceiling",
@@ -1280,6 +1362,28 @@ pub(super) fn ant_tick(world: World<'_>, mob: Entity<'_>) {
             }
         };
         presentation.set(world, mob, pose, variant);
+        let carrying = !queen && super::anthill_workers::carrying(mob);
+        let mut worker = mobs::MobPart::new("root");
+        worker.visible = !queen;
+        // ModelLeafcutterAnt uses 32 pixels, the queen uses 128.
+        worker.scale = [0.25; 3];
+        let mut queen_root = mobs::MobPart::new("queen_root");
+        queen_root.visible = queen;
+        let mut leaf = mobs::MobPart::new("leaf");
+        leaf.visible = carrying;
+        presentation.set_parts(world, mob, &[worker, queen_root, leaf]);
+        if let Ok(client) = moddedmc_api::client_presentation::require() {
+            let overlay = if carrying {
+                match mob.id().rem_euclid(3) {
+                    1 => "leaf_1",
+                    2 => "leaf_2",
+                    _ => "leaf_0",
+                }
+            } else {
+                ""
+            };
+            client.set_mob_overlay(world, mob, overlay);
+        }
     }
     super::anthill_workers::tick(world, mob, queen);
 }
@@ -1737,15 +1841,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
                 && world.monster_spawn_dark(pos) == Some(true)
         }
         "alexsmobs:cockroach" => {
-            if pos.y > 64
-                || world.can_see_sky(pos)
-                || world.in_biome(pos, "#minecraft:is_ocean") == Some(true)
-                || world.in_biome(pos, "#forge:is_mushroom") == Some(true)
-                || matches!(
-                    check.biome,
-                    "minecraft:mushroom_fields" | "minecraft:deep_dark"
-                )
-            {
+            if pos.y > 64 || world.can_see_sky(pos) {
                 return Some(false);
             }
             let Some(sky) = world.sky_light(pos) else {

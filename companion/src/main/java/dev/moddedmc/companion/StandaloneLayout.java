@@ -16,7 +16,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         List<RigPreview> previews, int backgroundY, int backgroundV,
                         int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
                         int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound,
-                        Plot plot) {
+                        Plot plot, com.google.gson.JsonObject book) {
     record Plot(String field, int x, int y, int width, int height, String terrainField, boolean explored) {
         Plot(String field, int x, int y, int width, int height, String terrainField) {
             this(field, x, y, width, height, terrainField, false);
@@ -115,6 +115,23 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || atlas.sourceWidth() < atlas.width || atlas.sourceWidth() > 4096
                 || atlas.sourceHeight() < atlas.height || atlas.sourceHeight() > 4096 || atlas.u < 0 || atlas.v < 0
                 || atlas.u > atlas.sourceWidth() - atlas.width || atlas.v > atlas.sourceHeight() - atlas.height) return false;
+        if (book != null) {
+            if (width != 390 || height != 194 || texture != null || rangeBoard
+                    || form != null || input != null || dialogue != null || pages != null
+                    || plot != null || refreshAction != null || bottomAligned
+                    || previews != null && !previews.isEmpty()
+                    || !tabs.isEmpty() || !lists.isEmpty() || !labels.isEmpty()
+                    || !layers.isEmpty() || !controls.isEmpty()
+                    || !atlases.keySet().containsAll(List.of("book_binding", "book_pages", "widgets"))
+                    || !IllustratedBook.validTemplate(book)) return false;
+            for (String name : List.of("book_binding", "book_pages", "widgets")) {
+                var atlas = atlases.get(name);
+                int size = name.equals("widgets") ? 256 : 512;
+                if (atlas.width() != size || atlas.height() != size
+                        || atlas.sourceWidth() != size || atlas.sourceHeight() != size
+                        || atlas.u() != 0 || atlas.v() != 0) return false;
+            }
+        }
         if (rangeSound != null && (!rangeBoard || Identifier.tryParse(rangeSound) == null)) return false;
         if (rangeBoard && (form != null || input != null || dialogue != null || pages != null
                 || !tabs.isEmpty() || !labels.isEmpty() || !layers.isEmpty() || !controls.isEmpty()

@@ -486,9 +486,9 @@ fn string(value: &str) -> Value {
 fn components() -> Value {
     // AMItemRegistry: durability factor 18, defense 3, enchantability 20,
     // turtle equip sound, zero toughness/knockback, feather repair ingredient.
-    // AMArmorMaterial: boots have a durability multiplier of 13.
+    // AMArmorMaterial indexes by ArmorItem.Type ordinal: helmet, chestplate, leggings, boots.
     compound([
-        ("minecraft:max_damage", Value::Int(13 * 18)),
+        ("minecraft:max_damage", Value::Int(11 * 18)),
         (
             "minecraft:enchantable",
             compound([("value", Value::Int(20))]),
@@ -512,8 +512,14 @@ fn components() -> Value {
             compound([
                 ("slot", string("feet")),
                 ("equip_sound", string("minecraft:item.armor.equip_turtle")),
-                // shortcut: original wearable model requires licensed assets and client support.
-                ("asset_id", string("minecraft:iron")),
+                (
+                    "asset_id",
+                    string(if cfg!(feature = "release-armor") {
+                        BOOTS
+                    } else {
+                        "minecraft:iron"
+                    }),
+                ),
             ]),
         ),
     ])
@@ -543,7 +549,7 @@ fn shell_components() -> Value {
         ])
     });
     compound([
-        ("minecraft:max_damage", Value::Int(11 * 35)),
+        ("minecraft:max_damage", Value::Int(13 * 35)),
         (
             "minecraft:enchantable",
             compound([("value", Value::Int(30))]),
@@ -561,7 +567,14 @@ fn shell_components() -> Value {
             compound([
                 ("slot", string("head")),
                 ("equip_sound", string("minecraft:item.armor.equip_turtle")),
-                ("asset_id", string("minecraft:turtle_scute")),
+                (
+                    "asset_id",
+                    string(if cfg!(feature = "release-armor") {
+                        "alexsmobs:spiked_turtle_shell"
+                    } else {
+                        "minecraft:turtle_scute"
+                    }),
+                ),
             ]),
         ),
     ])
@@ -587,7 +600,7 @@ fn frost_helmet_components() -> Value {
     });
     compound([
         ("minecraft:max_stack_size", Value::Int(1)),
-        ("minecraft:max_damage", Value::Int(99)),
+        ("minecraft:max_damage", Value::Int(13 * 9)),
         ("minecraft:damage", Value::Int(0)),
         (
             "minecraft:enchantable",
@@ -602,8 +615,14 @@ fn frost_helmet_components() -> Value {
             compound([
                 ("slot", string("head")),
                 ("equip_sound", string("minecraft:item.armor.equip_leather")),
-                // shortcut: use a vanilla wearable model until licensed assets are available.
-                ("asset_id", string("minecraft:iron")),
+                (
+                    "asset_id",
+                    string(if cfg!(feature = "release-armor") {
+                        "alexsmobs:froststalker_helmet"
+                    } else {
+                        "minecraft:iron"
+                    }),
+                ),
             ]),
         ),
     ])
@@ -636,7 +655,7 @@ fn moose_headgear_components() -> Value {
     });
     compound([
         ("minecraft:max_stack_size", Value::Int(1)),
-        ("minecraft:max_damage", Value::Int(209)),
+        ("minecraft:max_damage", Value::Int(13 * 19)),
         ("minecraft:damage", Value::Int(0)),
         (
             "minecraft:enchantable",
@@ -655,8 +674,14 @@ fn moose_headgear_components() -> Value {
             compound([
                 ("slot", string("head")),
                 ("equip_sound", string("minecraft:item.armor.equip_turtle")),
-                // Original wearable assets remain unavailable.
-                ("asset_id", string("minecraft:iron")),
+                (
+                    "asset_id",
+                    string(if cfg!(feature = "release-armor") {
+                        "alexsmobs:moose_headgear"
+                    } else {
+                        "minecraft:iron"
+                    }),
+                ),
             ]),
         ),
     ])
@@ -757,12 +782,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
-    if context.item == "minecraft:wheat" {
-        let result = super::pack3_elephant::use_charge(context);
-        if result != UseResult::Pass {
-            return result;
-        }
-    }
     if context.item == super::pack6j_items::LOCATOR {
         return super::pack6j_items::use_locator(context);
     }
@@ -808,6 +827,78 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::boots_expiry_due;
+
+    #[test]
+    fn release_materials_use_type_ordinals_instead_of_equipment_slots() {
+        use super::{
+            Value, components, frost_helmet_components, moose_headgear_components, shell_components,
+        };
+        for (item, duration) in [
+            (components(), 198),
+            (shell_components(), 455),
+            (frost_helmet_components(), 117),
+            (moose_headgear_components(), 247),
+        ] {
+            let Value::Compound(fields) = item else {
+                panic!("missing armor components");
+            };
+            assert_eq!(fields["minecraft:max_damage"], Value::Int(duration));
+        }
+    }
+
+    #[test]
+    fn boots_use_the_worn_mesh_only_in_the_release_pack() {
+        use super::{BOOTS, Value, components, string};
+        let Value::Compound(fields) = components() else {
+            panic!()
+        };
+        let Value::Compound(eq) = &fields["minecraft:equippable"] else {
+            panic!()
+        };
+        assert_eq!(eq["slot"], string("feet"));
+        let asset = if cfg!(feature = "release-armor") {
+            BOOTS
+        } else {
+            "minecraft:iron"
+        };
+        assert_eq!(eq["asset_id"], string(asset));
+    }
+
+    #[test]
+    fn headgear_uses_the_packaged_equipment_layers_only_when_available() {
+        use super::{Value, frost_helmet_components, moose_headgear_components, shell_components};
+        for (item, asset, fallback) in [
+            (
+                shell_components(),
+                "alexsmobs:spiked_turtle_shell",
+                "minecraft:turtle_scute",
+            ),
+            (
+                frost_helmet_components(),
+                "alexsmobs:froststalker_helmet",
+                "minecraft:iron",
+            ),
+            (
+                moose_headgear_components(),
+                "alexsmobs:moose_headgear",
+                "minecraft:iron",
+            ),
+        ] {
+            let Value::Compound(fields) = item else {
+                panic!()
+            };
+            let Value::Compound(eq) = &fields["minecraft:equippable"] else {
+                panic!()
+            };
+            assert_eq!(eq["slot"], super::string("head"));
+            let expected = if cfg!(feature = "release-armor") {
+                asset
+            } else {
+                fallback
+            };
+            assert_eq!(eq["asset_id"], super::string(expected));
+        }
+    }
 
     #[test]
     fn roadrunner_bonus_expires_on_each_wearers_age() {

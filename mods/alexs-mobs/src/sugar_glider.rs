@@ -268,11 +268,6 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 pub fn hurt_allowed(damage: &str) -> bool {
     !matches!(damage, "minecraft:fall" | "minecraft:in_wall")
 }
-fn death(_: World<'_>, mob: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(mob);
-    }
-}
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
@@ -831,7 +826,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     ] {
         e.require_extension(ext)?;
     }
-    mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     mob_ai::require_goal_control()?;
@@ -879,7 +873,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         super::spawn_rule,
     )?;
-    m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     ai.replace_goals(reg, KIND)?;

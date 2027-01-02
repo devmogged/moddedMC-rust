@@ -88,6 +88,54 @@ impl LookRule {
 #[derive(Clone, Copy)]
 pub struct BlockPlacement(&'static abi::BlockPlacementV1);
 
+/// Whether an extruded UP support face covers vanilla SupportType.RIGID's two-sixteenths
+/// outer rim. A center post does not count, and the center itself may be empty.
+/// Pass the output of `World::support_face_shape(pos, 1)`, not raw collision or outline shapes.
+pub fn covers_rigid_top_rim(face: &[super::CollisionBox]) -> bool {
+    [
+        [0.0, 0.125, 0.0, 1.0],
+        [0.875, 1.0, 0.0, 1.0],
+        [0.125, 0.875, 0.0, 0.125],
+        [0.125, 0.875, 0.875, 1.0],
+    ]
+    .into_iter()
+    .all(|region| covers_region(face, region))
+}
+
+/// Break the rectangle into strips at the actual voxel boundaries. A strip
+/// is supported only when its Z intervals join across the entire required rim.
+fn covers_region(face: &[super::CollisionBox], [xmin, xmax, zmin, zmax]: [f64; 4]) -> bool {
+    let mut edges = vec![xmin, xmax];
+    for bounds in face {
+        if bounds.max[2] > zmin && bounds.min[2] < zmax {
+            edges.extend([
+                bounds.min[0].clamp(xmin, xmax),
+                bounds.max[0].clamp(xmin, xmax),
+            ]);
+        }
+    }
+    edges.sort_unstable_by(f64::total_cmp);
+    edges.dedup();
+    edges.windows(2).all(|strip| {
+        let mut reached = zmin;
+        while reached < zmax {
+            let next = face
+                .iter()
+                .filter(|bounds| {
+                    bounds.min[0] <= strip[0]
+                        && bounds.max[0] >= strip[1]
+                        && bounds.min[2] <= reached
+                })
+                .fold(reached, |next, bounds| next.max(bounds.max[2]));
+            if next <= reached {
+                return false;
+            }
+            reached = next;
+        }
+        true
+    })
+}
+
 pub struct Context<'a> {
     pub world: World<'a>,
     pub hit: abi::PlacementContext,

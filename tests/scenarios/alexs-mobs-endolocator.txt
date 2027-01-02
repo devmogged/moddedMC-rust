@@ -1,0 +1,58 @@
+# ItemEcholocator.use (1.22.9): prefer the nearest frame in 3D to the stronghold.
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+# The eyed frame south is closer than the empty frame east, regardless of aim.
+cmd setblock 1038 185 1026 minecraft:end_portal_frame[facing=west,eye=false]
+cmd setblock 1028 185 1034 minecraft:end_portal_frame[facing=north,eye=true]
+await-cmd 5 ^Test passed && execute if block 1028 185 1034 minecraft:end_portal_frame[eye=true] if block 1038 185 1026 minecraft:end_portal_frame[eye=false]
+cmd item replace entity keeper hotbar.0 with alexsmobs:endolocator
+bot expect inventory-within 20 slot 36 alexsmobs:endolocator 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot look 180 0
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 12t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:cachalot_echo,x=1028.5,y=185.7,z=1031,distance=..1]
+await-cmd 5 following entity data: 1$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:damage"
+# EntityCachalotEcho.tick discards at age > 100. The shot starts at 15,
+# travels through the frame and remains alive on the 85th world tick.
+cmd tick sprint 73t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:cachalot_echo,x=1028,y=184.6,z=1049.4,distance=..1]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:cachalot_echo]
+# Replace both targets. The vertical limit is inclusive, and creative costs no wear.
+cmd setblock 1038 185 1026 minecraft:air
+cmd setblock 1028 185 1034 minecraft:air
+cmd setblock 1028 313 1026 minecraft:end_portal_frame[facing=east,eye=false]
+await-cmd 5 ^Test passed && execute if block 1028 313 1026 minecraft:end_portal_frame[eye=false]
+cmd gamemode creative keeper
+await-cmd 5 ^Test passed && execute if entity @a[name=keeper,gamemode=creative]
+bot use-item main
+await-all 10 \[bot\] did: use-item main && \[bot\] sound: alexsmobs:cachalot_whale_click
+cmd tick sprint 12t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:cachalot_echo,x=1028.5,y=190.5,z=1026.5,distance=..1]
+await-cmd 5 following entity data: 1$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:damage"
+# Two equally near frames. Vanilla iterates chunks in rows, X then Z.
+cmd tick sprint 74t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:cachalot_echo]
+cmd setblock 1028 313 1026 minecraft:air
+cmd forceload add 988 1026
+cmd forceload add 1028 1066
+await-cmd 25 ^Test passed && execute if loaded 988 185 1026 if loaded 1028 185 1066
+cmd setblock 988 185 1026 minecraft:end_portal_frame[facing=south,eye=true]
+cmd setblock 1028 185 1066 minecraft:end_portal_frame[facing=south,eye=true]
+await-cmd 5 ^Test passed && execute if block 988 185 1026 minecraft:end_portal_frame if block 1028 185 1066 minecraft:end_portal_frame
+bot use-item main
+await-all 10 \[bot\] did: use-item main && \[bot\] sound: alexsmobs:cachalot_whale_click
+cmd tick sprint 12t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:cachalot_echo,x=1023.7,y=185.9,z=1026.5,distance=..1]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

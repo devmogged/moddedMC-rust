@@ -1,0 +1,66 @@
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":3}
+client wait_chunks
+client-step 6 key_press {"mapping":"key.togglePerspective","ticks":1}
+client-step 6 key_press {"mapping":"key.togglePerspective","ticks":1}
+cmd item replace entity TestClient armor.chest with alexsmobs:crocodile_chestplate
+cmd item replace entity TestClient armor.legs with alexsmobs:centipede_leggings
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{chest:{id:"alexsmobs:crocodile_chestplate"},legs:{id:"alexsmobs:centipede_leggings"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-crocodile-centipede","hide_hud":true}
+cmd item replace entity TestClient armor.legs with alexsmobs:emu_leggings
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{legs:{id:"alexsmobs:emu_leggings"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-crocodile-emu","hide_hud":true}
+cmd item replace entity TestClient armor.head with alexsmobs:fedora
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexsmobs:fedora"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-fedora","hide_hud":true}
+cmd item replace entity TestClient armor.head with alexsmobs:sombrero
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexsmobs:sombrero"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-sombrero","hide_hud":true}
+cmd item replace entity TestClient armor.head with alexsmobs:moose_headgear
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexsmobs:moose_headgear"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-moose-headgear","hide_hud":true}
+cmd item replace entity TestClient armor.head with alexsmobs:spiked_turtle_shell
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexsmobs:spiked_turtle_shell"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-spiked-turtle-shell","hide_hud":true}
+cmd item replace entity TestClient armor.head with alexsmobs:froststalker_helmet
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexsmobs:froststalker_helmet"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-froststalker-helmet","hide_hud":true}
+cmd item replace entity TestClient armor.feet with alexsmobs:roadrunner_boots
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{feet:{id:"alexsmobs:roadrunner_boots"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-roadrunner-boots","hide_hud":true}
+cmd item replace entity TestClient armor.feet with minecraft:iron_boots
+cmd item replace entity TestClient armor.head with minecraft:iron_helmet
+cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
+cmd item replace entity TestClient armor.legs with minecraft:leather_leggings
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"alex-vanilla-armor-control","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

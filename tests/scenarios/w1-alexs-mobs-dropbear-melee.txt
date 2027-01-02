@@ -7,6 +7,7 @@ cmd gamerule minecraft:spawn_mobs false
 cmd gamemode creative tester
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1019 104 1019 if loaded 1019 104 1031 if loaded 1031 104 1019 if loaded 1031 104 1031
 cmd fill 1019 104 1019 1031 104 1031 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1019 105 1019 1031 110 1031 minecraft:air
@@ -14,7 +15,9 @@ await 15 Successfully filled|No blocks were filled
 cmd tick freeze
 bot hotbar 0
 cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_dropbear
+await-cmd 5 following entity data: "alexsmobs:spawn_egg_dropbear"$ && data get entity tester Inventory[{Slot:0b}].id
 bot use 1024 104 1026 up
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:dropbear"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1]
 cmd tag @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:dropbear"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] add dropbear_fixture
 await 5 Added tag
 cmd tick step 20

@@ -388,6 +388,28 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+fn publish_rig(world: World<'_>, mob: Entity<'_>, s: &State) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            mob,
+            s.pose(),
+            match s.variant {
+                1 => "1",
+                2 => "2",
+                _ => "0",
+            },
+        );
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, mob: Entity<'_>) {
+    // State::load rolls a spawn coat when missing. A presentation-only
+    // callback must not consume that roll repeatedly or write gameplay state.
+    let state = crate::read_mob_state(mob).unwrap_or_default();
+    publish_rig(world, mob, &state);
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else {
         return;
@@ -450,18 +472,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.ambient = 0;
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            mob,
-            s.pose(),
-            match s.variant {
-                1 => "1",
-                2 => "2",
-                _ => "0",
-            },
-        );
-    }
+    publish_rig(world, mob, &s);
     s.advance();
     s.save(mob);
 }
@@ -565,11 +576,6 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         )
     })
 }
-fn death(_: World<'_>, mob: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(mob);
-    }
-}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
     for ext in [
@@ -591,7 +597,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     }
     entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     mobs::require_presentation()?;
-    mobs::require_loot()?;
     stacks::require()?.require_pickup()?;
     stacks::require()?.require_damage()?;
     effects::require()?.require_mob_sounds()?;
@@ -656,7 +661,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     super::release_goals::register(reg, KIND)?;
     m.on_bred(reg, KIND, bred)?;
-    m.on_death(reg, KIND, death)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     interaction::require()
         .map_err(missing)?

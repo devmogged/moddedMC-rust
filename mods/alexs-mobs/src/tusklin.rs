@@ -929,6 +929,25 @@ fn spawned(_: World<'_>, mob: Entity<'_>, _: u8, _: u64, claimed: bool) -> bool 
     }
     true
 }
+fn tusklin_visual(s: &State, baby: bool) -> (&'static str, &'static str) {
+    let pose = match s.animation {
+        Animation::None => "idle",
+        Animation::Fling => "fling",
+        Animation::GoreLeft => "gore_l",
+        Animation::GoreRight => "gore_r",
+        Animation::Rut => "rut",
+        Animation::Buck => "buck",
+    };
+    let variant = match (baby, s.saddled, s.shoes) {
+        (true, _, _) => "calf",
+        (false, false, false) => "base",
+        (false, true, false) => "saddle",
+        (false, false, true) => "shoes",
+        (false, true, true) => "both",
+    };
+    (pose, variant)
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Ok(es)) = (mob_ai::require(), entities::require()) else {
         return;
@@ -956,6 +975,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     ridden_tick(world, mob, &mut s);
     rut_tick(world, mob, &mut s);
+    if let Ok(p) = mobs::require_presentation() {
+        let baby = mobs::require()
+            .ok()
+            .and_then(|m| m.age(mob))
+            .is_some_and(|age| age < 0);
+        let (pose, variant) = tusklin_visual(&s, baby);
+        p.set(world, mob, pose, variant);
+    }
     // The release persists PassiveTicks but never decrements it.
     s.save(mob);
 }
@@ -1111,4 +1138,24 @@ fn shoe_defaults() -> super::MobNbt {
             ])),
         ),
     ])
+}
+
+#[cfg(test)]
+mod habitat_tusklin_tests {
+    use super::*;
+
+    #[test]
+    fn gear_does_not_replace_the_attack_pose() {
+        let mut state = State {
+            animation: Animation::GoreLeft,
+            saddled: true,
+            ..Default::default()
+        };
+        assert_eq!(tusklin_visual(&state, false), ("gore_l", "saddle"));
+        state.shoes = true;
+        assert_eq!(tusklin_visual(&state, false), ("gore_l", "both"));
+        state.saddled = false;
+        assert_eq!(tusklin_visual(&state, false), ("gore_l", "shoes"));
+        assert_eq!(tusklin_visual(&state, true), ("gore_l", "calf"));
+    }
 }

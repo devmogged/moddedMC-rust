@@ -1,0 +1,22 @@
+# Original 1.22.9 source-backed SoulVulture rig. Requires the staged MMC.
+# Examine the framebuffer and run check_alex_aerial_motion.py on the report.
+seed 3778
+area -16 144 -16 16 166 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -15 149 -15 15 149 15 minecraft:stone
+cmd fill -15 150 -15 15 163 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":8}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:soul_vulture 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,24010]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000005dca","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:soul_vulture","texture":"alexsmobs:textures/entity/soul_vulture/soul_vulture.png"},"ranges":{"shadow_radius":[0.298,0.302]}}
+client-step 7 entity_presentation {"entity":"00000000-0000-0000-0000-000000005dca","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:soul_vulture","texture":"alexsmobs:textures/entity/soul_vulture/soul_vulture.png"},"ranges":{"shadow_radius":[0.298,0.302]}}
+client-step 11 entity_presentation {"entity":"00000000-0000-0000-0000-000000005dca","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:soul_vulture","texture":"alexsmobs:textures/entity/soul_vulture/soul_vulture.png"},"ranges":{"shadow_radius":[0.298,0.302]}}
+client screenshot {"name":"aerial-soul-vulture","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -43,7 +43,7 @@ bot hotbar 0
 bot use-item main
 wait 1
 await-cmd 10 Armor for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:armor get
-await-cmd 10 Test passed && execute if items entity tester armor.feet alexsmobs:roadrunner_boots
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={equipment:{feet:{id:"alexsmobs:roadrunner_boots"}}}]
 cmd item replace entity tester armor.feet with minecraft:air
 await-cmd 10 Armor for entity tester is 0(?:\.0+)?$ && attribute tester minecraft:armor get
 reject (?i)panic|panicked|\[bot\] error

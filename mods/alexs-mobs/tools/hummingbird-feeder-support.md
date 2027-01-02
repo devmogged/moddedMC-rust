@@ -1,0 +1,11 @@
+# Hummingbird feeder attachment
+
+The [1.22.9 block](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/block/BlockHummingbirdFeeder.java#L56-L70) tries the top or bottom of its placement cell. It needs support at the **center** of that neighbor’s face, not a full solid face. With neither support, it returns no block. Its [shape update](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/block/BlockHummingbirdFeeder.java#L115-L131) checks only the attached side.
+
+**Before:** a Survival player clicked the side of a stone block with air above and below the target cell. The native package placed a floating feeder and spent one of five marked items.
+
+**After:** the existing native placement interface rejects that interaction before charging. A fence top supports a standing feeder; a stone ceiling supports a hanging one. When both supports exist, clicking the floor or the ceiling picks the matching attachment. A water source produces a waterlogged feeder; flowing water does not. The marks and counts survive restart. An unrelated neighbor change leaves the hanging feeder alone. Removing the actual ceiling produces exactly one feeder item and leaves the other feeders and the player’s inventory alone.
+
+[Attachment scenario](../../../tests/scenarios/alexs-mobs-feeder-support.txt): 43 checks, two boots. [Filling and sipping scenario](../../../tests/scenarios/w1-alexs-mobs-feeder.txt): 22 checks on both packages, including one returned bottle, unchanged Creative payment, and a live hummingbird completing its sip. That older fixture now waits for real inventory updates and uses a small flight pen: it tests the 56-tick dwell, not open-air navigation. Before the pen, the bird remembered a feeder but the timed sip was not observed. All 55 Alex’s Mobs Rust tests passed.
+
+Both native packages ran on the official Linux host and bot from `db18e26a` (engine `e6802932`). Package SHA-256 before: `fd2d95eedb799d1bfbec391f82d998f1d0a8764d51cbec28f195fba9c7f1d6da`; after: `6b8db322428dcdca193502927b5a728209c1b1b994e1b5dc58ee2c8c50df72d4`. No new engine hook, original artwork, or graphical acceptance is claimed.

@@ -1,0 +1,15 @@
+# EntityLobster.saveToBucketTag/loadFromBucketTag: rare white lobster must not reroll.
+# Seed variant 5 (one in ~100,000 naturally); use actual Survival clicks for both transfers.
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-lobster-bucket-arena
+cmd summon alexsmobs:lobster 1025.5 105 1027.5 {NoAI:1b,PersistenceRequired:1b,Health:4f,CustomName:{text:"Pearl"},data:{"alexsmobs:lobster_variant":{variant:5b}}}
+steps alexs-mobs-lobster-fill-bucket
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
+start
+steps alexs-mobs-lobster-release-bucket
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

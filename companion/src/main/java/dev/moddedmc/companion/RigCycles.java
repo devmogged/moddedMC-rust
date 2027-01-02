@@ -68,7 +68,7 @@ final class RigCycles {
                 case PITCH -> part.xRot = addFinite(part.xRot, delta);
                 case YAW -> part.yRot = addFinite(part.yRot, delta);
                 case ROLL -> part.zRot = addFinite(part.zRot, delta);
-                case BOUNCE_Y -> part.y = addFinite(part.y, delta);
+                case BOUNCE_Y, SINE_Y -> part.y = addFinite(part.y, delta);
             }
         }
     }

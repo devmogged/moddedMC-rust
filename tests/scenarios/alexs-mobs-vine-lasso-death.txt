@@ -1,0 +1,15 @@
+# Launch a Vine Lasso from the actual hand, without injecting a tether.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+steps alexs-mobs-lasso-offhand
+cmd kill @e[tag=tether]
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute unless entity @e[tag=tether]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:vine_lasso",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:vine_lasso] unless data entity keeper Inventory[{id:"alexsmobs:vine_lasso"}]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

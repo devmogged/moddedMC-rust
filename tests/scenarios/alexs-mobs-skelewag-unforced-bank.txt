@@ -1,0 +1,43 @@
+# Flat dry shore: the fish chooses its own attack and path to a real dolphin.
+# The stationary non-prey pig is the independent control. No actor movement,
+# damage, attack clock, land progress, wet flag or fish target is forced.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+botstart witness
+await 40 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 1036.5 194 1030.5
+await-cmd 30 ^Test passed && execute if loaded 1024 183 1024 if loaded 1038 184 1038
+cmd fill 1024 183 1024 1039 189 1039 minecraft:stone
+cmd fill 1026 184 1025 1037 187 1030 minecraft:air
+cmd fill 1026 184 1033 1037 187 1037 minecraft:air
+cmd fill 1030 184 1025 1030 184 1030 minecraft:stone_pressure_plate
+cmd fill 1030 184 1033 1030 184 1037 minecraft:stone_pressure_plate
+cmd fill 1026 184 1025 1029 184 1030 minecraft:water
+cmd fill 1026 184 1033 1029 184 1037 minecraft:water
+await-cmd 20 ^Test passed && execute if block 1027 184 1028 minecraft:water[level=0] if block 1027 184 1035 minecraft:water[level=0] if block 1031 184 1028 minecraft:air if block 1035 183 1028 minecraft:stone if block 1035 184 1028 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:skelewag 1027.5 184.0 1028.5 {PersistenceRequired:1b,Tags:["BankFish"]}
+cmd summon alexsmobs:skelewag 1027.5 184.0 1035.5 {PersistenceRequired:1b,Tags:["BankControl"]}
+cmd summon minecraft:dolphin 1035.5 184.0 1028.5 {PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Air:300s,Health:10f,Tags:["BankDolphin"]}
+cmd summon minecraft:pig 1035.5 184.0 1035.5 {PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Health:10f,Tags:["BankPig"]}
+await-cmd 8 ^Test passed && execute as @e[tag=BankFish,limit=1] at @s if block ~ ~ ~ minecraft:water[level=0] if entity @e[type=minecraft:dolphin,tag=BankDolphin,distance=7..9,nbt={Health:10f}]
+await-cmd 8 ^Test passed && execute as @e[tag=BankControl,limit=1] at @s if block ~ ~ ~ minecraft:water[level=0] if entity @e[type=minecraft:pig,tag=BankPig,distance=7..9,nbt={Health:10f}]
+cmd tick rate 10
+cmd tick unfreeze
+await 15 The game is running normally
+await-cmd 16 (?i)goals alexsmobs:skelewag .*running=\[[^\]]*custom:1397424130[^\]]*\].*navigating=true destination=1035,18[45],1028 && moddedmc goals alexsmobs:skelewag
+await-cmd 24 ^Test passed && execute as @e[tag=BankFish,x=1032,y=183,z=1025,dx=5,dy=3,dz=5,limit=1] at @s if block ~ ~ ~ minecraft:air if block ~ ~-1 ~ minecraft:stone
+await-cmd 12 ^Test passed && execute if entity @e[tag=BankDolphin] unless entity @e[tag=BankDolphin,nbt={Health:10f}] if entity @e[tag=BankPig,nbt={Health:10f}]
+await-cmd 10 ^Test passed && execute as @e[tag=BankDolphin,limit=1] on attacker if entity @s[type=alexsmobs:skelewag,tag=BankFish]
+await-cmd 20 34b, 108b, 97b, 110b, 100b, 95b, 112b, 114b, 111b, 103b, 114b, 101b, 115b, 115b, 34b, 58b, 53b && data get entity @e[tag=BankFish,limit=1] data.moddedmc.state
+cmd tick freeze
+await 12 The game is frozen
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

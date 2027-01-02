@@ -311,6 +311,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     s.chain.ensure(world, mob, worm_parts::BONE);
+    worm_parts::serpent_rigs::bone_head(world, mob);
     s.jump = s.jump.saturating_sub(1);
     s.attack = s.attack.saturating_sub(1);
     let p = pos(v.position);

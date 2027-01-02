@@ -54,6 +54,7 @@ import java.io.IOException;
 import javax.imageio.ImageIO;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 
 /** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
 public final class Testkit implements FabricClientGameTest {
@@ -477,10 +478,10 @@ public final class Testkit implements FabricClientGameTest {
         var child = parent.getChildAt(x, y).orElse(null);
         return child == widget || child instanceof ContainerEventHandler nested && reachesWidget(nested, widget, x, y);
     }
-    private static boolean clickableWidget(Screen screen, AbstractWidget widget) {
+    private static boolean clickableWidget(Minecraft mc, Screen screen, AbstractWidget widget) {
         int x = widget.getX() + widget.getWidth() / 2, y = widget.getY() + widget.getHeight() / 2;
         return widget.active && x >= 0 && y >= 0 && x < screen.width && y < screen.height
-            && reachesWidget(screen, widget, x, y);
+            && withMouseAt(mc, x, y, () -> reachesWidget(screen, widget, x, y));
     }
     private static <T> JsonObject readTag(Registry<T> registry, Identifier tag, JsonObject args) {
         var named = registry.get(TagKey.create(registry.key(), tag))
@@ -561,7 +562,7 @@ public final class Testkit implements FabricClientGameTest {
                     var widget = matches.getFirst();
                     var tooltip = ((WidgetTooltipAccess) widget).testkitTooltip().get();
                     info.add("button", Wire.object("label", widget.getMessage().getString(),
-                        "active", widget.active, "clickable", clickableWidget(screen, widget),
+                        "active", widget.active, "clickable", clickableWidget(mc, screen, widget),
                         "text_fits", mc.font.width(widget.getMessage()) <= widget.getWidth() - 4,
                         "tooltip", tooltip == null ? null : net.minecraft.network.chat.CommonComponents.joinLines(((TooltipTextAccess) tooltip).testkitMessages()).getString()));
                 }
@@ -686,16 +687,26 @@ public final class Testkit implements FabricClientGameTest {
         mouse.testkitYpos(y * window.getScreenHeight() / window.getGuiScaledHeight());
     }
 
-    private static boolean clickScreen(Minecraft mc, Screen screen, MouseButtonEvent press, MouseButtonEvent release) {
-        // In 26.4 container slots hit-test the live pointer and input type, even on button events.
-        // Scope both to this gesture in the isolated client. No SDL cursor or focus changes.
+    // In 26.4 the active input device affects hit testing. Probe the same
+    // mouse context as the click itself, including after keyboard navigation.
+    private static boolean withMouseAt(Minecraft mc, double x, double y, BooleanSupplier action) {
         var mouse = (MousePositionAccess) mc.mouseHandler;
         var input = (MouseInputAccess) mc;
         double oldX = mouse.testkitGetXpos(), oldY = mouse.testkitGetYpos();
         var oldType = mc.getLastInputType();
         try {
             input.testkitInputType(InputType.MOUSE);
-            positionPointer(mc, press.x(), press.y());
+            positionPointer(mc, x, y);
+            return action.getAsBoolean();
+        } finally {
+            mouse.testkitXpos(oldX);
+            mouse.testkitYpos(oldY);
+            input.testkitInputType(oldType);
+        }
+    }
+
+    private static boolean clickScreen(Minecraft mc, Screen screen, MouseButtonEvent press, MouseButtonEvent release) {
+        return withMouseAt(mc, press.x(), press.y(), () -> {
             boolean accepted = screen.mouseClicked(press, false);
             try {
                 if (release != press) {
@@ -705,11 +716,7 @@ public final class Testkit implements FabricClientGameTest {
                 }
             } finally { screen.mouseReleased(release); }
             return accepted;
-        } finally {
-            mouse.testkitXpos(oldX);
-            mouse.testkitYpos(oldY);
-            input.testkitInputType(oldType);
-        }
+        });
     }
 
     private JsonObject slotClick(Wire.Request r) {
@@ -2340,7 +2347,7 @@ public final class Testkit implements FabricClientGameTest {
                     if (a.has("label")) {
                         String label = Wire.string(a, "label");
                         var widgets = namedWidgets(screen, label).stream()
-                            .filter(w -> clickableWidget(screen, w))
+                            .filter(w -> clickableWidget(mc, screen, w))
                             .toList();
                         if (widgets.size() != 1) throw fail("ASSERTION", "Expected one visible button labeled " + label);
                         var widget = widgets.getFirst();

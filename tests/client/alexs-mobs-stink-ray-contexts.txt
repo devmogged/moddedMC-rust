@@ -1,0 +1,39 @@
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexsmobs:stink_ray[minecraft:damage=3]
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "gui", "expected": "alexsmobs:stink_ray_inventory", "different": "alexsmobs:stink_ray_empty_inventory"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "ground", "expected": "alexsmobs:stink_ray_inventory", "different": "alexsmobs:stink_ray_empty_inventory"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "fixed", "expected": "alexsmobs:stink_ray_inventory", "different": "alexsmobs:stink_ray_empty_inventory"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "firstperson_lefthand", "expected": "alexsmobs:stink_ray_hand", "different": "alexsmobs:stink_ray_empty_hand"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "firstperson_righthand", "expected": "alexsmobs:stink_ray_hand", "different": "alexsmobs:stink_ray_empty_hand"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "thirdperson_lefthand", "expected": "alexsmobs:stink_ray_hand", "different": "alexsmobs:stink_ray_empty_hand"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "thirdperson_righthand", "expected": "alexsmobs:stink_ray_hand", "different": "alexsmobs:stink_ray_empty_hand"}
+client screenshot {"name":"alex-ray-3","hide_hud":false}
+cmd item replace entity TestClient hotbar.1 with alexsmobs:stink_ray[minecraft:damage=4]
+client hotbar_select {"slot":1}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "gui", "expected": "alexsmobs:stink_ray_empty_inventory", "different": "alexsmobs:stink_ray_inventory"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "ground", "expected": "alexsmobs:stink_ray_empty_inventory", "different": "alexsmobs:stink_ray_inventory"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "fixed", "expected": "alexsmobs:stink_ray_empty_inventory", "different": "alexsmobs:stink_ray_inventory"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "firstperson_lefthand", "expected": "alexsmobs:stink_ray_empty_hand", "different": "alexsmobs:stink_ray_hand"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "firstperson_righthand", "expected": "alexsmobs:stink_ray_empty_hand", "different": "alexsmobs:stink_ray_hand"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "thirdperson_lefthand", "expected": "alexsmobs:stink_ray_empty_hand", "different": "alexsmobs:stink_ray_hand"}
+client assert_item_context {"slot": "hand", "item": "alexsmobs:stink_ray", "context": "thirdperson_righthand", "expected": "alexsmobs:stink_ray_empty_hand", "different": "alexsmobs:stink_ray_hand"}
+client screenshot {"name":"alex-ray-4","hide_hud":false}
+client assert_no_render_errors
+client disconnect
+stop

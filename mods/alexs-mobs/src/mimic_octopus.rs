@@ -13,6 +13,28 @@ use moddedmc_api::{
 
 pub(super) const STATE: &str = "alexsmobs:mimic_octopus";
 
+// ServerEvents.onLivingDamageEvent (1.22.9) checks the causing entity,
+// not the direct projectile. Only an exact match vetoes the hit; ordinary
+// environmental damage and players other than the pet's owner are unaffected.
+pub(super) fn player_hurt_allowed(world: World<'_>, player: Entity<'_>) -> bool {
+    let Some((attacker, _)) = mob_ai::require().ok().and_then(|ai| ai.damage_source()) else {
+        return true;
+    };
+    if attacker < 0 || attacker == player.id() {
+        return true;
+    }
+    let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
+        return true;
+    };
+    es.with_entity(world, attacker, |mob| {
+        m.kind(mob) != Some(OCTOPUS)
+            || State::load(mob)
+                .owner
+                .is_none_or(|id| m.uuid(player) != Some(id))
+    })
+    .unwrap_or(true)
+}
+
 pub(super) fn bucket_released(mob: Entity<'_>) {
     let mut state = State::load(mob);
     state.air = 300;
@@ -730,14 +752,26 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else if !attack(world, mob, &mut s, v.position, immersed) && s.command == 1 {
         items::follow(world, mob, s.owner, 5.);
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            mob,
-            if s.sitting { "sitting" } else { "" },
-            s.block.as_deref().unwrap_or(s.form.name()),
-        );
-    }
+    let ground = !immersed || (v.on_ground && s.form != Form::Guardian);
+    let pose = if s.sitting {
+        "sitting"
+    } else if s.form == Form::Guardian && immersed {
+        "guardian"
+    } else if ground && s.form == Form::Creeper {
+        "creeper_ground"
+    } else if !ground {
+        "swim"
+    } else {
+        ""
+    };
+    super::marine_rigs::publish(world, mob, pose, s.form.name());
+    let layer = if s.form == Form::Overlay {
+        // The companion cannot reproduce arbitrary mimicked-block tint.
+        ""
+    } else {
+        s.form.name()
+    };
+    super::marine_rigs::overlay(world, mob, layer);
     s.save(mob);
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -782,6 +816,14 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         } else {
             return UseResult::Pass;
         }
+    } else if id == "minecraft:water_bucket" {
+        // EntityMimicOctopus.mobInteract permits any player to bucket a tamed
+        // octopus. A pass on a wild one would let the cod carrier be caught.
+        return if tame {
+            UseResult::Pass
+        } else {
+            UseResult::Fail
+        };
     } else if tame && s.moist < 24000 && items::tagged("alexsmobs:mimic_octopus_moisturizes", &id) {
         s.moist = 48000;
         consume = true;
@@ -802,10 +844,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     } else if tame
         && s.owner == mobs.uuid(player)
         && !click.sneaking
-        && !matches!(
-            id.as_str(),
-            "minecraft:water_bucket" | "minecraft:bucket" | "minecraft:name_tag"
-        )
+        && !matches!(id.as_str(), "minecraft:bucket" | "minecraft:name_tag")
     {
         s.command = (s.command + 1) % 3;
         s.sitting = s.command == 2;
@@ -824,6 +863,9 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     effects::require()
         .and_then(|fx| fx.require_custom_explosion())
         .map_err(|_| RegistrationError::InvalidDefinition)?;
+    mob_ai::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_hurt(reg, "minecraft:player", super::hurt_veto)?;
     items::register_lifecycle(reg, OCTOPUS)
 }
 

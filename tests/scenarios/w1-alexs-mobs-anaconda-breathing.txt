@@ -1,0 +1,32 @@
+# Both EntityAnaconda and EntityAnacondaPart breathe underwater in 1.22.9.
+# Submerge a complete snake and an ordinary ocelot past the first drowning hit.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+botstart observer
+await 30 \[bot\] joined as observer
+bot physics manual
+cmd gamemode spectator observer
+cmd tp observer 1032.5 190 1032.5
+await-cmd 30 ^Test passed && execute if loaded 1032 184 1032
+cmd fill 1024 184 1024 1039 187 1039 minecraft:stone
+cmd fill 1025 185 1025 1038 186 1038 minecraft:water
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:ocelot 1032.5 185 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:8f,Rotation:[-90f,0f],Tags:["snake"],data:{moddedmc:{mob:"alexsmobs:anaconda"}}}
+cmd summon minecraft:ocelot 1035.5 185 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:8f,Tags:["control"]}
+await-cmd 5 ^Test passed && execute if entity @e[tag=snake,nbt={Health:8f,Air:300s}] if entity @e[tag=control,nbt={Health:8f,Air:300s}]
+cmd tick sprint 10t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed\. Count: 7$ && execute positioned 1032.5 185 1032.5 if entity @e[distance=..7,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+cmd tick sprint 320t
+await 30 commands\.tick\.sprint\.report
+# An ordinary ocelot has taken one two-point hit. The head and all seven parts retain full air.
+await-cmd 5 ^Test passed && execute as @e[tag=control,nbt={Health:6f}] at @s if block ~ ~ ~ minecraft:water
+await-cmd 5 ^Test passed && execute as @e[tag=snake,nbt={Health:8f,Air:300s}] at @s if block ~ ~ ~ minecraft:water
+await-cmd 5 ^Test passed\. Count: 7$ && execute positioned 1032.5 185 1032.5 if entity @e[distance=..7,nbt={Air:300s,data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

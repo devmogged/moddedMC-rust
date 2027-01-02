@@ -903,6 +903,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         motion,
         ..Default::default()
     });
+    super::marine_rigs::whale(world, e, s.albino, s.sleeping, s.beached, s.charge > 0);
     if let Ok(bytes) = serde_json::to_vec(&s) {
         m.set_state(e, &bytes);
     }

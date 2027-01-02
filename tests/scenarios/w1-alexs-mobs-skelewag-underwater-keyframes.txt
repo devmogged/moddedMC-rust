@@ -1,0 +1,57 @@
+# Alex's Mobs 1.22.9 EntitySkelewag.java:143-157, pinned 4733c6f.
+# Start just before keyframes; real damage establishes revenge, not an injected attack target.
+# Two separate underwater lanes; NoAI preserves the scripted clock and prevents goal reselection.
+# This proves landed damage and scope, not natural animation selection or physical knockback.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1055
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd gamemode spectator tester
+cmd tp tester 1036.5 190 1037.5
+await-cmd 35 ^Test passed$ && execute if loaded 1028 185 1032 if loaded 1028 185 1048
+cmd fill 1026 184 1030 1036 189 1035 minecraft:water
+cmd fill 1026 184 1046 1036 189 1051 minecraft:water
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if block 1028 185 1032 minecraft:water if block 1030 186 1032 minecraft:water if block 1028 185 1048 minecraft:water if block 1030 186 1048 minecraft:water if block 1034 185 1048 minecraft:water
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:drowned 1028.5 185 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["SkeleStab"],CustomName:{text:"SkeleStab"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,116b,97b,98b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,54b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:drowned 1028.5 185 1048.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["SkeleSlash"],CustomName:{text:"SkeleSlash"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,108b,97b,115b,104b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,52b,44b,34b,99b,104b,97b,114b,103b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,108b,97b,110b,100b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,117b,114b,116b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["StabTarget"],CustomName:{text:"StabTarget"},Health:10f}
+cmd summon minecraft:pig 1032.85 185 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["StabSide"],CustomName:{text:"StabSide"},Health:10f}
+cmd summon minecraft:pig 1030.5 185 1048.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["SlashTarget"],CustomName:{text:"SlashTarget"},Health:10f}
+cmd summon minecraft:pig 1032.85 185 1049.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["SlashSide"],CustomName:{text:"SlashSide"},Health:10f}
+cmd summon minecraft:pig 1035 185 1048.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["SlashOutside"],CustomName:{text:"SlashOutside"},Health:10f}
+cmd summon minecraft:pig 1027.5 185 1049.55 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["SlashRider"],CustomName:{text:"SlashRider"},Health:10f}
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=alexsmobs:skelewag,tag=SkeleStab] if entity @e[type=alexsmobs:skelewag,tag=SkeleSlash]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=StabTarget,nbt={Health:10f}] if entity @e[tag=StabSide,nbt={Health:10f}] if entity @e[tag=SlashTarget,nbt={Health:10f}] if entity @e[tag=SlashSide,nbt={Health:10f}] if entity @e[tag=SlashOutside,nbt={Health:10f}] if entity @e[tag=SlashRider,nbt={Health:10f}]
+cmd attribute @e[tag=SkeleStab,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=SkeleSlash,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=StabTarget,limit=1] minecraft:knockback_resistance base set 1
+cmd ride @e[tag=SlashRider,limit=1] mount @e[tag=SkeleSlash,limit=1]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=SkeleSlash,limit=1] on passengers if entity @s[tag=SlashRider]
+cmd damage @e[tag=SkeleStab,limit=1] 1 minecraft:mob_attack by @e[tag=StabTarget,limit=1]
+await 8 ^Applied 1 damage to SkeleStab$
+cmd damage @e[tag=SkeleSlash,limit=1] 1 minecraft:mob_attack by @e[tag=SlashTarget,limit=1]
+await 8 ^Applied 1 damage to SkeleSlash$
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 10 34b, 97b, 110b, 105b, 109b, 97b, 116b, 105b, 111b, 110b, 95b, 116b, 105b, 99b, 107b, 34b, 58b, 55b, 44b && data get entity @e[tag=SkeleStab,limit=1] data.moddedmc.state
+await-cmd 10 34b, 97b, 110b, 105b, 109b, 97b, 116b, 105b, 111b, 110b, 95b, 116b, 105b, 99b, 107b, 34b, 58b, 53b, 44b && data get entity @e[tag=SkeleSlash,limit=1] data.moddedmc.state
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=StabTarget,nbt={Health:10f}] if entity @e[tag=StabSide,nbt={Health:10f}] if entity @e[tag=SlashTarget,nbt={Health:10f}] if entity @e[tag=SlashSide,nbt={Health:10f}] if entity @e[tag=SlashOutside,nbt={Health:10f}] if entity @e[tag=SlashRider,nbt={Health:10f}]
+# Confirm the passenger is in the target-centered sweep area, not outside the test.
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute positioned 1028.05 183 1046.05 if entity @e[tag=SlashRider,dx=3.9,dy=3.9,dz=3.9]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 0.5
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=StabTarget,nbt={Health:7f}] if entity @e[tag=StabSide,nbt={Health:10f}]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=SlashTarget,nbt={Health:8.5f}] if entity @e[tag=SlashSide,nbt={Health:8.5f}] if entity @e[tag=SlashOutside,nbt={Health:10f}] if entity @e[tag=SlashRider,nbt={Health:10f}]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute as @e[tag=SkeleSlash,limit=1] on passengers if entity @s[tag=SlashRider]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

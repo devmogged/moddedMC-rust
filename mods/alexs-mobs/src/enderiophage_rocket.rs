@@ -213,6 +213,15 @@ impl Rocket {
 }
 
 pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
+    if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        super::dispenser::clear_thrown(&event);
+        return false;
+    }
+    if event.phase == Phase::Loaded
+        && let Some(view) = event.actor.entity.view()
+    {
+        super::dispenser::draw_thrown(&event, view.position, ITEM);
+    }
     if event.phase != Phase::Tick {
         return false;
     }
@@ -321,8 +330,11 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
             0.95 + super::random(1000) as f32 * 0.0001,
         );
         actor.discard();
-    } else if let Ok(data) = serde_json::to_vec(&rocket) {
-        event.actor.set_data(&data);
+    } else {
+        super::dispenser::draw_thrown(&event, at, ITEM);
+        if let Ok(data) = serde_json::to_vec(&rocket) {
+            event.actor.set_data(&data);
+        }
     }
     false
 }

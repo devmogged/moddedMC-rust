@@ -534,11 +534,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             } else if s.flying {
                 "fly"
             } else {
-                ""
+                "ground"
             },
             if s.mouth > 0 { "mouth_open" } else { "" },
         );
     }
+    super::aerial::potoo(world, mob, s.sleeping, s.mouth_progress, delayed);
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {

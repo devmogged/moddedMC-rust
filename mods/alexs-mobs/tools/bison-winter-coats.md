@@ -1,0 +1,7 @@
+# Fire and natural Bison coats
+
+In [Alex’s Mobs 1.22.9](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityBison.java), a Bison can collect snow while standing in snowfall. When rechecking an existing natural coat, positive fire ticks, immersion or loss of snowfall can clear it. A permanent coat applied by a player is not cleared by that check. The native implementation omitted fire. The fix reads the existing entity fire state only when rechecking a natural coat; it does not change weather timers or make every hit remove snow.
+
+The [two-boot scenario](../../../tests/scenarios/alexs-mobs-bison-winter-coats.txt) used three real Bison in the same high-altitude taiga. Two gained snow naturally; the third was sheltered and then received one snow layer from a Survival player (hand count 2 → 1). After winter weather settled on the new server, the burning natural and player-coated Bison both had 198 fire ticks. The old package incorrectly kept all three coats. The candidate kept the player's permanent coat and the unburned neighbor's natural coat, but cleared the burning animal's natural coat.
+
+Evidence is an isolated native Linux run with the normal source-only mod package, not a GUI or an original-Java comparison. Before package: `525b95fca7874415c8f987e8ae2f8b9f4a70537495348cf6cf324c25535648c4`; after: `6c8ef65d98790cb37fd1c8ff54c2b16a51a1a468f2a7145ae56ec20c3be0658b`. Matching PR-head CI is separate.

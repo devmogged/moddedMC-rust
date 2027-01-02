@@ -9,7 +9,11 @@ import java.util.List;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.GuiRigState;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -69,17 +73,44 @@ final class StandalonePackScreen extends Screen {
     private final HashMap<Identifier, ItemStack> catalogItems = new HashMap<>();
     private byte[] catalogBytes;
 
-    StandalonePackScreen(Identifier id, StandaloneLayout layout, String token, JsonObject state) {
-        super(Component.literal(layout.title()));
+    private final BookView book;
+
+    static void open(Minecraft client, Identifier id, StandaloneLayout layout,
+                     String token, JsonObject state, int indexSpread, int spread) {
+        var data = layout.book() == null ? null : IllustratedBook.read(id, layout.book(), state);
+        if (layout.book() != null && data == null) {
+            Companion.LOGGER.warn("Rejected invalid illustrated screen {}", id);
+            PackScreens.close(token);
+            if (client.gui.screen() instanceof StandalonePackScreen current
+                    && current.matches(id) && current.book != null) client.gui.setScreen(null);
+            return;
+        }
+        client.gui.setScreen(new StandalonePackScreen(id, layout, token, state,
+                data, indexSpread, spread));
+    }
+
+    private StandalonePackScreen(Identifier id, StandaloneLayout layout, String token,
+                                 JsonObject state, IllustratedBook data,
+                                 int indexSpread, int spread) {
+        super(Component.literal(data == null ? layout.title() : data.title()));
         this.id = id;
         this.layout = layout;
         this.tab = layout.tabs().isEmpty() ? "" : layout.tabs().getFirst().key();
-        update(token, state);
+        this.book = data == null ? null : new BookView(data, indexSpread, spread);
+        if (book == null) update(token, state);
+        else {
+            this.token = token;
+            this.state = state;
+        }
     }
 
     boolean matches(Identifier other) { return id.equals(other); }
     boolean hasToken(String other) { return token.equals(other); }
     void update(String token, JsonObject state) {
+        if (book != null) {
+            open(minecraft, id, layout, token, state, book.remembered(), -1);
+            return;
+        }
         this.token = token;
         this.state = state;
         if (layout.plot() != null) {
@@ -113,6 +144,10 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override protected void init() {
+        if (book != null) {
+            book.init();
+            return;
+        }
         left = Math.max(0, (width - layout.width()) / 2);
         top = panelTop();
         var definition = layout.input();
@@ -203,6 +238,10 @@ final class StandalonePackScreen extends Screen {
     }
     @Override public void tick() {
         animationTicks++;
+        if (book != null) {
+            book.tick();
+            return;
+        }
         if (animationTicks % 20 == 0 && layout.plot() != null && layout.plot().explored()) refreshPlot();
         inputVisibility();
         if (waiting || layout.refreshAction() == null || ++ticks < layout.refreshInterval()) return;
@@ -790,6 +829,11 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        if (book != null) {
+            book.draw(graphics);
+            super.extractRenderState(graphics);
+            return;
+        }
         int mx = graphics.mouseX(), my = graphics.mouseY();
         float tick = graphics.partialTicks();
         dialogueFrame();
@@ -956,6 +1000,10 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (book != null) {
+            if (waiting) return true;
+            return super.mouseClicked(event, doubleClick);
+        }
         var map = layout.plot();
         if (event.button() == 1 && terrain != null && map != null && map.explored()
                 && ExploredTerrain.available()
@@ -1052,6 +1100,11 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        if (book != null) {
+            if (!waiting && event.key() == InputConstants.KEY_LEFT) return book.turn(-1);
+            if (!waiting && event.key() == InputConstants.KEY_RIGHT) return book.turn(1);
+            return super.keyPressed(event);
+        }
         boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
         if (enter && layout.form() != null) {
             submitForm();
@@ -1103,6 +1156,10 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        if (book != null) {
+            if (waiting || vertical == 0 || !book.contains(mx, my)) return false;
+            return book.turn(vertical > 0 ? -1 : 1);
+        }
         if (!dialogueComplete()) return true;
         if (layout.dialogue() != null) {
             if (!nameInput() && arrowList() == null && vertical != 0)
@@ -1136,5 +1193,398 @@ final class StandalonePackScreen extends Screen {
             }
         }
         return super.mouseScrolled(mx, my, horizontal, vertical);
+    }
+
+    /** Coordinates remain in the pack's logical space until the final projection. */
+    private final class BookView {
+        private final IllustratedBook data;
+        private final int indexSpread;
+        private final long generation = MobModels.bookGeneration();
+        private final int tint = 0xff000000 | (layout.color() & 0xffffff);
+        private final HashMap<Identifier, ItemStack> icons = new HashMap<>();
+        private final HashMap<String, Identifier> textures = new HashMap<>();
+        private int spread, x0, y0;
+        private float zoom;
+        private boolean opened;
+        private byte[] creative;
+
+        BookView(IllustratedBook data, int indexSpread, int requestedSpread) {
+            this.data = data;
+            this.indexSpread = indexSpread;
+            spread = requestedSpread < 0 ? data.initialSpread(indexSpread)
+                    : Math.clamp(requestedSpread, 0, data.last());
+            for (String name : List.of("book_binding", "book_pages", "widgets")) {
+                textures.put(name, Identifier.fromNamespaceAndPath(id.getNamespace(),
+                        layout.atlases().get(name).texture()));
+            }
+        }
+
+        int remembered() { return data.index() ? spread : indexSpread; }
+        int px(float x) { return x0 + Math.round(x * zoom); }
+        int py(float y) { return y0 + Math.round(y * zoom); }
+        int size(float n) { return Math.max(1, Math.round(n * zoom)); }
+
+        boolean contains(double x, double y) {
+            return x >= x0 && y >= y0 && x < px(390) && y < py(194);
+        }
+
+        int playerTicks() {
+            return minecraft.player == null ? animationTicks : minecraft.player.tickCount;
+        }
+
+        void tick() {
+            if (generation != MobModels.bookGeneration() && !waiting) {
+                var refreshed = StandaloneLayout.load(minecraft, id);
+                if (refreshed == null || refreshed.book() == null) {
+                    onClose();
+                    return;
+                }
+                open(minecraft, id, refreshed, token, state, remembered(), spread);
+            }
+        }
+
+        void init() {
+            zoom = Math.max(1f / 390, Math.min(1f, Math.min(width / 390f, height / 194f)));
+            x0 = (width - size(390)) / 2;
+            y0 = (height - size(192)) / 2;
+            if (y0 + size(194) > height) y0 = Math.max(0, height - size(194));
+
+            if (data.index()) {
+                for (var link : data.links().values()) {
+                    if (link.page() != spread) continue;
+                    var target = data.targets().get(link.key());
+                    if (target == null) continue;
+                    addRenderableWidget(new BookButton(link.x(), link.y(), link.size(), link.size(),
+                            target.title(), link, false, () -> send(target.action())));
+                }
+            }
+            if (spread > 0 || !data.index()) {
+                addRenderableWidget(new BookButton(10, 180, 23, 13,
+                        spread == 0 ? "Index" : "Previous", null, false, () -> turn(-1)));
+            }
+            if (spread < data.last()) {
+                addRenderableWidget(new BookButton(365, 180, 23, 13,
+                        "Next", null, true, () -> turn(1)));
+            }
+            if (!opened) {
+                opened = true;
+                pageSound();
+            }
+        }
+
+        void pageSound() {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
+                    Holder.direct(SoundEvent.createVariableRangeEvent(
+                            Identifier.parse("minecraft:item.book.page_turn"))), 1f, 1f));
+        }
+
+        void send(String action) {
+            if (waiting || action == null || action.isEmpty()
+                    || minecraft.gui.screen() != StandalonePackScreen.this) return;
+            waiting = true;
+            PackScreens.click(token, action, "");
+        }
+
+        boolean turn(int direction) {
+            if (waiting || minecraft.gui.screen() != StandalonePackScreen.this) return false;
+            if (direction < 0 && spread == 0 && !data.index()) {
+                send(data.back());
+                return true;
+            }
+            int next = Math.clamp(spread + direction, 0, data.last());
+            if (next == spread) return false;
+            spread = next;
+            setFocused(null);
+            clearWidgets();
+            init();
+            pageSound();
+            return true;
+        }
+
+        ItemStack stack(Identifier name) {
+            if (name == null) return ItemStack.EMPTY;
+            byte[] current = Companion.creativeCatalog();
+            if (creative != current) {
+                creative = current;
+                icons.clear();
+            }
+            return icons.computeIfAbsent(name, key -> icon(key.toString()));
+        }
+
+        void sprite(GuiGraphicsExtractor g, String atlas, float x, float y,
+                    int u, int v, int w, int h, float scale, int color) {
+            var pose = g.pose();
+            pose.pushMatrix();
+            try {
+                pose.translate(x0 + x * zoom, y0 + y * zoom);
+                pose.scale(scale * zoom);
+                g.blit(GuiPipeline.TEXTURED, textures.get(atlas),
+                        0, 0, u, v, w, h, 256, 256, color);
+            } finally {
+                pose.popMatrix();
+            }
+        }
+
+        void base(GuiGraphicsExtractor g) {
+            var pose = g.pose();
+            pose.pushMatrix();
+            try {
+                pose.translate(x0, y0);
+                pose.scale(zoom);
+                // The complete square sources are stretched over the original
+                // 390 by 320 rectangle, including its transparent lower area.
+                g.blit(GuiPipeline.TEXTURED, textures.get("book_binding"),
+                        0, 0, 0, 0, 390, 320, 390, 320, tint);
+                g.blit(GuiPipeline.TEXTURED, textures.get("book_pages"),
+                        0, 0, 0, 0, 390, 320, 390, 320, -1);
+            } finally {
+                pose.popMatrix();
+            }
+        }
+
+        void prose(GuiGraphicsExtractor g) {
+            var pose = g.pose();
+            pose.pushMatrix();
+            try {
+                pose.translate(x0, y0);
+                pose.scale(zoom);
+                for (var line : data.lines()) {
+                    if (line.page() != spread || line.text().isEmpty()) continue;
+                    g.text(font, line.text(), line.x(), line.y(), 0xff303030, false);
+                }
+                if (spread == 0) {
+                    pose.pushMatrix();
+                    try {
+                        pose.translate(10, 10);
+                        pose.scale(IllustratedBook.titleScale(font.width(data.title())));
+                        g.text(font, data.title(), 0, 0, 0xffbaac98, false);
+                    } finally {
+                        pose.popMatrix();
+                    }
+                }
+            } finally {
+                pose.popMatrix();
+            }
+        }
+
+        void draw(GuiGraphicsExtractor g) {
+            if (generation != MobModels.bookGeneration()) return;
+            base(g);
+            if (px(390) <= x0 || py(194) <= y0) return;
+            g.enableScissor(x0, y0, px(390), py(194));
+            try {
+                prose(g);
+                for (var recipe : data.recipes()) {
+                    var at = recipe.at();
+                    if (at.page() == spread)
+                        sprite(g, "widgets", at.x(), at.y(), 0, 88, 116, 53, at.scale(), -1);
+                }
+                boolean missing = false;
+                boolean rendered = false;
+                for (var portrait : data.entities()) {
+                    var at = portrait.at();
+                    if (at.page() != spread) continue;
+                    float mx = (g.mouseX() - x0) / zoom;
+                    float my = (g.mouseY() - y0) / zoom;
+                    float pitch = portrait.follow()
+                            ? (float) Math.atan((at.y() - my) / 40f) * 20 : 0;
+                    float yaw = portrait.follow()
+                            ? (float) Math.atan((at.x() - mx) / 40f) * 20 : 0;
+                    var rotation = new Quaternionf().rotateZ((float) Math.PI)
+                            .rotateX(radians(pitch - portrait.pitch()))
+                            .rotateY(radians(portrait.yaw()))
+                            .rotateZ(radians(portrait.roll()))
+                            .rotateY(radians(-yaw));
+                    boolean ok = portrait(g, portrait.entity(), portrait.bodyModel(),
+                            0, 0, 390, 194, at.x(), at.y(), 30 * at.scale(), rotation);
+                    missing |= !ok;
+                    rendered |= ok;
+                }
+                if (missing && !rendered) {
+                    var link = data.links().get(data.key());
+                    fallback(g, link == null ? null : link.icon(), data.title(),
+                            25, 42, 138, 100);
+                }
+                for (var recipe : data.recipes())
+                    if (recipe.at().page() == spread) recipe(g, recipe);
+                for (var picture : data.items())
+                    if (picture.at().page() == spread) picture(g, picture);
+            } finally {
+                g.disableScissor();
+            }
+        }
+
+        float radians(float angle) { return (float) Math.toRadians(angle); }
+
+        boolean portrait(GuiGraphicsExtractor g, Identifier kind, int variant,
+                         float x, float y, float w, float h,
+                         float anchorX, float anchorY, float scale, Quaternionf rotation) {
+            if (!data.models().contains(kind)) return false;
+            var pose = data.defaultPoses().get(new IllustratedBook.Preview(kind, variant));
+            if (pose != null) scale *= pose.scale();
+            var frame = MobModels.bookState(kind, variant, playerTicks() + g.partialTicks(),
+                    g.partialTicks(), pose);
+            if (frame == null) return false;
+            int left = px(x), top = py(y), right = px(x + w), bottom = py(y + h);
+            if (right <= left || bottom <= top) return false;
+            int pixels = Math.max(1, Math.round(scale * zoom));
+            var offset = new Vector3f(
+                    (x0 + anchorX * zoom - (left + right) / 2f) / pixels,
+                    (y0 + anchorY * zoom - (top + bottom) / 2f) / pixels, 0);
+            g.enableScissor(left, top, right, bottom);
+            try {
+                g.entity(frame, pixels, offset, rotation, new Quaternionf(),
+                        left, top, right, bottom);
+            } finally {
+                g.disableScissor();
+            }
+            return true;
+        }
+
+        void item(GuiGraphicsExtractor g, ItemStack value, float x, float y, float scale) {
+            if (value.isEmpty()) return;
+            var pose = g.pose();
+            pose.pushMatrix();
+            try {
+                pose.translate(x0 + x * zoom, y0 + y * zoom);
+                pose.scale(scale * zoom);
+                g.item(value, 0, 0);
+                if (value.getCount() > 1) g.itemDecorations(font, value, 0, 0);
+            } finally {
+                pose.popMatrix();
+            }
+        }
+
+        void fallback(GuiGraphicsExtractor g, Identifier icon, String label,
+                      float x, float y, float w, float h) {
+            var value = stack(icon);
+            if (!value.isEmpty()) {
+                float side = Math.min(w, h);
+                item(g, value, x + (w - side) / 2, y + (h - side) / 2, side / 16f);
+                return;
+            }
+            var pose = g.pose();
+            pose.pushMatrix();
+            try {
+                pose.translate(x0 + x * zoom, y0 + y * zoom);
+                pose.scale(zoom);
+                String shortName = font.plainSubstrByWidth(label, Math.max(1, (int) w));
+                g.text(font, shortName, Math.round((w - font.width(shortName)) / 2),
+                        Math.round((h - 9) / 2), 0xff303030, false);
+            } finally {
+                pose.popMatrix();
+            }
+        }
+
+        void picture(GuiGraphicsExtractor g, IllustratedBook.Picture picture) {
+            var at = picture.at();
+            float x = at.x() * at.scale(), y = at.y() * at.scale();
+            if (picture.cycle().isEmpty()) {
+                item(g, stack(picture.item()), x, y, at.scale());
+                return;
+            }
+            var cycle = picture.cycle();
+            var selected = cycle.get(IllustratedBook.cycleIndex(
+                    playerTicks(), picture.period(), cycle.size()));
+            float side = 16 * at.scale();
+            float pitch = (float) Math.atan(g.mouseY() / 40f) * 20;
+            float yaw = (float) Math.atan(-g.mouseX() / 40f) * 45;
+            var rotation = new Quaternionf().rotateX(radians(180 + pitch))
+                    .rotateY(radians(-45 - yaw));
+            if (!portrait(g, selected.entity(), 0, 0, 0, 390, 194,
+                    x + side / 2, y + side, side * selected.scale(), rotation)) {
+                var link = data.links().values().stream()
+                        .filter(v -> v.entity().equals(selected.entity())).findFirst().orElse(null);
+                var target = link == null ? null : data.targets().get(link.key());
+                fallback(g, link == null ? null : link.icon(),
+                        target == null ? data.title() : target.title(), x, y, side, side);
+            }
+        }
+
+        ItemStack ingredient(IllustratedBook.Cell cell) {
+            var choices = cell.choices();
+            if (choices.isEmpty()) return ItemStack.EMPTY;
+            int first = IllustratedBook.cycleIndex(playerTicks(), 20, choices.size());
+            for (int i = 0; i < choices.size(); i++) {
+                var candidate = stack(choices.get((first + i) % choices.size()));
+                if (!candidate.isEmpty()) return candidate;
+            }
+            return ItemStack.EMPTY;
+        }
+
+        void recipe(GuiGraphicsExtractor g, IllustratedBook.Recipe recipe) {
+            var at = recipe.at();
+            float f = at.scale();
+            for (int i = 0; i < recipe.cells().size(); i++) {
+                var value = ingredient(recipe.cells().get(i));
+                if (value.isEmpty()) continue;
+                int x = (int) (at.x() + (i % 3) * 20 * f);
+                int y = (int) (at.y() + (i / 3) * 20 * f);
+                item(g, value, x, y, f);
+            }
+            float s = 1.5f * f;
+            var result = stack(recipe.result());
+            if (!result.isEmpty()) item(g, result.copyWithCount(recipe.count()),
+                    at.x() + 70 * s, at.y() + 10 * s, s);
+        }
+
+        private final class BookButton extends AbstractButton {
+            private final IllustratedBook.Link link;
+            private final Runnable press;
+            private final boolean forward;
+            private final int logicalX, logicalY, createdOn;
+
+            BookButton(int x, int y, int w, int h, String label, IllustratedBook.Link link,
+                       boolean forward, Runnable press) {
+                super(BookView.this.px(x), BookView.this.py(y),
+                        Math.max(1, BookView.this.px(x + w) - BookView.this.px(x)),
+                        Math.max(1, BookView.this.py(y + h) - BookView.this.py(y)),
+                        Component.literal(label));
+                this.logicalX = x;
+                this.logicalY = y;
+                this.link = link;
+                this.forward = forward;
+                this.press = press;
+                this.createdOn = spread;
+                setTooltip(Tooltip.create(getMessage()));
+            }
+
+            @Override public void onPress(InputWithModifiers input) {
+                if (!waiting && createdOn == spread
+                        && StandalonePackScreen.this.children().contains(this)
+                        && generation == MobModels.bookGeneration()) press.run();
+            }
+
+            @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+                defaultButtonNarrationText(output);
+            }
+
+            @Override protected void extractContents(GuiGraphicsExtractor g) {
+                if (generation != MobModels.bookGeneration()) return;
+                boolean hover = isHovered() || isFocused();
+                if (link == null) {
+                    sprite(g, "widgets", logicalX, logicalY, hover ? 23 : 0,
+                            forward ? 0 : 13, 18, 12, 1, hover ? tint : -1);
+                    return;
+                }
+                float f = link.buttonScale();
+                sprite(g, "widgets", link.x(), link.y(), 0, 30, 24, 24, f, -1);
+                int inset = Math.round(4 * f);
+                int end = Math.round(20 * f);
+                float x = link.x() + inset, y = link.y() + inset;
+                float side = end - inset;
+                var rotation = new Quaternionf().rotationXYZ(radians(30), radians(130),
+                        (float) Math.PI);
+                float anchorX = link.x() + f * (11 + (int) (link.dx() * link.scale()));
+                float anchorY = link.y() + f * (22 + (int) (link.dy() * link.scale()));
+                // The original link matrix scales xy before the nested entity scale.
+                if (!portrait(g, link.entity(), 0, x, y, side, side, anchorX, anchorY,
+                        10 * f * f * link.scale(), rotation)) {
+                    fallback(g, link.icon(), getMessage().getString(), x, y, side, side);
+                }
+                sprite(g, "widgets", link.x(), link.y(), hover ? 48 : 24, 30,
+                        24, 24, f, hover ? -1 : tint);
+            }
+        }
     }
 }

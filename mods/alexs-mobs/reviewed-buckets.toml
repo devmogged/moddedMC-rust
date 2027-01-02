@@ -1,0 +1,34 @@
+# Optional review for the 16 live-animal buckets, not the full item registry.
+# Both constructors use stacksTo(1) with no food. The supplier reader checks
+# the IDs and constructors; the defaults below are reviewed, not inferred.
+# With the Forge-capable port_reviewed_items.py reader available, run:
+# python3 scripts/port_reviewed_items.py cache/alexsmobs-1.22.9.jar mods/alexs-mobs/reviewed-buckets.toml
+# Append --verify-items <trusted-mmc-directory> --bin-dir <host-and-bot-directory>
+# to check the installed defaults instead of the release call sites alone.
+sha256 = "16bc5bcc19db9029c24f951346ec71098e6f5b0afef96e61894a2e9407aad37c"
+namespace = "alexsmobs"
+package = "alexs-mobs"
+[wrapper]
+owner = "net/minecraftforge/registries/DeferredRegister"
+method = "register"
+opcode = "INVOKEVIRTUAL"
+item_type = "net/minecraft/world/item/Item"
+[wrapper.forge_constructors]
+"com/github/alexthe666/alexsmobs/item/ItemCosmicCodBucket" = ["cosmic_cod_bucket"]
+"com/github/alexthe666/alexsmobs/item/ItemModFishBucket" = [
+    "lobster_bucket", "blobfish_bucket", "stradpole_bucket", "platypus_bucket",
+    "frilled_shark_bucket", "mimic_octopus_bucket", "terrapin_bucket", "comb_jelly_bucket",
+    "devils_hole_pupfish_bucket", "small_catfish_bucket", "medium_catfish_bucket", "large_catfish_bucket",
+    "flying_fish_bucket", "mudskipper_bucket", "triops_bucket",
+]
+[catalogs."com/github/alexthe666/alexsmobs/item/AMItemRegistry"]
+1 = [
+    "lobster_bucket", "blobfish_bucket", "stradpole_bucket", "platypus_bucket",
+    "frilled_shark_bucket", "mimic_octopus_bucket", "terrapin_bucket", "comb_jelly_bucket", "cosmic_cod_bucket",
+    "devils_hole_pupfish_bucket", "small_catfish_bucket", "medium_catfish_bucket", "large_catfish_bucket",
+    "flying_fish_bucket", "mudskipper_bucket", "triops_bucket",
+]
+[food]
+[damage]
+[enchantability]
+[rarity]

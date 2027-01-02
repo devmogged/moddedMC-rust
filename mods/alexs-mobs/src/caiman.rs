@@ -239,6 +239,47 @@ fn sound(w: World<'_>, at: [f64; 3], id: &str, volume: f32) {
         fx.play_sound(w, at, id, 5, volume, 1.);
     }
 }
+fn publish_rig(
+    w: World<'_>,
+    e: Entity<'_>,
+    bellow: bool,
+    held: bool,
+    sitting: bool,
+    in_water: bool,
+) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            w,
+            e,
+            if bellow {
+                "bellow"
+            } else if held {
+                "hold"
+            } else if sitting && !in_water {
+                "sit"
+            } else if in_water {
+                "swim"
+            } else {
+                ""
+            },
+            "",
+        );
+    }
+}
+
+pub(super) fn publish_no_ai_rig(w: World<'_>, e: Entity<'_>) {
+    // Project only the visual fields. State::default rolls an AI cooldown.
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Visual {
+        bellow: u8,
+        held: bool,
+        sitting: bool,
+    }
+    let s = crate::read_mob_state::<Visual>(e).unwrap_or_default();
+    publish_rig(w, e, s.bellow > 0, s.held, s.sitting, wet(e));
+}
+
 pub fn tick(w: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
         mobs::require(),
@@ -347,24 +388,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
     if in_water {
         e.set_air_supply(300);
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            w,
-            e,
-            if s.bellow > 0 {
-                "bellow"
-            } else if s.held {
-                "hold"
-            } else if s.sitting && !in_water {
-                "sit"
-            } else if in_water {
-                "swim"
-            } else {
-                ""
-            },
-            "",
-        );
-    }
+    publish_rig(w, e, s.bellow > 0, s.held, s.sitting, in_water);
     s.save(e);
     let _ = v;
 }
@@ -703,10 +727,13 @@ fn egg_props(id: &str, egg_block: &str) -> Option<(u32, u32)> {
     let (eggs, hatch) = (read("eggs")?, read("hatch")?);
     ((1..=4).contains(&eggs) && hatch <= 2).then_some((eggs, hatch))
 }
-fn can_grow(ticks: i64, roll: u64) -> bool {
-    let f = (ticks.rem_euclid(24000) as f64 / 24000. - 0.25).rem_euclid(1.);
-    let angle = (2. * f + (1. - (f * std::f64::consts::PI).cos()) / 2.) / 3.;
-    (angle > 0.65 && angle < 0.8) || roll == 0
+fn can_grow(ticks: Option<i64>, random_int: impl FnOnce(i32) -> Option<i32>) -> bool {
+    // BlockReptileEgg.canGrow only draws from the world's random stream outside dawn.
+    ticks.is_some_and(|ticks| {
+        let f = (ticks.rem_euclid(24000) as f64 / 24000. - 0.25).rem_euclid(1.);
+        let angle = (2. * f + (1. - (f * std::f64::consts::PI).cos()) / 2.) / 3.;
+        angle > 0.65 && angle < 0.8
+    }) || random_int(15) == Some(0)
 }
 
 pub(super) fn egg_sound(world: World<'_>, pos: Pos, sound: &str) {
@@ -880,8 +907,7 @@ pub(super) fn hatch_reptile(
     let (Ok(c), Ok(m), Ok(es)) = (content::require(), mobs::require(), entities::require()) else {
         return;
     };
-    let roll = super::random(15);
-    if !w.day_time().map_or(roll == 0, |t| can_grow(t.ticks, roll)) {
+    if !can_grow(w.day_time().map(|t| t.ticks), |bound| w.random_int(bound)) {
         return;
     }
     if !block(w, Pos { y: p.y - 1, ..p }).is_some_and(|s| {
@@ -972,11 +998,6 @@ pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
             || tagged("block", "alexsmobs:caiman_spawns", id)
     })
 }
-fn death(_: World<'_>, e: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(e);
-    }
-}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
     mobs::require_loot()?;
@@ -1043,7 +1064,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.on_death(reg, KIND, death)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
         KIND,
@@ -1104,4 +1124,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("sand"),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::can_grow;
+
+    #[test]
+    fn reptile_eggs_grow_across_dawn_without_a_roll() {
+        for ticks in [21061, 22000, 23999, 0, 361, 46000] {
+            assert!(can_grow(Some(ticks), |_| panic!("unexpected growth roll")));
+        }
+    }
+
+    #[test]
+    fn reptile_eggs_roll_one_in_fifteen_outside_dawn() {
+        for ticks in [362, 6000, 21060] {
+            for roll in 0..15 {
+                let grows = can_grow(Some(ticks), |bound| {
+                    assert_eq!(bound, 15);
+                    Some(roll)
+                });
+                assert_eq!(grows, roll == 0);
+            }
+        }
+    }
 }

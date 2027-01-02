@@ -531,6 +531,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.blue > 0 { "blue" } else { "" },
         );
     }
+    super::aerial::overlay(world, mob, if s.feed > 0 { "shiny" } else { "" });
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {

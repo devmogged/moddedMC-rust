@@ -1,0 +1,50 @@
+# ServerEvents.onLivingSetTargetEvent: Bug Pheromones stop an unprovoked
+# spider in the dark. The very same spider acquires a target when the effect ends.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+# Keep the whole 3x3 interior in melee reach, even if the spider climbs
+# a far corner while the keeper is protected.
+cmd fill 1026 184 1025 1030 187 1029 minecraft:stone hollow
+await-cmd 10 ^Test passed && execute if block 1028 187 1028 minecraft:stone if block 1028 185 1028 minecraft:air
+cmd effect give keeper alexsmobs:bug_pheromones 90 0 true
+await-cmd 5 alexsmobs:bug_pheromones && data get entity keeper active_effects
+cmd summon minecraft:spider 1028.5 185 1028.0 {PersistenceRequired:1b,Tags:["arthropod"]}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:spider,tag=arthropod]
+cmd tick sprint 120t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 following entity data: 20f$ && data get entity keeper Health
+await-cmd 5 alexsmobs:bug_pheromones && data get entity keeper active_effects
+cmd execute as @e[type=minecraft:spider,tag=arthropod] on target run tag @s add targeted
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=keeper,tag=!targeted] if entity @e[type=minecraft:spider,tag=arthropod]
+cmd effect clear keeper alexsmobs:bug_pheromones
+await-cmd 5 ^Test passed && execute unless data entity keeper active_effects[{id:"alexsmobs:bug_pheromones"}]
+cmd tick sprint 120t
+await 45 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed\. Count: 1$ && execute as @e[type=minecraft:spider,tag=arthropod] on target if entity @s[name=keeper]
+await-cmd 8 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && execute as keeper on attacker if entity @s[type=minecraft:spider,tag=arthropod] run data get entity keeper Health
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

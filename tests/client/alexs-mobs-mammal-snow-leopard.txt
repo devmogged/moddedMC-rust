@@ -1,0 +1,36 @@
+# Private original 1.22.9 rig. Inspect the actual submitted model and screenshots.
+# Check report with scripts/check_alex_mammal_motion.py snow_leopard REPORT.json
+seed 3778
+area -14 144 -14 14 165 14
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -12 149 -10 12 149 12 minecraft:stone
+cmd fill -12 150 -10 12 161 12 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4],"yaw":0,"pitch":4}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:snow_leopard -0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,Age:0,UUID:[I;0,0,0,38050],Rotation:[180.0f,0.0f]}
+client-step 14 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094a2","expected":{"custom":true,"renderer":"alexsmobs:snow_leopard","visible":true,"texture":"alexsmobs:textures/entity/snow_leopard.png"},"ranges":{"shadow_radius":[0.399,0.401],"stride_amount":[0,0.01]}}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094a2","expected":{"custom":true,"renderer":"alexsmobs:snow_leopard","visible":true,"texture":"alexsmobs:textures/entity/snow_leopard.png"},"ranges":{"shadow_radius":[0.399,0.401],"stride_amount":[0,0.01]}}
+client screenshot {"name":"mammal-snow-leopard-adult","hide_hud":true}
+# A frozen NoAI carrier ignores impulses. Drive the client walk interpolator by measured displacement.
+cmd tp 00000000-0000-0000-0000-0000000094a2 0.8 150 2.5
+client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094a2","expected":{"custom":true,"renderer":"alexsmobs:snow_leopard","visible":true,"texture":"alexsmobs:textures/entity/snow_leopard.png"},"ranges":{"shadow_radius":[0.399,0.401],"stride_amount":[0.05,2]}}
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094a2","expected":{"custom":true,"renderer":"alexsmobs:snow_leopard","visible":true,"texture":"alexsmobs:textures/entity/snow_leopard.png"},"ranges":{"shadow_radius":[0.399,0.401]}}
+client screenshot {"name":"mammal-snow-leopard-motion","hide_hud":true}
+cmd kill 00000000-0000-0000-0000-0000000094a2
+client-step 24 assert_no_render_errors {}
+cmd summon alexsmobs:snow_leopard 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,Age:-24000,UUID:[I;0,0,0,38051],Rotation:[180.0f,0.0f]}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094a3","expected":{"custom":true,"renderer":"alexsmobs:snow_leopard","visible":true,"texture":"alexsmobs:textures/entity/snow_leopard.png","part_pose.root":[0,24,0,0,0,0,0.5,0.5,0.5]},"ranges":{"shadow_radius":[0.399,0.401]}}
+client screenshot {"name":"mammal-snow-leopard-juvenile","hide_hud":true}
+cmd kill 00000000-0000-0000-0000-0000000094a3
+client-step 24 assert_no_render_errors {}
+cmd summon alexsmobs:snow_leopard 0.5 150 2.5 {NoAI:0b,PersistenceRequired:1b,Age:0,UUID:[I;0,0,0,38052],Rotation:[180.0f,0.0f]}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094a4","expected":{"custom":true,"renderer":"alexsmobs:snow_leopard","visible":true,"texture":"alexsmobs:textures/entity/snow_leopard.png"},"ranges":{"shadow_radius":[0.399,0.401]}}
+client screenshot {"name":"mammal-snow-leopard-normal","hide_hud":true}
+client assert_no_render_errors
+stop

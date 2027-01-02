@@ -1,0 +1,22 @@
+# Local reviewed 1.22.9 rig and original textures required.
+# A completed custom render pass is required before framebuffer capture.
+seed 3778
+area -16 144 -16 16 166 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -15 149 -15 15 149 15 minecraft:stone
+cmd fill -15 150 -15 15 163 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-12],"yaw":0,"pitch":1}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:laviathan 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,37805],Rotation:[135f,0f]}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-0000000093ad","expected":{"custom":true,"renderer":"alexsmobs:laviathan","visible":true,"texture":"alexsmobs:textures/entity/laviathan.png","model_pass.base.part_count":16,"pose":"land","animation":"land","duration_ticks":5,"model_pass.glow.mode":"EMISSIVE","model_pass.glow.correct_type":true,"model_pass.glow.part_count":16,"model_pass.gear.part_count":0,"model_pass.helmet.part_count":0},"ranges":{"shadow_radius":[3.999,4.001]}}
+client camera {"pos":[0.5,150,-12],"yaw":0,"pitch":1}
+client screenshot {"name":"habitat-laviathan","hide_hud":true}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-0000000093ad","expected":{"custom":true,"renderer":"alexsmobs:laviathan","visible":true,"texture":"alexsmobs:textures/entity/laviathan.png","model_pass.base.part_count":16,"pose":"land","animation":"land","duration_ticks":5,"model_pass.glow.mode":"EMISSIVE","model_pass.glow.correct_type":true,"model_pass.glow.part_count":16,"model_pass.gear.part_count":0,"model_pass.helmet.part_count":0},"ranges":{"shadow_radius":[3.999,4.001]}}
+client assert_no_render_errors
+stop

@@ -1,0 +1,105 @@
+# Real Survival use, exact inventory custody and real attachment support.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1026.5 185 1026.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1024 184 1024 if loaded 1039 184 1039
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+cmd tick freeze
+await 15 The game is frozen
+cmd setblock 1030 186 1026 minecraft:stone
+cmd setblock 1030 185 1029 minecraft:oak_fence
+cmd setblock 1030 187 1032 minecraft:stone
+cmd setblock 1030 185 1035 minecraft:stone
+cmd setblock 1030 186 1035 minecraft:water[level=0]
+cmd setblock 1031 186 1035 minecraft:stone
+bot hotbar 0
+cmd tp tester 1027.5 185 1026.5
+cmd execute positioned 1027.5 185 1026.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1026\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1026 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1026
+cmd item replace entity tester hotbar.0 with alexsmobs:hummingbird_feeder[minecraft:custom_data={FeedSupport:96}] 5
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:5,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+bot use 1030 186 1026 west
+cmd tp tester 1027.5 185 1029.5
+cmd execute positioned 1027.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1029 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1029
+bot use 1030 185 1029 up
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1029 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:4,components:{"minecraft:custom_data":{FeedSupport:96}}}] if block 1029 186 1026 minecraft:air
+cmd tp tester 1027.5 185 1032.5
+cmd execute positioned 1027.5 185 1032.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1032\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1032 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1032
+bot use 1030 187 1032 down
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1032 alexsmobs:hummingbird_feeder[contents=0,hanging=true,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:3,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+cmd tp tester 1027.5 185 1035.5
+cmd execute positioned 1027.5 185 1035.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1035\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1035 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1035
+bot use 1031 186 1035 west
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1035 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:2,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+await-cmd 15 ^Test passed$ && execute if block 1029 186 1026 minecraft:air if block 1030 186 1029 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false] if block 1030 186 1032 alexsmobs:hummingbird_feeder[contents=0,hanging=true,waterlogged=false] if block 1030 186 1035 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=true]
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:2,components:{"minecraft:custom_data":{FeedSupport:96}}}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if block 1029 186 1026 minecraft:air if block 1030 186 1029 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false] if block 1030 186 1032 alexsmobs:hummingbird_feeder[contents=0,hanging=true,waterlogged=false] if block 1030 186 1035 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=true]
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:2,components:{"minecraft:custom_data":{FeedSupport:96}}}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15]
+# Changing an unrelated side must not break or duplicate either feeder.
+cmd setblock 1031 186 1032 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1032 alexsmobs:hummingbird_feeder[contents=0,hanging=true,waterlogged=false] if block 1030 186 1029 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false]
+# Taking the ceiling away drops exactly its feeder through the engine's ordinary path.
+cmd setblock 1030 187 1032 minecraft:air
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1032 minecraft:air if block 1030 186 1029 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false] if block 1030 186 1035 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:2,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15,nbt={Item:{id:"alexsmobs:hummingbird_feeder",count:1}}]
+cmd setblock 1030 185 1026 minecraft:stone
+cmd setblock 1030 187 1026 minecraft:stone
+cmd setblock 1030 186 1026 minecraft:air
+cmd setblock 1030 187 1029 minecraft:stone
+cmd setblock 1030 186 1029 minecraft:air
+cmd setblock 1030 185 1037 minecraft:stone
+cmd setblock 1031 186 1037 minecraft:stone
+cmd setblock 1030 186 1037 minecraft:water[level=2]
+cmd tp tester 1027.5 185 1026.5
+cmd execute positioned 1027.5 185 1026.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1026\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1026 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1026
+cmd item replace entity tester hotbar.0 with alexsmobs:hummingbird_feeder[minecraft:custom_data={FeedSupport:96}] 4
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:4,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+bot use 1030 185 1026 up
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1026 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:3,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+cmd tp tester 1027.5 185 1029.5
+cmd execute positioned 1027.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1029 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1029
+bot use 1030 187 1029 down
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1029 alexsmobs:hummingbird_feeder[contents=0,hanging=true,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:2,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+cmd tp tester 1027.5 185 1037.5
+cmd execute positioned 1027.5 185 1037.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1037\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1037 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1037
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1037 minecraft:water[level=2]
+bot use 1031 186 1037 west
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1037 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:hummingbird_feeder",count:1,components:{"minecraft:custom_data":{FeedSupport:96}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

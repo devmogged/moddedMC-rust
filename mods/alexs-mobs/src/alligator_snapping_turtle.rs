@@ -127,22 +127,6 @@ fn air(world: World<'_>, p: Pos) -> bool {
             })
 }
 
-fn bottom_destination(
-    mut p: Pos,
-    air: impl Fn(Pos) -> bool,
-    water: impl Fn(Pos) -> bool,
-    dry: impl Fn(Pos) -> bool,
-    occludes: impl Fn(Pos) -> bool,
-) -> Option<[f64; 3]> {
-    while p.y > 1 && (air(p) || water(p)) {
-        p.y -= 1;
-    }
-    (water(Pos { y: p.y + 1, ..p }) && dry(p) && occludes(p)).then_some([
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ])
-}
 fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     let (Some(a), Some(b)) = (mob.view(), target.view()) else {
         return false;
@@ -229,6 +213,44 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         ai.set_target(world, mob, Some(id));
     }
 }
+fn publish_rig(world: World<'_>, mob: Entity<'_>, s: &State) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            mob,
+            if s.lunge {
+                "snap"
+            } else if s.waiting || s.attacking {
+                "open_mouth"
+            } else {
+                ""
+            },
+            &format!("moss_{}", s.moss),
+        );
+    }
+    // shortcut: the current overlay interface has no variable opacity.
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        client.set_mob_overlay(world, mob, if s.moss > 0 { "moss" } else { "" });
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, mob: Entity<'_>) {
+    let saved = mobs::require()
+        .ok()
+        .and_then(|m| m.state(mob))
+        .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok());
+    if let Some(state) = saved {
+        publish_rig(world, mob, &state);
+    } else {
+        if let Ok(p) = mobs::require_presentation() {
+            p.set(world, mob, "", "moss_0");
+        }
+        if let Ok(client) = moddedmc_api::client_presentation::require() {
+            client.set_mob_overlay(world, mob, "");
+        }
+    }
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Ok(es), Ok(m), Some(v)) = (
         mob_ai::require(),
@@ -321,20 +343,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.waiting {
         ai.stop(mob);
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            mob,
-            if s.lunge {
-                "snap"
-            } else if s.waiting || s.attacking {
-                "open_mouth"
-            } else {
-                ""
-            },
-            &format!("moss_{}", s.moss),
-        );
-    }
+    publish_rig(world, mob, &s);
     s.save(mob);
 }
 pub(super) fn travel_input(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -350,13 +359,7 @@ fn destination(world: World<'_>, at: Pos, wet: bool) -> Option<[f64; 3]> {
             z: at.z + random(range) as i32 - range as i32 / 2,
         };
         if wet {
-            if let Some(at) = bottom_destination(
-                p,
-                |p| air(world, p),
-                |p| water(world, p),
-                |p| world.fluid_id(p).as_deref() == Some("minecraft:empty"),
-                |p| world.block_can_occlude(p) == Some(true),
-            ) {
+            if let Some(at) = super::wander::seafloor(world, p) {
                 found = Some(at);
             }
         } else {
@@ -544,39 +547,6 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
             )
         })
 }
-// EntityAlligatorSnappingTurtle.java:368–382.
-fn water_motion(motion: [f64; 3], jumping: bool) -> [f64; 3] {
-    let mut motion = motion.map(|v| v * if jumping { 1. } else { 0.4 });
-    motion[1] += if jumping { 0.72 } else { -0.08 };
-    motion
-}
-
-pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
-    let Ok(physics) = mobs::require_physics() else {
-        return false;
-    };
-    if !mob.water_contact().is_some_and(|(wet, _, _)| wet) {
-        return false;
-    }
-    let Some(state) = physics.travel_state(mob) else {
-        return false;
-    };
-    if !physics.move_relative(mob, input, f64::from(state.speed)) {
-        return false;
-    }
-    if let Some(view) = mob.view() {
-        mob.move_by(view.motion);
-    }
-    if let Some(view) = mob.view() {
-        mob.change(&abi::EntityChange {
-            mask: abi::SET_MOTION,
-            motion: water_motion(view.motion, state.jumping),
-            ..Default::default()
-        });
-    }
-    true
-}
-
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(content::WorldExtension::MobWorldQueries)?;
     effects::require()?.require_mob_sounds()?;

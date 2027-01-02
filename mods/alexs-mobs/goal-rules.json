@@ -32,6 +32,7 @@
   "alexsmobs:kangaroo": {"class": "com/github/alexthe666/alexsmobs/entity/EntityKangaroo", "carrier": "minecraft:horse", "goals": ["BreedGoal"]},
   "alexsmobs:laviathan": {"class": "com/github/alexthe666/alexsmobs/entity/EntityLaviathan", "carrier": "minecraft:strider", "goals": ["BreedGoal"]},
   "alexsmobs:leafcutter_ant": {"class": "com/github/alexthe666/alexsmobs/entity/EntityLeafcutterAnt", "carrier": "minecraft:rabbit", "goals": []},
+  "alexsmobs:lobster": {"class": "com/github/alexthe666/alexsmobs/entity/EntityLobster", "carrier": "minecraft:cod", "goals": ["RandomLookAroundGoal", "LookAtPlayerGoal"], "replace_carrier_goals": true},
   "alexsmobs:maned_wolf": {"class": "com/github/alexthe666/alexsmobs/entity/EntityManedWolf", "carrier": "minecraft:sheep", "goals": ["BreedGoal"]},
   "alexsmobs:mantis_shrimp": {"class": "com/github/alexthe666/alexsmobs/entity/EntityMantisShrimp", "carrier": "minecraft:axolotl", "goals": ["BreedGoal"]},
   "alexsmobs:mimic_octopus": {"class": "com/github/alexthe666/alexsmobs/entity/EntityMimicOctopus", "carrier": "minecraft:cod", "goals": ["BreedGoal", "BreedGoal"], "carrier_breeding": true},

@@ -734,6 +734,48 @@ pub fn blockstate_orientation(x: i16, y: i16) -> [f32; 4] {
     [cy * sx, sy * cx, -sy * sx, cy * cx]
 }
 
+fn book_model_ids<'a>(namespace: &str, layout: &'a Value) -> Option<Vec<&'a str>> {
+    let Some(models) = layout.pointer("/book/models") else {
+        return Some(Vec::new());
+    };
+    let rows = models.as_array()?;
+    if rows.len() > 256 {
+        return None;
+    }
+    let mut seen = BTreeSet::new();
+    for row in rows {
+        let id = row.as_str()?;
+        if id.len() > 160
+            || !valid_model(id)
+            || id.split_once(':')?.0 != namespace
+            || !seen.insert(id)
+        {
+            return None;
+        }
+    }
+    Some(seen.into_iter().collect())
+}
+
+#[test]
+fn screen_models_are_bounded_and_scoped_to_the_catalog() {
+    let layout = json!({"book":{"models":["demo:head","demo:body"]}});
+    assert_eq!(
+        book_model_ids("demo", &layout),
+        Some(vec!["demo:body", "demo:head"])
+    );
+    for models in [
+        json!(["other:body"]),
+        json!(["demo:../body"]),
+        json!(["demo:body", "demo:body"]),
+        json!([1]),
+        json!(false),
+        json!(vec!["demo:body"; 257]),
+    ] {
+        assert!(book_model_ids("demo", &json!({"book":{"models":models}})).is_none());
+    }
+    assert_eq!(book_model_ids("demo", &json!({})), Some(Vec::new()));
+}
+
 pub fn valid_model(name: &str) -> bool {
     name.is_empty()
         || name.split_once(':').is_some_and(|(namespace, path)| {
@@ -949,6 +991,37 @@ fn visit_item_definition<'a>(
 }
 
 #[test]
+fn item_damage_dispatch_validates_raw_thresholds_and_both_branches() -> io::Result<()> {
+    let mut item = json!({"model": {
+        "type": "minecraft:range_dispatch", "property": "minecraft:damage",
+        "normalize": false, "scale": 1.0,
+        "entries": [{"threshold": 4, "model": {"type": "minecraft:model", "model": "example:item/empty"}}],
+        "fallback": {"type": "minecraft:model", "model": "example:item/full"}
+    }});
+    assert_eq!(
+        item_definition_models(&item, "example"),
+        Some(vec!["example:item/empty", "example:item/full"])
+    );
+    for (key, invalid) in [
+        ("scale", json!(2)),
+        ("normalize", json!(true)),
+        ("normalize", json!("false")),
+        ("fallback", json!({"type": "unknown"})),
+        ("entries", json!([])),
+    ] {
+        let valid = std::mem::replace(&mut item["model"][key], invalid);
+        assert!(item_definition_models(&item, "example").is_none());
+        item["model"][key] = valid;
+    }
+    item["model"]
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("test model must be an object"))?
+        .remove("normalize");
+    assert!(item_definition_models(&item, "example").is_none());
+    Ok(())
+}
+
+#[test]
 fn block_entity_fraction_requires_a_bounded_numeric_source() {
     let mut item = json!({"model": {
         "type": "minecraft:range_dispatch", "property": "moddedmc:block_entity_fraction",
@@ -992,6 +1065,9 @@ fn visit_item_definition_range<'a>(
                 && (1..=128).contains(&object.get("key")?.as_str()?.len())
                 && object.get("capacity_index")?.as_u64()? < 64
                 && (0.0..=1.0).contains(&object.get("empty")?.as_f64()?)
+        }
+        "minecraft:damage" => {
+            object.len() == 6 && scale == 1.0 && !object.get("normalize")?.as_bool()?
         }
         "minecraft:compass" => {
             object.len() == 5
@@ -4529,6 +4605,7 @@ impl Pack {
             .collect();
         let hidden = hidden_creative_ids(items);
         let mobs = crate::mobs::registered_kinds();
+        let mut screen_models = BTreeSet::new();
         let namespaces: BTreeSet<_> = registered
             .iter()
             .copied()
@@ -4556,7 +4633,7 @@ impl Pack {
             self.model_merges(namespace)?;
             self.display_parts(namespace)?;
             self.fluid_sprites(namespace);
-            self.screen_layouts(namespace)?;
+            self.screen_layouts(namespace, &mut screen_models)?;
             self.gliding_indicator(namespace);
             self.armor_assets(namespace)?;
             self.local_equipment_assets(namespace);
@@ -4597,6 +4674,12 @@ impl Pack {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
         // Mob models may reference texture aliases supplied by local_client_assets.
+        if !screen_models.is_empty() {
+            for kind in &mobs {
+                screen_models.remove(*kind);
+            }
+            self.mob_assets(screen_models.iter().map(String::as_str).collect());
+        }
         self.mob_assets(mobs);
         for namespace in namespaces {
             self.local_sound_assets(namespace)?;
@@ -4604,7 +4687,7 @@ impl Pack {
         Ok(())
     }
 
-    /// Deliver only models for registered mobs, with their complete texture sets.
+    /// Deliver models for registered mobs and declared screen views with complete textures.
     fn mob_assets(&mut self, kinds: Vec<&str>) {
         for kind in kinds {
             if !valid_model(kind) {
@@ -4755,7 +4838,11 @@ impl Pack {
     }
 
     /// Companion screen definitions are data, alongside the textures they reference.
-    fn screen_layouts(&mut self, namespace: &str) -> io::Result<()> {
+    fn screen_layouts(
+        &mut self,
+        namespace: &str,
+        screen_models: &mut BTreeSet<String>,
+    ) -> io::Result<()> {
         let path = format!("assets/{namespace}/moddedmc/screens.json");
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return Ok(());
@@ -4765,6 +4852,9 @@ impl Pack {
             return Ok(());
         };
         layouts.retain(|_, layout| {
+            let Some(models) = book_model_ids(namespace, layout) else {
+                return false;
+            };
             let mut textures = Vec::new();
             // The companion draws a plain panel for a screen without a texture.
             match layout.get("texture") {
@@ -4780,7 +4870,7 @@ impl Pack {
                     textures.push(texture);
                 }
             }
-            textures.into_iter().all(|texture| {
+            let complete = textures.into_iter().all(|texture| {
                 if !texture.starts_with("textures/")
                     || !std::path::Path::new(texture)
                         .extension()
@@ -4807,7 +4897,11 @@ impl Pack {
                     );
                     false
                 }
-            })
+            });
+            if complete {
+                screen_models.extend(models.into_iter().map(str::to_owned));
+            }
+            complete
         });
         self.files.insert(path, serde_json::to_vec(&layouts)?);
         Ok(())

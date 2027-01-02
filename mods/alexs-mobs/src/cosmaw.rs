@@ -359,7 +359,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         s.safe_ground = Some(at);
     }
     let passengers = m.passengers(mob);
-    if !passengers.is_empty() {
+    let clutching = !passengers.is_empty();
+    if clutching {
         m.set_seat_offset(mob, 0, [0., 0.3, 0.]);
         if let Some(at) = s.safe_ground {
             let dist = items::distance(v.position, at);
@@ -385,8 +386,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         p.set(
             world,
             mob,
-            if s.attack_ticks > 0 {
+            if s.attack_ticks > 0 || s.bite > 0 {
                 "attack"
+            } else if clutching {
+                "clutch"
             } else if !s.held.is_empty() {
                 "eat"
             } else if s.command == 2 {
@@ -394,7 +397,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 "fly"
             },
-            "",
+            "base",
         );
     }
     if s.save(mob)

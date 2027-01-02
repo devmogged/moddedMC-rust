@@ -1,0 +1,54 @@
+# EntityCapuchinMonkey.mobInteract, Alex's Mobs 1.22.9.
+# The monkey is the hurtAndBreak recipient even when its owner is Creative.
+# Seed only ownership and the follow command. Equip and shear through real clicks.
+mods target/mods/alexs-mobs.mmc
+start frozen
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1028 1028
+await-cmd 40 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 192 1039 minecraft:air
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd clear keeper
+await-cmd 12 DART_KEEPER_ID$ && execute if data entity keeper {UUID:[I;-1261719165,-973326754,-1588483595,1320720137]} run say DART_KEEPER_ID
+cmd summon minecraft:wolf 1028.5 185 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["dart_pet"],data:{moddedmc:{mob:"alexsmobs:capuchin_monkey",state:[B;1b,0b]},"alexsmobs:pack3_taming":{Owner:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b],Feedings:0}}}
+cmd tick sprint 4t
+await 40 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:wolf near 1028.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:wolf
+await-cmd 12 DART_EMPTY$ && execute if entity @e[tag=dart_pet,type=alexsmobs:capuchin_monkey,nbt={data:{moddedmc:{state:[B;1b,0b]}}}] run say DART_EMPTY
+cmd item replace entity keeper hotbar.0 with alexsmobs:ancient_dart
+cmd item replace entity keeper hotbar.1 with minecraft:shears[minecraft:damage=7,minecraft:custom_data={DartTool:77}]
+bot hotbar 0
+await-cmd 12 DART_CREATIVE_READY$ && execute if entity @a[name=keeper,gamemode=creative] if data entity keeper {SelectedItemSlot:0} if data entity keeper Inventory[{Slot:0b,id:"alexsmobs:ancient_dart",count:1}] if data entity keeper Inventory[{Slot:1b,id:"minecraft:shears",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DartTool:77}}}] run say DART_CREATIVE_READY
+bot use-entity wolf 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+await-cmd 12 DART_CREATIVE_EQUIPPED$ && execute if data entity @e[tag=dart_pet,limit=1] {data:{moddedmc:{state:[B;1b,1b]}}} if data entity keeper Inventory[{Slot:0b,id:"alexsmobs:ancient_dart",count:1}] run say DART_CREATIVE_EQUIPPED
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+bot use-entity wolf 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+await-cmd 12 DART_CREATIVE_SHEARED$ && execute if data entity @e[tag=dart_pet,limit=1] {data:{moddedmc:{state:[B;1b,0b]}}} if data entity keeper Inventory[{Slot:1b,id:"minecraft:shears",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DartTool:77}}}] unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say DART_CREATIVE_SHEARED
+await-cmd 8 Found 1 matching item && clear keeper alexsmobs:ancient_dart 0
+# Survival control uses the retained dart and the same marked shears.
+cmd gamemode survival keeper
+bot hotbar 0
+await-cmd 12 DART_SURVIVAL_READY$ && execute if entity @a[name=keeper,gamemode=survival] if data entity keeper {SelectedItemSlot:0} run say DART_SURVIVAL_READY
+bot use-entity wolf 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+await-cmd 12 DART_SURVIVAL_EQUIPPED$ && execute if data entity @e[tag=dart_pet,limit=1] {data:{moddedmc:{state:[B;1b,1b]}}} unless data entity keeper Inventory[{Slot:0b}] run say DART_SURVIVAL_EQUIPPED
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+bot use-entity wolf 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+await-cmd 12 DART_SURVIVAL_SHEARED$ && execute if data entity @e[tag=dart_pet,limit=1] {data:{moddedmc:{state:[B;1b,0b]}}} if data entity keeper Inventory[{Slot:1b,id:"minecraft:shears",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{DartTool:77}}}] unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say DART_SURVIVAL_SHEARED
+await-cmd 8 No items were found && clear keeper alexsmobs:ancient_dart 0
+await-cmd 8 Found 1 matching item && clear keeper minecraft:shears 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

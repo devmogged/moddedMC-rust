@@ -1177,22 +1177,19 @@ fn nearby_tusked(world: World<'_>, parent: Entity<'_>) -> bool {
     if variant(parent, "Tusked") != 0 {
         return true;
     }
-    let (Ok(entities), Ok(mobs), Some(view)) =
-        (entities::require(), mobs::require(), parent.view())
+    let (Ok(entities), Ok(mobs), Some(body)) =
+        (entities::require(), mobs::require(), parent.body())
     else {
         return false;
     };
-    let [x, y, z] = view.position;
+    // EntityElephant.getNearestTusked inflates the whole parent hitbox.
     entities
         .entities_matching(
             world,
-            [x - 15.0, y - 7.5, z - 15.0],
-            [x + 15.0, y + 7.5, z + 15.0],
+            [body.min[0] - 15., body.min[1] - 7.5, body.min[2] - 15.],
+            [body.max[0] + 15., body.max[1] + 7.5, body.max[2] + 15.],
             parent.id(),
-            entities::ENTITY_HANGING
-                | entities::ENTITY_PUSH_IGNORED
-                | entities::ENTITY_NON_LIVING
-                | entities::ENTITY_IS_PLAYER,
+            entities::ENTITY_NON_LIVING | entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .any(|id| {
@@ -1389,9 +1386,12 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if let Ok(presentation) = mobs::require_presentation() {
         let name = match kind {
-            ELEPHANT if variant(mob, "Tusked") != 0 => "tusked",
+            ELEPHANT if baby => "calf",
+            ELEPHANT if tusked(mob) => "tusked",
+            ELEPHANT => "base",
             GORILLA if variant(mob, "Silverback") != 0 && !baby => "silverback",
-            EMU | CAPUCHIN => match variant(mob, "Variant") {
+            EMU => super::aerial::emu_texture(variant(mob, "Variant"), baby),
+            CAPUCHIN => match variant(mob, "Variant") {
                 1 => "1",
                 2 => "2",
                 3 => "3",
@@ -1429,7 +1429,22 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        presentation.set(world, mob, pose, name);
+        if matches!(kind, ELEPHANT | KANGAROO) {
+            super::mammal_rigs::publish(presentation, world, mob, pose, name, false);
+            if kind == ELEPHANT {
+                super::mammal_rigs::elephant_parts(presentation, world, mob, baby, tusked(mob));
+            }
+        } else {
+            if kind == GORILLA {
+                super::primate_rigs::gorilla(world, mob, pose, silverback(mob), baby);
+            } else {
+                presentation.set(world, mob, pose, name);
+                if kind == CAPUCHIN {
+                    let offset = if baby { [0.0, 0.0, 1.0] } else { [0.0; 3] };
+                    super::primate_rigs::root(world, mob, 1.0, offset);
+                }
+            }
+        }
     }
 }
 
@@ -1489,6 +1504,23 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
     };
     if !write_state(mob, MEAL_STATE, &HashMap::new()) {
         return;
+    }
+    if kind == ELEPHANT
+        && let (Ok(fx), Some(view)) = (moddedmc_api::effects::require(), mob.view())
+    {
+        // EntityElephant.eatItemEffect passes voice pitch as volume.
+        let baby = mobs.age(mob).is_some_and(|age| age < 0);
+        let volume = if baby { 1.5 } else { 1.0 }
+            + (super::random(1000) as f32 - super::random(1000) as f32) * 0.0002;
+        fx.emit_game_event(world, "minecraft:eat", view.position, Some(mob.id()));
+        fx.play_sound(
+            world,
+            view.position,
+            "minecraft:entity.strider.eat",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            volume,
+            1.,
+        );
     }
     let mut taming = Taming::load(mob);
     let tusked = variant(mob, "Tusked") != 0;
@@ -1899,6 +1931,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::wandering_trades::require()?;
     super::pack3_peel::require()?;
     super::pack3_pouch::require()?;
+    moddedmc_api::player_transactions::require()?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     content::require()?.require_extension(content::WorldExtension::Survival)?;
     content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     content::require()?.require_extension(content::WorldExtension::BlockSolid)?;
@@ -1923,13 +1957,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpacts)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
-    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
     mobs::require()?.require_rider_offset()?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectileHit)?;
     mobs::require_lifecycle()?;
-    mobs::require_presentation()?;
+    mobs::require_presentation()?.require_parts()?;
+    moddedmc_api::client_presentation::require()?;
     Ok(())
 }
 
@@ -1973,10 +2007,27 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         kangaroo_eat_sound(click.world, mob, "minecraft:entity.horse.eat");
         return UseResult::Success;
     }
-    if kind == ELEPHANT && click.sneaking {
-        let result = super::pack3_pouch::elephant_use(click, &item);
-        if !matches!(result, UseResult::Pass) {
-            return result;
+    if kind == ELEPHANT {
+        // EntityElephant.mobInteract runs Animal first. The same stack can
+        // still supply a meal after the breeding debit, even in creative.
+        let fed = breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
+            && mobs.feed_breeding(mob, player, &mut click.stack);
+        if click.sneaking {
+            let result = super::pack3_pouch::elephant_use(click, &item);
+            if !matches!(result, UseResult::Pass) {
+                return if fed { UseResult::Success } else { result };
+            }
+        }
+        if click.stack.count() > 0
+            && food_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
+            && let (Some(now), Some(uuid)) = (click.world.game_time(), mobs.uuid(player))
+            && begin_meal(mob, kind, item.clone(), Some(uuid), now)
+        {
+            click.stack.shrink(1);
+            return UseResult::Success;
+        }
+        if fed {
+            return UseResult::Success;
         }
     }
     if kind == CAPUCHIN
@@ -2010,21 +2061,10 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         mobs.heal(mob, 5.);
         return UseResult::Success;
     }
-    if kind == ELEPHANT
-        && food_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
-        && !breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
-    {
-        let (Some(now), Some(uuid)) = (click.world.game_time(), mobs.uuid(player)) else {
-            return UseResult::Fail;
-        };
-        if click.stack.count() == 0 || !begin_meal(mob, kind, item, Some(uuid), now) {
-            return UseResult::Fail;
-        }
-        click.stack.shrink(1);
-        return UseResult::Success;
-    }
     if tamed || !tag.is_some_and(|tag| tags.contains("item", tag, &item)) {
-        if breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item)) {
+        if kind != ELEPHANT
+            && breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
+        {
             return if mobs.feed_breeding(mob, player, &mut click.stack) {
                 UseResult::Success
             } else {
@@ -2758,7 +2798,7 @@ fn emu_leggings_components() -> Value {
         ])
     };
     compound([
-        ("minecraft:max_damage", Value::Int(15 * 9)),
+        ("minecraft:max_damage", Value::Int(16 * 9)),
         (
             "minecraft:enchantable",
             compound([("value", Value::Int(20))]),
@@ -2779,7 +2819,14 @@ fn emu_leggings_components() -> Value {
             compound([
                 ("slot", string("legs")),
                 ("equip_sound", string("minecraft:item.armor.equip_leather")),
-                ("asset_id", string("minecraft:leather")),
+                (
+                    "asset_id",
+                    string(if cfg!(feature = "release-armor") {
+                        "alexsmobs:emu"
+                    } else {
+                        "minecraft:leather"
+                    }),
+                ),
             ]),
         ),
     ])

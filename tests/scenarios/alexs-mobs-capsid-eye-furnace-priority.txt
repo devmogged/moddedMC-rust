@@ -1,0 +1,90 @@
+# Eye-over-rod priority with a furnace UP input. One full transfer and one partial refusal.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1024 184 1024 if loaded 1039 184 1039
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+cmd tick freeze
+await 15 The game is frozen
+cmd setblock 1028 185 1028 minecraft:end_rod[facing=up]
+cmd setblock 1028 186 1028 alexsmobs:capsid[facing=west]
+cmd setblock 1028 187 1028 minecraft:blast_furnace[facing=north]
+cmd setblock 1032 185 1028 minecraft:end_rod[facing=down]
+cmd setblock 1032 186 1028 alexsmobs:capsid[facing=west]
+cmd setblock 1032 187 1028 minecraft:furnace[facing=north]{Items:[{Slot:0b,id:"minecraft:ender_eye",count:63,components:{"minecraft:custom_data":{EyeFurnace:82}}}]}
+bot hotbar 0
+cmd tp tester 1025.5 185 1028.5
+cmd execute positioned 1025.5 185 1028.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1025\.5, y: 185(?:\.0)?, z: 1028\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1028 184 1028 minecraft:stone
+await 18 \[bot\] expect block ok 1028 184 1028
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeFurnace:81}] 2
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:81}}}]
+bot use 1028 186 1028 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:ender_eye",count:1,components:{"minecraft:custom_data":{EyeFurnace:81}}}] if data block 1028 186 1028 {stack:{id:"minecraft:ender_eye",count:1,components:{"minecraft:custom_data":{EyeFurnace:81}}}}
+bot use 1028 186 1028 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1028 186 1028 {stack:{id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:81}}}}
+cmd tp tester 1029.5 185 1028.5
+cmd execute positioned 1029.5 185 1028.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1029\.5, y: 185(?:\.0)?, z: 1028\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1032 184 1028 minecraft:stone
+await 18 \[bot\] expect block ok 1032 184 1028
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeFurnace:82}] 2
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:82}}}]
+bot use 1032 186 1028 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:ender_eye",count:1,components:{"minecraft:custom_data":{EyeFurnace:82}}}] if data block 1032 186 1028 {stack:{id:"minecraft:ender_eye",count:1,components:{"minecraft:custom_data":{EyeFurnace:82}}}}
+bot use 1032 186 1028 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1032 186 1028 {stack:{id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:82}}}}
+cmd tp tester 1025.5 185 1037.5
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 10 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd tick step 20
+await-cmd 20 ^Timeline minecraft:day is at 6020 tick\(s\)$ && time query daytime
+await-cmd 15 ^Test passed$ && execute if data block 1028 186 1028 {stack:{id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:81}}}} unless data block 1028 187 1028 Items[0]
+await-cmd 15 ^Test passed$ && execute if data block 1032 186 1028 {stack:{id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:82}}}} if data block 1032 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:63,components:{"minecraft:custom_data":{EyeFurnace:82}}}] unless data block 1032 187 1028 Items[1] unless entity @e[type=alexsmobs:enderiophage]
+cmd tick step 1
+await-cmd 20 ^Timeline minecraft:day is at 6021 tick\(s\)$ && time query daytime
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1028 minecraft:end_rod[facing=up] if block 1028 186 1028 alexsmobs:capsid unless data block 1028 186 1028 stack if data block 1028 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:81}}}] unless data block 1028 187 1028 Items[1]
+await-cmd 15 ^Test passed$ && execute if data block 1032 186 1028 {stack:{id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:82}}}} if data block 1032 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:63,components:{"minecraft:custom_data":{EyeFurnace:82}}}] unless data block 1032 187 1028 Items[1] if block 1032 185 1028 minecraft:end_rod[facing=down] unless entity @e[type=alexsmobs:enderiophage]
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:ender_eye"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=6,dz=15]
+cmd tick step 1
+await-cmd 20 ^Timeline minecraft:day is at 6022 tick\(s\)$ && time query daytime
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1028 minecraft:end_rod[facing=up] if block 1028 186 1028 alexsmobs:capsid unless data block 1028 186 1028 stack if data block 1028 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:81}}}] unless data block 1028 187 1028 Items[1]
+await-cmd 15 ^Test passed$ && execute if block 1032 185 1028 minecraft:air if block 1032 186 1028 minecraft:air if block 1032 187 1028 minecraft:furnace if data block 1032 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:63,components:{"minecraft:custom_data":{EyeFurnace:82}}}] unless data block 1032 187 1028 Items[1]
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:ender_eye"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=6,dz=15]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage,x=1032.5,y=185,z=1028.5,distance=..2]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1028 186 1028 if loaded 1032 186 1028
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1028 minecraft:end_rod[facing=up] if block 1028 186 1028 alexsmobs:capsid unless data block 1028 186 1028 stack if data block 1028 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:81}}}] unless data block 1028 187 1028 Items[1]
+await-cmd 15 ^Test passed$ && execute if block 1032 185 1028 minecraft:air if block 1032 186 1028 minecraft:air if block 1032 187 1028 minecraft:furnace if data block 1032 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:63,components:{"minecraft:custom_data":{EyeFurnace:82}}}] unless data block 1032 187 1028 Items[1]
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:ender_eye"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=6,dz=15]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage]
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 10 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd tick step 22
+await-cmd 20 ^Timeline minecraft:day is at 6022 tick\(s\)$ && time query daytime
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1028 minecraft:end_rod[facing=up] if block 1028 186 1028 alexsmobs:capsid unless data block 1028 186 1028 stack if data block 1028 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:2,components:{"minecraft:custom_data":{EyeFurnace:81}}}] unless data block 1028 187 1028 Items[1]
+await-cmd 15 ^Test passed$ && execute if block 1032 185 1028 minecraft:air if block 1032 186 1028 minecraft:air if block 1032 187 1028 minecraft:furnace if data block 1032 187 1028 Items[{Slot:0b,id:"minecraft:ender_eye",count:63,components:{"minecraft:custom_data":{EyeFurnace:82}}}] unless data block 1032 187 1028 Items[1]
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:ender_eye"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=6,dz=15]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

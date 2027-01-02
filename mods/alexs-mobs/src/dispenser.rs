@@ -25,6 +25,9 @@ const ROCKET: &str = super::enderiophage_rocket::ITEM;
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require_displays()?;
     stacks::require_item_billboards()?;
+    stacks::require_item_transforms()?;
+    moddedmc_api::content::require()?
+        .require_extension(moddedmc_api::content::WorldExtension::SkyLight)?;
     projectile_world::require_named_commands()?;
     projectile_world::require()?.require_firework_payload()
 }
@@ -168,51 +171,88 @@ impl EggFlight {
     }
 }
 
-type EggDisplays = HashMap<(usize, [u8; 16]), i32>;
-static DISPLAYS: LazyLock<Mutex<EggDisplays>> = LazyLock::new(Mutex::default);
+type ThrownDisplays = HashMap<(usize, [u8; 16]), i32>;
+static DISPLAYS: LazyLock<Mutex<ThrownDisplays>> = LazyLock::new(Mutex::default);
 
-fn draw_ootheca(event: &Event<'_>, position: [f64; 3]) {
-    let (Ok(displays), Ok(billboards)) = (
-        stacks::require_displays(),
+fn thrown_pose(position: [f64; 3]) -> ItemDisplay {
+    // ClientProxy registers all three with ThrownItemRenderer(0.75F, true).
+    ItemDisplay {
+        position,
+        rotation: [0., 0., 0., 1.],
+        scale: 0.75,
+        context: 7, // Ground
+        interpolation: 1,
+    }
+}
+
+fn thrown_transform(pose: &ItemDisplay, sky: u8) -> moddedmc_api::abi::BlockDisplay {
+    moddedmc_api::abi::BlockDisplay {
+        position: pose.position,
+        translation: [0.; 3],
+        rotation: pose.rotation,
+        scale: [pose.scale; 3],
+        transform_interpolation: 0,
+        position_interpolation: pose.interpolation,
+        brightness: (15 << 4) | (i32::from(sky) << 20),
+    }
+}
+
+pub(super) fn clear_thrown(event: &Event<'_>) {
+    let key = (event.world.id(), event.actor.uuid);
+    let id = DISPLAYS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&key);
+    if let Some(id) = id
+        && let Ok(displays) = stacks::require_displays()
+    {
+        displays.remove(event.world, id);
+    }
+}
+
+pub(super) fn draw_thrown(event: &Event<'_>, position: [f64; 3], item: &str) {
+    let Ok(displays) = stacks::require_displays() else {
+        return;
+    };
+    let key = (event.world.id(), event.actor.uuid);
+    let pose = thrown_pose(position);
+    let mut ids = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(&id) = ids.get(&key) {
+        if displays.update(event.world, id, &pose) {
+            return;
+        }
+        ids.remove(&key);
+        displays.remove(event.world, id);
+    }
+    let (Ok(transforms), Ok(billboards)) = (
+        stacks::require_item_transforms(),
         stacks::require_item_billboards(),
     ) else {
         return;
     };
-    let key = (event.world.id(), event.actor.uuid);
-    let mut ids = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let pose = ItemDisplay {
-        position,
-        rotation: [0., 0., 0., 1.],
-        scale: 0.5,
-        context: 0,
-        interpolation: 1,
-    };
-    if ids
-        .get(&key)
-        .is_some_and(|&id| displays.update(event.world, id, &pose))
-    {
+    let [x, y, z] = position.map(|v| v.floor() as i32);
+    // shortcut: the display API sets brightness at spawn. Resample sky
+    // during flight when an in-place brightness update becomes available.
+    let Some(sky) = event.world.sky_light(Pos { x, y, z }) else {
         return;
-    }
-    let stack = fastnbt::nbt!({"id": OOTHECA, "count": 1i32});
-    if let Ok(stack) = fastnbt::to_bytes(&stack)
-        && let Some(id) = displays.spawn_item(event.world, &stack, &pose)
-    {
-        billboards.set(event.world, id, 3);
-        ids.insert(key, id);
+    };
+    let stack = fastnbt::nbt!({"id": item, "count": 1i32});
+    let Ok(stack) = fastnbt::to_bytes(&stack) else {
+        return;
+    };
+    let transform = thrown_transform(&pose, sky);
+    if let Some(id) = transforms.spawn(event.world, &stack, &transform, pose.context) {
+        if billboards.set(event.world, id, 3) {
+            ids.insert(key, id);
+        } else {
+            displays.remove(event.world, id);
+        }
     }
 }
 
 pub(super) fn egg_event(event: Event<'_>, data: &[u8]) -> bool {
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
-        let key = (event.world.id(), event.actor.uuid);
-        if let Some(id) = DISPLAYS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&key)
-            && let Ok(displays) = stacks::require_displays()
-        {
-            displays.remove(event.world, id);
-        }
+        clear_thrown(&event);
         return false;
     }
     let actor = event.actor.entity;
@@ -221,8 +261,9 @@ pub(super) fn egg_event(event: Event<'_>, data: &[u8]) -> bool {
         return false;
     };
     let cockroach = matches!(egg.dispensed_egg, Egg::Cockroach);
-    if event.phase == Phase::Loaded && cockroach {
-        draw_ootheca(&event, view.position);
+    let item = if cockroach { OOTHECA } else { EMU_EGG };
+    if event.phase == Phase::Loaded {
+        draw_thrown(&event, view.position, item);
     }
     if event.phase != Phase::Tick {
         return false;
@@ -269,9 +310,7 @@ pub(super) fn egg_event(event: Event<'_>, data: &[u8]) -> bool {
         .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"));
     let next = std::array::from_fn(|i| view.position[i] + egg.motion[i]);
     actor.set_position(next);
-    if cockroach {
-        draw_ootheca(&event, next);
-    }
+    draw_thrown(&event, next, item);
     egg.motion = super::pack3_capuchin_combat::flight_motion(egg.motion, wet);
     actor.change(&EntityChange {
         mask: entities::SET_MOTION,
@@ -282,4 +321,27 @@ pub(super) fn egg_event(event: Event<'_>, data: &[u8]) -> bool {
         event.actor.set_data(&data);
     }
     false
+}
+
+#[cfg(test)]
+mod thrown_display_tests {
+    use super::{thrown_pose, thrown_transform};
+
+    #[test]
+    fn release_throw_uses_ground_scale_and_full_block_light() {
+        let pose = thrown_pose([1.25, 150.5, -2.75]);
+        assert_eq!(pose.context, 7);
+        assert_eq!(pose.scale.to_bits(), 0.75_f32.to_bits());
+        assert_eq!(pose.interpolation, 1);
+        for sky in [0_u8, 7, 15] {
+            let transform = thrown_transform(&pose, sky);
+            assert_eq!(
+                transform.position.map(f64::to_bits),
+                pose.position.map(f64::to_bits)
+            );
+            assert_eq!(transform.scale.map(f32::to_bits), [0.75_f32.to_bits(); 3]);
+            assert_eq!(transform.brightness, 240 | (i32::from(sky) << 20));
+            assert_eq!(transform.position_interpolation, 1);
+        }
+    }
 }

@@ -170,6 +170,49 @@ fn lift_resistance(living: bool, knockback_resistance: f64) -> f64 {
     if living { knockback_resistance } else { 0. }
 }
 
+fn rig_keys(variant: u8, silly: bool) -> (&'static str, &'static str) {
+    if silly {
+        return ("silly", "");
+    }
+    match variant {
+        1 => ("red", "eyes"),
+        2 => ("soul", "soul_eyes"),
+        _ => ("", "eyes"),
+    }
+}
+
+fn publish_rig(world: World<'_>, mob: Entity<'_>, variant: u8) {
+    let silly = mob
+        .display_name()
+        .is_some_and(|name| name.to_lowercase().contains("tweester"));
+    let (skin, overlay) = rig_keys(variant, silly);
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(world, mob, "vortex", skin);
+    }
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        client.set_mob_overlay(world, mob, overlay);
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, mob: Entity<'_>) {
+    let s = State::load(mob);
+    let skin = if s.initialized {
+        s.variant
+    } else {
+        mob.view().map_or(0, |v| variant(world, pos(v.position)))
+    };
+    publish_rig(world, mob, skin);
+}
+
+#[test]
+fn reviewed_guster_coats_select_the_matching_eyes() {
+    assert_eq!(rig_keys(0, false), ("", "eyes"));
+    assert_eq!(rig_keys(1, false), ("red", "eyes"));
+    assert_eq!(rig_keys(2, false), ("soul", "soul_eyes"));
+    assert_eq!(rig_keys(2, true), ("silly", ""));
+    assert_eq!(rig_keys(255, false), ("", "eyes"));
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
         mobs::require(),
@@ -185,6 +228,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         s.initialized = true;
         mob.set_step_height(1.);
     }
+    publish_rig(world, mob, s.variant);
     let age = mob.age().unwrap_or(0);
     if age == 1
         && let Ok(g) = mob_ai::require_goal_control()

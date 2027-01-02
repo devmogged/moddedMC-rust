@@ -396,16 +396,47 @@ fn hawk_tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        presentation.set(
-            world,
-            mob,
-            pose,
-            if counter(mob, HAWK_NETHER) == 2 {
-                "nether"
-            } else {
-                ""
-            },
-        );
+        let baby = mobs.age(mob).is_some_and(|age| age < 0);
+        let nether = counter(mob, HAWK_NETHER) == 2;
+        let angry = !baby
+            && pet(mob).is_none()
+            && mob_ai::require()
+                .ok()
+                .and_then(|ai| ai.target(mob))
+                .is_some_and(|id| {
+                    entities::require().is_ok_and(|es| {
+                        es.with_entity(world, id, |target| target.as_player().is_some())
+                            == Some(true)
+                    })
+                });
+        let variant = match (baby, nether, angry) {
+            (true, _, _) => "baby",
+            (_, true, true) => "nether_angry",
+            (_, true, false) => "nether",
+            (_, false, true) => "angry",
+            _ => "",
+        };
+        presentation.set(world, mob, pose, variant);
+        let mut adult = mobs::MobPart::new("root");
+        adult.visible = !baby;
+        adult.scale = [0.9; 3];
+        let mut larva = mobs::MobPart::new("baby_root");
+        larva.visible = baby;
+        larva.scale = [0.5; 3];
+        let mut left = mobs::MobPart::new("wing_left");
+        let mut right = mobs::MobPart::new("wing_right");
+        let mut body = mobs::MobPart::new("body");
+        if flying > 0 {
+            let angle = (age as f32 * 1.75).cos() * 0.6 + 0.1;
+            left.rotation = [0., 35_f32.to_radians(), -angle];
+            right.rotation = [0., -35_f32.to_radians(), angle];
+            body.translation = [0., -3., -2.];
+        } else {
+            let angle = 20_f32.to_radians();
+            left.rotation = [angle, -angle, angle];
+            right.rotation = [angle, angle, -angle];
+        }
+        presentation.set_parts(world, mob, &[adult, larva, left, right, body]);
     }
 }
 
@@ -1074,7 +1105,9 @@ fn komodo_rider(world: World<'_>, mob: Entity<'_>) {
     ) else {
         return;
     };
-    let Some(state) = pet(mob) else { return };
+    let state = pet(mob);
+    publish_komodo_rig(world, mob, state);
+    let Some(state) = state else { return };
     mobs.update_native_pet(mob, state.owner, state.command == 2);
     let has_modifier = mob.opaque_data(KOMODO_RIDER_SPEED).is_some();
     let rider = mobs.passengers(mob).first().copied().filter(|&id| {
@@ -1352,6 +1385,13 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         _ => return UseResult::Pass,
     }
     let state = pet(mob);
+    // EntityKomodoDragon.mobInteract calls Animal first. Any player can feed
+    // a tamed dragon, including a juvenile. Only the fallback requires its owner.
+    let breed =
+        state.is_some() && tags.contains("item", "alexsmobs:komodo_dragon_breedables", item);
+    if breed && mobs.feed_breeding(mob, player, &mut click.stack) {
+        return UseResult::Success;
+    }
     if tags.contains("item", "alexsmobs:komodo_dragon_tameables", item) {
         if state.is_none() {
             let count = click.stack.count();
@@ -1384,7 +1424,7 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         // Prevent the provisional wolf's unrelated feeding/taming interaction.
         return UseResult::Consume;
     };
-    if tags.contains("item", "alexsmobs:komodo_dragon_breedables", item) {
+    if breed {
         if !mobs.set_love_ticks(mob, 600) {
             return UseResult::Fail;
         }
@@ -1565,6 +1605,11 @@ pub(super) fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -
     for _ in 0..offspring {
         if let Some(id) = mobs.spawn(world, kind, view.position) {
             entities.with_entity(world, id, |baby| mobs.set_age(baby, -24000));
+            if kind == ANACONDA {
+                entities.with_entity(world, id, |baby| {
+                    super::worm_parts::serpent_rigs::inherit(mob, baby);
+                });
+            }
         }
     }
     false
@@ -2142,13 +2187,105 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn komodo_rig_keys(sitting: bool, saddled: bool, maid: bool) -> (&'static str, &'static str) {
+    let pose = if sitting { "sit" } else { "" };
+    // shortcut: the Companion currently selects one overlay per mob.
+    let overlay = if saddled {
+        "saddle"
+    } else if maid {
+        "maid"
+    } else {
+        ""
+    };
+    (pose, overlay)
+}
+
+fn publish_komodo_rig(world: World<'_>, mob: Entity<'_>, state: Option<Pet>) {
+    let maid = mob.display_name().is_some_and(|name| {
+        let lower = name.to_lowercase();
+        lower.contains("maid") || lower.contains("coda")
+    });
+    let (pose, overlay) = komodo_rig_keys(
+        state.is_some_and(|s| s.command == 2),
+        state.is_some_and(|s| s.saddled),
+        maid,
+    );
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(world, mob, pose, "");
+    }
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        client.set_mob_overlay(world, mob, overlay);
+    }
+}
+
+fn publish_no_ai_komodo(world: World<'_>, mob: Entity<'_>) {
+    publish_komodo_rig(world, mob, pet(mob));
+}
+
+type ReptilePublisher = for<'w, 'e> fn(World<'w>, Entity<'e>);
+
+fn reptile_publisher(kind: &str) -> Option<ReptilePublisher> {
+    match kind {
+        super::pack2::CROCODILE => Some(super::crocodile::publish_no_ai_rig),
+        super::alligator_snapping_turtle::KIND => {
+            Some(super::alligator_snapping_turtle::publish_no_ai_rig)
+        }
+        KOMODO => Some(publish_no_ai_komodo),
+        super::terrapin::KIND => Some(super::terrapin::publish_no_ai_rig),
+        super::caiman::KIND => Some(super::caiman::publish_no_ai_rig),
+        super::rain_frog::KIND => Some(super::rain_frog::publish_no_ai_rig),
+        super::guster::KIND => Some(super::guster::publish_no_ai_rig),
+        super::mudskipper::KIND => Some(super::mudskipper::publish_no_ai_rig),
+        _ => None,
+    }
+}
+
+#[test]
+fn reviewed_reptile_presentation_is_species_local() {
+    for kind in [
+        super::pack2::CROCODILE,
+        super::alligator_snapping_turtle::KIND,
+        KOMODO,
+        super::terrapin::KIND,
+        super::caiman::KIND,
+        super::rain_frog::KIND,
+        super::guster::KIND,
+        super::mudskipper::KIND,
+    ] {
+        assert!(reptile_publisher(kind).is_some());
+    }
+    for unrelated in [
+        super::desert::RATTLESNAKE,
+        super::pack6a::LOBSTER,
+        super::moose::KIND,
+        super::flying_fish::KIND,
+        "minecraft:frog",
+    ] {
+        assert!(reptile_publisher(unrelated).is_none());
+    }
+    assert_eq!(komodo_rig_keys(false, false, false), ("", ""));
+    assert_eq!(komodo_rig_keys(true, false, true), ("sit", "maid"));
+    assert_eq!(komodo_rig_keys(true, true, true), ("sit", "saddle"));
+}
+
 pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     let Ok(mobs) = mobs::require() else {
         return;
     };
     let kind = mobs.kind(mob);
+    if let Some(publish) = kind.and_then(reptile_publisher)
+        && mobs::require_lifecycle().is_ok_and(|api| api.no_ai(mob) == Some(true))
+    {
+        publish(world, mob);
+        return;
+    }
     match kind {
-        Some(super::desert::ROADRUNNER) => super::desert::roadrunner_tick(mob),
+        Some(kind @ (super::GAZELLE | super::desert::ROADRUNNER)) => {
+            if kind == super::desert::ROADRUNNER {
+                super::desert::roadrunner_tick(mob);
+            }
+            super::desert::present_no_ai(world, mob, mobs, kind);
+        }
         Some(super::desert::RATTLESNAKE) => {
             super::desert::install_native_goals(mob, super::desert::RATTLESNAKE);
             super::desert::snake_tick(world, mob);
@@ -2163,6 +2300,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             }
             super::worm_parts::ensure_anaconda(world, mob);
             super::anaconda_digestion::tick(world, mob);
+            super::worm_parts::serpent_rigs::anaconda_head(world, mob);
             super::anaconda_water::tick(mob);
             let passive = counter(mob, PASSIVE);
             if passive > 0 {
@@ -2228,7 +2366,10 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
         Some(super::pack6a::LOBSTER) => super::pack6a::lobster_tick(world, mob),
-        Some(super::pack6a::SHARK) => super::pack6a_combat::shark_tick(mob),
+        Some(super::pack6a::SHARK) => {
+            super::marine_rigs::publish(world, mob, "", "");
+            super::pack6a_combat::shark_tick(mob);
+        }
         Some(super::pack6a::ORCA) => super::pack6a_combat::orca_tick(world, mob),
         Some(super::pack6a::SUNBIRD) => super::pack6a::sunbird_tick(world, mob),
         Some(super::pack6a::ENDERGRADE) => super::pack6a::endergrade_tick(world, mob),
@@ -2239,8 +2380,11 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
         Some(SERPENT) => super::bone_serpent::tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
-        Some(super::insects::BIRD) => super::insects::bird_tick(mob),
-        Some(super::insects::ROACH) => super::insects::roach_geometry(mob),
+        Some(super::insects::BIRD) => {
+            super::insects::bird_tick(mob);
+            super::aerial::hummingbird(world, mob);
+        }
+        Some(super::insects::ROACH) => super::insects::roach_geometry(world, mob),
         Some(super::insects::ANT) => super::insects::ant_tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
@@ -2275,13 +2419,106 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                 .water_contact()
                 .is_some_and(|(water, _, lava)| water || lava);
             super::semi_aquatic::switch(mob, wet, 1.2, true);
-            if let Some(state) = pet(mob) {
+            let state = pet(mob);
+            if let Some(state) = state {
                 mobs.update_native_pet(mob, state.owner, state.command == 2);
             }
+            present_toad(
+                world,
+                mob,
+                wet,
+                state.is_some_and(|state| state.command == 2),
+            );
         }
         Some(HAWK) => hawk_tick(world, mob),
         _ => super::pack3::lifecycle_tick(world, mob),
     }
+}
+
+fn toad_blink(age: i32) -> f32 {
+    if age < 43 {
+        return 0.;
+    }
+    match age.rem_euclid(50) {
+        43..=49 => (age.rem_euclid(50) - 42).min(5) as f32,
+        0..=3 => (4 - age.rem_euclid(50)) as f32,
+        _ => 0.,
+    }
+}
+
+fn toad_attack_sample(saved: &[u8], now: i64) -> Option<(f32, f32)> {
+    let state = AttackState::decode(saved.get(..41)?);
+    state.victim?;
+    let elapsed = now.checked_sub(state.started)?;
+    let progress = match elapsed {
+        0..=4 => (elapsed + 1) as f32,
+        5..=12 => (4. - 0.5 * (elapsed - 5) as f32).max(0.5),
+        _ => return None,
+    };
+    let length = f64::from_le_bytes(saved.get(41..49)?.try_into().ok()?);
+    if !length.is_finite() || !(1.0..=10.0).contains(&length) {
+        return None;
+    }
+    Some((progress, length as f32))
+}
+
+fn present_toad(world: World<'_>, mob: Entity<'_>, wet: bool, sitting: bool) {
+    let (Ok(p), Ok(lifecycle)) = (mobs::require_presentation(), mobs::require_lifecycle()) else {
+        return;
+    };
+    let age = mob.age().unwrap_or_default();
+    let (attack, length) = world
+        .game_time()
+        .and_then(|now| toad_attack_sample(&read_bytes(mob, TONGUE_STATE)?, now))
+        .unwrap_or((0., 1.));
+    let blink = toad_blink(age).max(attack);
+    let based = lifecycle
+        .name(mob)
+        .is_some_and(|name| name.to_lowercase().contains("pepe"));
+    let variant = match (based, blink > 1.) {
+        (false, false) => "base",
+        (false, true) => "blink",
+        (true, false) => "pepe",
+        (true, true) => "pepe_blink",
+    };
+    let pose = if attack > 0. {
+        "attack"
+    } else if sitting {
+        "sit"
+    } else if wet {
+        "swim"
+    } else if let Some(v) = mob.view()
+        && !v.on_ground
+    {
+        if v.motion[1] > 0. { "jump" } else { "fall" }
+    } else {
+        "idle"
+    };
+    p.set(world, mob, pose, variant);
+    let mut right = mobs::MobPart::new("right_eye");
+    right.translation = [0.02 * blink, 0.3 * blink, 0.];
+    let mut left = mobs::MobPart::new("left_eye");
+    left.translation = [-0.02 * blink, 0.3 * blink, 0.];
+    let mut head = mobs::MobPart::new("head");
+    head.rotation[0] = (-9.0_f32).to_radians() * attack;
+    head.translation[2] = -0.26 * attack;
+    let mut tongue = mobs::MobPart::new("tongue");
+    tongue.rotation[0] = (-1.0_f32).to_radians() * attack;
+    tongue.scale = [
+        1. - attack * 0.1,
+        1. - attack * 0.1,
+        1. + attack * 0.285 * length,
+    ];
+    let gland = 0.75 + ((age as f32 * 0.2).cos() + 1.) * 0.125 + attack * 0.1;
+    let mut right_gland = mobs::MobPart::new("right_gland");
+    right_gland.scale = [gland; 3];
+    let mut left_gland = mobs::MobPart::new("left_gland");
+    left_gland.scale = [gland; 3];
+    p.set_parts(
+        world,
+        mob,
+        &[right, left, head, tongue, right_gland, left_gland],
+    );
 }
 
 pub(super) fn toad_water_travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
@@ -2826,4 +3063,42 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod habitat_toad_tests {
+    use super::*;
+
+    #[test]
+    fn blink_ramps_across_the_age_wrap() {
+        assert_eq!(toad_blink(0), 0.);
+        assert_eq!(toad_blink(43), 1.);
+        assert_eq!(toad_blink(44), 2.);
+        assert_eq!(toad_blink(49), 5.);
+        assert_eq!(toad_blink(50), 4.);
+        assert_eq!(toad_blink(53), 1.);
+        assert_eq!(toad_blink(54), 0.);
+    }
+
+    #[test]
+    fn tongue_sampling_checks_identity_length_and_elapsed_time() {
+        let mut state = AttackState {
+            victim: Some([1; 16]),
+            started: 100,
+            ..Default::default()
+        };
+        let mut saved = state.encode().to_vec();
+        saved.extend_from_slice(&6.0_f64.to_le_bytes());
+        assert_eq!(toad_attack_sample(&saved, 104), Some((5., 6.)));
+        assert_eq!(toad_attack_sample(&saved, 112), Some((0.5, 6.)));
+        assert_eq!(toad_attack_sample(&saved, 113), None);
+        assert_eq!(toad_attack_sample(&saved, 99), None);
+        assert_eq!(toad_attack_sample(&saved[..41], 104), None);
+        saved[41..].copy_from_slice(&f64::NAN.to_le_bytes());
+        assert_eq!(toad_attack_sample(&saved, 104), None);
+        state.clear();
+        saved[..41].copy_from_slice(&state.encode());
+        saved[41..].copy_from_slice(&6.0_f64.to_le_bytes());
+        assert_eq!(toad_attack_sample(&saved, 104), None);
+    }
 }

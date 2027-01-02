@@ -1,0 +1,65 @@
+# Use only an isolated world: interrupt durable publication, then verify one paid registered actor.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1036 186 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+cmd tick freeze
+cmd setblock 1028 185 1028 minecraft:end_rod[facing=east]
+cmd setblock 1028 186 1028 alexsmobs:capsid[facing=west]
+cmd tp tester 1025.5 185 1028.5
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeRod:1}] 2
+bot hotbar 0
+wait 0.4
+bot use 1028 186 1028 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 1$ && data get block 1028 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd setblock 1032 186 1028 alexsmobs:capsid
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+
+# Arm after the hand transfer; a horizontal rod cannot pay this separate settlement.
+start-crash host_before_drop_entity_persist
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1028 186 1028 if block 1028 185 1028 minecraft:end_rod[facing=east] if block 1028 186 1028 alexsmobs:capsid
+await-cmd 8 following block data: 1$ && data get block 1028 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd setblock 1028 185 1028 minecraft:end_rod[facing=up]
+cmd tick sprint 40t
+await-crash 90
+expect injected process termination at host_before_drop_entity_persist
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 1024 1024
+cmd tp tester 1027.5 185 1028.5
+await-cmd 45 ^Test passed && execute if block 1028 185 1028 minecraft:air if block 1028 186 1028 minecraft:air
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage]
+cmd data modify block 1032 186 1028 HatchWitness set from entity @e[type=alexsmobs:enderiophage,limit=1] UUID
+await-cmd 10 ^Test passed && execute if data block 1032 186 1028 HatchWitness
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,count:1,id:"minecraft:ender_eye",components:{"minecraft:custom_data":{EyeRod:1}}}] unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..12]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:air if block 1028 186 1028 minecraft:air if data block 1032 186 1028 HatchWitness
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage]
+cmd data modify block 1032 186 1028 HatchWitness set from entity @e[type=alexsmobs:enderiophage,limit=1] UUID
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,count:1,id:"minecraft:ender_eye",components:{"minecraft:custom_data":{EyeRod:1}}}] unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..12]
+bot quit
+stop

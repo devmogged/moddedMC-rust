@@ -894,7 +894,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             (true, _, false) => "white",
             _ => "",
         };
-        p.set(world, mob, pose, variant);
+        super::mammal_rigs::publish(p, world, mob, pose, variant, true);
     }
     s.advance_animation();
     s.save(mob);

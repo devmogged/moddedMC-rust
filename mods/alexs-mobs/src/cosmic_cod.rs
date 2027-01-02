@@ -13,6 +13,11 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Mutex};
 
+const SPECIES: Mob<'static> = Mob {
+    id: KIND,
+    carrier: "minecraft:bat",
+    attributes: ATTRIBUTES,
+};
 pub const KIND: &str = "alexsmobs:cosmic_cod";
 pub const BUCKET: &str = "alexsmobs:cosmic_cod_bucket";
 const FISH: &str = "alexsmobs:cosmic_cod";
@@ -194,8 +199,17 @@ fn unlink_follower(
 }
 
 fn leave(world: World<'_>, mob: Entity<'_>, s: &mut State) {
-    if let (Some(uuid), Ok(m), Ok(es)) = (s.leader.take(), mobs::require(), entities::require())
-        && let (Some(id), Some(own)) = (m.by_uuid(world, &uuid), m.uuid(mob))
+    unlink(
+        world,
+        s.leader.take(),
+        mobs::require().ok().and_then(|m| m.uuid(mob)),
+    );
+}
+
+fn unlink(world: World<'_>, leader: Option<[u8; 16]>, own: Option<[u8; 16]>) {
+    if let (Some(uuid), Some(own), Ok(m), Ok(es)) =
+        (leader, own, mobs::require(), entities::require())
+        && let Some(id) = m.by_uuid(world, &uuid)
     {
         es.with_entity(world, id, |e| {
             unlink_follower(m.kind(e), own, || State::load(e), |other| other.save(e));
@@ -367,6 +381,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             }
         }
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        presentation.set(world, mob, "", "");
+    }
     // Persist before damage: the accepted-damage callback may schedule a new teleport.
     s.save(mob);
     if water(world, pos(v.position)) {
@@ -511,98 +528,60 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     leave(world, mob, &mut State::load(mob));
 }
 
-fn stack(id: &str) -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&super::MobNbt::from([
-        ("id".into(), fastnbt::Value::String(id.into())),
-        ("count".into(), fastnbt::Value::Int(1)),
-    ]))
-    .ok()
+const BUCKET_DATA: &str = "CosmicCodData";
+
+fn fill_bucket(record: &[u8]) -> Option<Vec<u8>> {
+    super::manual_bucket::filled(record, &SPECIES, BUCKET_DATA, |_: State| {
+        // The school and an active teleport are not portable.
+        Some((
+            BUCKET,
+            State {
+                from_bucket: true,
+                ..Default::default()
+            },
+        ))
+    })
 }
+
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
-    let Some(mob) = click.mob else {
+    let (Some(mob), Ok(m)) = (click.mob, mobs::require()) else {
         return UseResult::Pass;
     };
-    if !mobs::require().is_ok_and(|m| m.health(mob).is_some_and(|(hp, _)| hp > 0.))
-        || click.stack.count() == 0
-        || click
-            .stack
-            .read()
-            .and_then(|b| super::pack2_items::item(&b))
-            .as_deref()
-            != Some("minecraft:bucket")
+    if click
+        .stack
+        .read()
+        .and_then(|b| super::pack2_items::item(&b))
+        .as_deref()
+        != Some("minecraft:bucket")
     {
         return UseResult::Pass;
     }
-    if stack(BUCKET).is_none_or(|b| !click.give(&b)) {
+    let leader = State::load(mob).leader;
+    let own = m.uuid(mob);
+    if !super::manual_bucket::capture(click, fill_bucket) {
         return UseResult::Fail;
     }
-    if !click.creative {
-        click.stack.shrink(1);
-    }
-    if let (Ok(fx), Some(v)) = (effects::require(), mob.view()) {
-        fx.play_sound(
-            click.world,
-            v.position,
-            "minecraft:item.bucket.fill_fish",
-            effects::SOUND_NEUTRAL,
-            1.,
-            1.,
-        );
-        fx.emit_game_event(
-            click.world,
-            "minecraft:entity_interact",
-            v.position,
-            Some(mob.id()),
-        );
-    }
-    leave(click.world, mob, &mut State::load(mob));
-    mob.discard();
-    UseResult::Success
+    // Never unlink a still-live member on a failed transaction, or read
+    // from a mob handle once the host has removed it.
+    unlink(click.world, leader, own);
+    UseResult::Consume
 }
+
 pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
-    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
-        return UseResult::Fail;
-    };
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(click.face as usize) else {
-        return UseResult::Fail;
-    };
-    let p = Pos {
-        x: click.position.x + dx,
-        y: click.position.y + dy,
-        z: click.position.z + dz,
-    };
-    if click.stack.count() == 0 || air(click.world, p) != Some(true) {
-        return UseResult::Fail;
-    }
-    let at = [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5];
-    let Some(id) = m.spawn(click.world, KIND, at) else {
-        return UseResult::Fail;
-    };
-    es.with_entity(click.world, id, |e| {
-        m.make_persistent(e);
-        m.set_no_gravity(e, true);
-        State {
-            from_bucket: true,
-            ..Default::default()
-        }
-        .save(e);
-    });
-    if !click.creative {
-        if stack("minecraft:bucket").is_none_or(|b| !click.give(&b)) {
-            es.with_entity(click.world, id, |e| e.discard());
-            return UseResult::Fail;
-        }
-        click.stack.shrink(1);
-    }
-    UseResult::Success
+    super::manual_bucket::release(
+        click,
+        &SPECIES,
+        BUCKET_DATA,
+        super::manual_bucket::Medium::Air,
+        |s: &mut State, root| {
+            *s = State {
+                from_bucket: true,
+                ..Default::default()
+            };
+            root.insert("NoGravity".into(), fastnbt::Value::Byte(1));
+            Some(())
+        },
+    )
 }
 // AMItemRegistry.java:162. Roll only when native consumption completes.
 fn food_defaults() -> super::MobNbt {
@@ -632,6 +611,7 @@ fn food_defaults() -> super::MobNbt {
     ])
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
@@ -640,14 +620,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
-    m.add_mob(
-        reg,
-        &Mob {
-            id: KIND,
-            carrier: "minecraft:bat",
-            attributes: ATTRIBUTES,
-        },
-    )?;
+    m.add_mob(reg, &SPECIES)?;
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [0.85, 0.4, 0.34], false, "")?;

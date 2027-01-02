@@ -1,0 +1,84 @@
+# Real Survival uses against independent rigid, full and unsupported floors. Fresh world.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1027.5 185 1026.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1024 184 1024 if loaded 1039 184 1039
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+cmd tick freeze
+await 15 The game is frozen
+cmd setblock 1030 185 1026 minecraft:cauldron
+cmd setblock 1031 186 1026 minecraft:stone
+cmd setblock 1030 185 1029 minecraft:iron_bars
+cmd setblock 1031 186 1029 minecraft:stone
+cmd setblock 1030 185 1032 minecraft:stone_slab[type=top]
+cmd setblock 1031 186 1032 minecraft:stone
+cmd setblock 1030 185 1035 minecraft:stone_slab[type=bottom]
+cmd setblock 1031 186 1035 minecraft:stone
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:banana_peel[minecraft:custom_data={PeelTest:84}] 5
+await-cmd 14 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexsmobs:banana_peel",count:5,components:{"minecraft:custom_data":{PeelTest:84}}}]
+cmd tp tester 1027.5 185 1026.5
+cmd execute positioned 1027.5 185 1026.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1026\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1026 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1026
+bot use 1031 186 1026 west
+bot cmd say peel-use-1026-complete
+await 15 \[tester\] peel-use-1026-complete
+cmd tp tester 1027.5 185 1029.5
+cmd execute positioned 1027.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1029 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1029
+bot use 1031 186 1029 west
+bot cmd say peel-use-1029-complete
+await 15 \[tester\] peel-use-1029-complete
+await-cmd 14 ^Test passed$ && execute if block 1030 186 1026 alexsmobs:banana_peel if data entity tester Inventory[{Slot:0b,id:"alexsmobs:banana_peel",count:4,components:{"minecraft:custom_data":{PeelTest:84}}}]
+cmd tp tester 1027.5 185 1032.5
+cmd execute positioned 1027.5 185 1032.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1032\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1032 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1032
+bot use 1031 186 1032 west
+bot cmd say peel-use-1032-complete
+await 15 \[tester\] peel-use-1032-complete
+cmd tp tester 1027.5 185 1035.5
+cmd execute positioned 1027.5 185 1035.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1035\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1035 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1035
+bot use 1031 186 1035 west
+bot cmd say peel-use-1035-complete
+await 15 \[tester\] peel-use-1035-complete
+await-cmd 14 ^Test passed$ && execute if block 1030 186 1032 alexsmobs:banana_peel if block 1030 186 1029 minecraft:air if data entity tester Inventory[{Slot:0b,id:"alexsmobs:banana_peel",count:3,components:{"minecraft:custom_data":{PeelTest:84}}}]
+cmd tick sprint 2t
+await 30 commands\.tick\.sprint\.report
+await-cmd 14 ^Test passed$ && execute if block 1030 186 1035 minecraft:air if data entity tester Inventory[{Slot:0b,id:"alexsmobs:banana_peel",count:3,components:{"minecraft:custom_data":{PeelTest:84}}}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15]
+cmd summon minecraft:item 1030.5 189 1032.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d],Tags:["peel_pose"]}
+cmd summon minecraft:item 1034.5 189 1032.5 {Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d],Tags:["floor_pose"]}
+cmd tick sprint 42t
+await 40 commands\.tick\.sprint\.report
+await-cmd 8 186\.5625d && data get entity @e[tag=peel_pose,limit=1] Pos[1]
+await-cmd 8 185(?:\.0)?d && data get entity @e[tag=floor_pose,limit=1] Pos[1]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 14 ^Test passed$ && execute if block 1030 186 1026 alexsmobs:banana_peel if block 1030 186 1032 alexsmobs:banana_peel if data entity tester Inventory[{Slot:0b,id:"alexsmobs:banana_peel",count:3,components:{"minecraft:custom_data":{PeelTest:84}}}]
+cmd setblock 1030 185 1026 minecraft:iron_bars
+cmd tick sprint 4t
+await 30 commands\.tick\.sprint\.report
+await-cmd 14 ^Test passed\. Count: 1$ && execute if block 1030 186 1026 minecraft:air if block 1030 186 1032 alexsmobs:banana_peel if entity @e[type=minecraft:item,x=1030.5,y=186,z=1026.5,distance=..2,nbt={Item:{id:"alexsmobs:banana_peel",count:1}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

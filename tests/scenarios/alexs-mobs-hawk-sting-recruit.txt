@@ -1,0 +1,24 @@
+# One real Hawk retaliates against a foreign, registered Recruits entity.
+# A different untouched recruit must not receive the effect. Only the original injury is scripted.
+mods target/mods/alexs-mobs.mmc target/mods/recruits.mmc
+start
+steps alexs-mobs-hawk-sting-arena
+cmd summon recruits:recruit 1030.4 186.0 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Victim"],UUID:[I;778612,2,1,6]}
+cmd summon recruits:recruit 1036.5 185.0 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Untreated"],UUID:[I;778612,2,1,7]}
+await-cmd 10 ^Test passed && execute if entity @e[type=recruits:recruit,tag=Victim] if entity @e[type=recruits:recruit,tag=Untreated]
+steps alexs-mobs-hawk-sting-retaliation
+await-cmd 8 duration: 5[5-9][0-9], id: "alexsmobs:debilitating_sting" && data get entity @e[tag=Victim,limit=1] active_effects
+await-cmd 8 ^Test passed && execute unless data entity @e[tag=Untreated,limit=1] active_effects[{id:"alexsmobs:debilitating_sting"}]
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start frozen
+botstart watcher
+await 30 \[bot\] joined as watcher
+await-cmd 25 ^Test passed && execute if entity @e[type=recruits:recruit,tag=Victim,nbt={UUID:[I;778612,2,1,6]}] if entity @e[type=recruits:recruit,tag=Untreated,nbt={UUID:[I;778612,2,1,7]}] if entity @e[type=alexsmobs:tarantula_hawk,tag=Hawk]
+await-cmd 8 duration: 5[0-9][0-9], id: "alexsmobs:debilitating_sting" && data get entity @e[tag=Victim,limit=1] active_effects
+await-cmd 8 ^Test passed && execute unless data entity @e[tag=Untreated,limit=1] active_effects[{id:"alexsmobs:debilitating_sting"}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

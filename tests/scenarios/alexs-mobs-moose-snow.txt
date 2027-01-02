@@ -18,9 +18,12 @@ bot expect block-within 15 1030 259 1030 minecraft:stone
 await 20 ^\[bot\] expect block ok 1030 259 1030
 cmd tick freeze
 await 10 The game is frozen
+# Keep ground snow out of the cells sampled on the moose's first tick.
+cmd gamerule minecraft:max_snow_accumulation_height 0
 cmd weather rain
 cmd tick sprint 40t
 await 25 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if block 1030 260 1030 minecraft:air if block 1036 260 1030 minecraft:air
 cmd summon alexsmobs:moose 1030.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["exposed"]}
 cmd summon alexsmobs:moose 1036.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sheltered"]}
 cmd tick sprint 5t

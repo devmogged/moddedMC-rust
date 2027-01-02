@@ -1,0 +1,29 @@
+# Requires the privately staged pinned original rig and textures.
+# Fixed NoAI portrait, a second rendered frame, and an ordinary AI control.
+seed 3778
+area -12 144 -12 12 166 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -9 10 149 10 minecraft:stone
+cmd fill -10 150 -9 10 162 10 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6],"yaw":0,"pitch":7}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:komodo_dragon 0.5 150 1.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,27848],Rotation:[180f,0f]}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc8","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:komodo_dragon","texture":"alexsmobs:textures/entity/komodo_dragon.png"},"ranges":{"shadow_radius":[0.599,0.601]},"timeout_ms":20000}
+client screenshot {"name":"alex-reptile-komodo-dragon-idle","hide_hud":true}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc8","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:komodo_dragon","texture":"alexsmobs:textures/entity/komodo_dragon.png"},"ranges":{"shadow_radius":[0.599,0.601]},"timeout_ms":20000}
+# A frozen NoAI carrier ignores impulses. Drive the client walk interpolator by measured displacement.
+cmd tp 00000000-0000-0000-0000-000000006cc8 1.8 150 1.5
+client-step 3 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc8","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:komodo_dragon","texture":"alexsmobs:textures/entity/komodo_dragon.png"},"ranges":{"shadow_radius":[0.599,0.601],"stride_amount":[0.025,2]},"timeout_ms":20000}
+client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc8","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:komodo_dragon","texture":"alexsmobs:textures/entity/komodo_dragon.png"},"ranges":{"shadow_radius":[0.599,0.601]},"timeout_ms":20000}
+cmd kill 00000000-0000-0000-0000-000000006cc8
+cmd summon alexsmobs:komodo_dragon 0.5 150 1.5 {NoAI:0b,PersistenceRequired:1b,UUID:[I;0,0,0,27849],Rotation:[180f,0f]}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc9","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:komodo_dragon","texture":"alexsmobs:textures/entity/komodo_dragon.png"},"ranges":{"shadow_radius":[0.599,0.601]},"timeout_ms":20000}
+client screenshot {"name":"alex-reptile-komodo-dragon-ordinary","hide_hud":true}
+client assert_no_render_errors
+stop

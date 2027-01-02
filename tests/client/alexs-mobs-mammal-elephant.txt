@@ -1,0 +1,36 @@
+# Private original 1.22.9 rig. Inspect the actual submitted model and screenshots.
+# Check report with scripts/check_alex_mammal_motion.py elephant REPORT.json
+seed 3778
+area -14 144 -14 14 165 14
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -12 149 -10 12 149 12 minecraft:stone
+cmd fill -12 150 -10 12 161 12 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-7],"yaw":0,"pitch":4}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:elephant -0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,Age:0,UUID:[I;0,0,0,38060],Rotation:[180.0f,0.0f],data:{"alexsmobs:pack3_variant":{Tusked:0b}}}
+client-step 14 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094ac","expected":{"custom":true,"renderer":"alexsmobs:elephant","visible":true,"texture":"alexsmobs:textures/entity/elephant/elephant.png"},"ranges":{"shadow_radius":[1.399,1.401],"stride_amount":[0,0.01]}}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094ac","expected":{"custom":true,"renderer":"alexsmobs:elephant","visible":true,"texture":"alexsmobs:textures/entity/elephant/elephant.png"},"ranges":{"shadow_radius":[1.399,1.401],"stride_amount":[0,0.01]}}
+client screenshot {"name":"mammal-elephant-adult","hide_hud":true}
+# A frozen NoAI carrier ignores impulses. Drive the client walk interpolator by measured displacement.
+cmd tp 00000000-0000-0000-0000-0000000094ac 0.8 150 2.5
+client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094ac","expected":{"custom":true,"renderer":"alexsmobs:elephant","visible":true,"texture":"alexsmobs:textures/entity/elephant/elephant.png"},"ranges":{"shadow_radius":[1.399,1.401],"stride_amount":[0.05,2]}}
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094ac","expected":{"custom":true,"renderer":"alexsmobs:elephant","visible":true,"texture":"alexsmobs:textures/entity/elephant/elephant.png"},"ranges":{"shadow_radius":[1.399,1.401]}}
+client screenshot {"name":"mammal-elephant-motion","hide_hud":true}
+cmd kill 00000000-0000-0000-0000-0000000094ac
+client-step 24 assert_no_render_errors {}
+cmd summon alexsmobs:elephant 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,Age:-24000,UUID:[I;0,0,0,38061],Rotation:[180.0f,0.0f],data:{"alexsmobs:pack3_variant":{Tusked:0b}}}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094ad","expected":{"custom":true,"renderer":"alexsmobs:elephant","visible":true,"texture":"alexsmobs:textures/entity/elephant/elephant.png","part_pose.root":[0,24.08,0,0,0,0,0.35,0.35,0.35]},"ranges":{"shadow_radius":[1.399,1.401]}}
+client screenshot {"name":"mammal-elephant-juvenile","hide_hud":true}
+cmd kill 00000000-0000-0000-0000-0000000094ad
+client-step 24 assert_no_render_errors {}
+cmd summon alexsmobs:elephant 0.5 150 2.5 {NoAI:0b,PersistenceRequired:1b,Age:0,UUID:[I;0,0,0,38062],Rotation:[180.0f,0.0f],data:{"alexsmobs:pack3_variant":{Tusked:1b}}}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-0000000094ae","expected":{"custom":true,"renderer":"alexsmobs:elephant","visible":true,"texture":"alexsmobs:textures/entity/elephant/elephant_tusks.png"},"ranges":{"shadow_radius":[1.399,1.401]}}
+client screenshot {"name":"mammal-elephant-normal","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -1,0 +1,11 @@
+# Squid names after a lightning strike
+
+The [original 1.22.9 handler](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/event/ServerEvents.java#L224-L244) copies a named ordinary squid’s text component and forced-name visibility to the new blue Giant Squid. It does not derive a custom name from the squid’s displayed species name or convert glow squids.
+
+The older native host exposed only display text. In a real lightning test, a gold, bold, forced-visible “Ink” changed to the plain text “Ink” without forced visibility. An explicitly named, underlined “Squid” lost its name entirely: the port mistook its custom name for the vanilla default. A nearby glow squid kept its aqua italic name.
+
+The optional named conversion now copies the component inside the host, before publishing the registered replacement, and never returns player names or arbitrary entity data to mod code. The host checks the source is a live non-player mob in that world. The Alex handler only admits an ordinary vanilla squid and chooses its own Giant Squid as the destination. The helper does not remove the source or make conversion atomic; the existing consumer removes it only after the new mob is ready. Existing unnamed conversion and other mods are unchanged.
+
+**Coverage:** The true [server scenario](../../../tests/scenarios/alexs-mobs-squid-styled-names.txt) strikes four separate ordinary squid: a styled “Ink” with a forced nameplate, a styled literal “Squid”, a styled name with no forced nameplate, and an unnamed squid. It checks each saved component and visibility again after restart, leaves a nearby glow squid alone, and rejects duplicate replacements. The unchanged host fails the first post-conversion style assertion although it creates the new mob. The same candidate mod on that older host retained the established plain-text fallback before and after restart (33 passing assertions on the separate legacy control).
+
+The exact-head hosted job runs the positive scenario and the previous blue/health conversion regression on a matching host and package. A positive result there is server-side name-component evidence, not a screenshot, a fresh original-server playthrough, or proof of visual parity for the rest of this species.

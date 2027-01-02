@@ -3,6 +3,9 @@
   "values": [
     "#minecraft:base_stone_overworld",
     "#minecraft:dirt",
+    "#minecraft:grass_blocks",
+    "minecraft:moss_block",
+    "minecraft:muddy_mangrove_roots",
     "#forge:sand",
     "#forge:gravel",
     "#minecraft:terracotta",

@@ -18,6 +18,9 @@ cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add hit_r
 cmd alexsmobs roadrunner 1028 105 1027
 await 15 Roadrunner spawned:
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!hit_road,limit=1] add ally_road
+# A hit at age zero has the initial last-hurt timestamp. Wait for the
+# struck bird's first AI tick and verify each new target starts idle.
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=hit_road,limit=1] data.moddedmc.state[64]
 cmd summon minecraft:pig 1025.5 105 1028.5 {NoAI:1b,Tags:["attacker"]}
 cmd damage @e[tag=hit_road,limit=1] 1 minecraft:mob_attack by @e[tag=attacker,limit=1]
 await 15 Applied 1 damage to Chicken
@@ -40,6 +43,7 @@ await 15 Successfully filled
 cmd fill 1025 105 1030 1025 107 1030 minecraft:air
 await 15 Successfully filled
 cmd summon minecraft:pig 1025.5 105 1030.5 {NoAI:1b,Tags:["hidden_attacker"]}
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=hidden_road,limit=1] data.moddedmc.state[64]
 cmd tp @e[tag=hidden_road,limit=1] 1025.5 105 1027.5
 cmd damage @e[tag=hidden_road,limit=1] 1 minecraft:mob_attack by @e[tag=hidden_attacker,limit=1]
 await 15 Applied 1 damage to Chicken
@@ -63,6 +67,7 @@ await 15 Successfully filled|No blocks were filled
 cmd fill 1034 105 1042 1044 108 1044 minecraft:air
 await 15 Successfully filled|No blocks were filled
 cmd summon minecraft:pig 1025.5 105 1032.5 {NoAI:1b,Tags:["far_attacker"]}
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=repeat_road,limit=1] data.moddedmc.state[64]
 cmd tp @e[tag=repeat_road,limit=1] 1025.5 105 1027.5
 cmd damage @e[tag=repeat_road,limit=1] 1 minecraft:mob_attack by @e[tag=far_attacker,limit=1]
 await 15 Applied 1 damage to Chicken
@@ -72,7 +77,7 @@ await-cmd 3 following entity data: 0b$ && data get entity @e[tag=hidden_ally,lim
 cmd tp @e[tag=far_attacker,limit=1] 1025.5 105 1032.5
 wait 1
 cmd data get entity @e[tag=hidden_ally,limit=1] data.moddedmc.state[64]
-expect following entity data: 0b$
+await 5 ^Chicken has the following entity data: 0b$
 # A new accepted hit can alert again.
 cmd damage @e[tag=repeat_road,limit=1] 1 minecraft:mob_attack by @e[tag=far_attacker,limit=1]
 await 15 Applied 1 damage to Chicken
@@ -88,6 +93,7 @@ cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!hit_road,tag=
 cmd summon minecraft:pig 1025.5 105 1028.5 {NoAI:1b,Tags:["priority_attacker"]}
 cmd attribute @e[tag=priority_attacker,limit=1] minecraft:max_health base set 100
 cmd data merge entity @e[tag=priority_attacker,limit=1] {Health:100.0f}
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=priority_road,limit=1] data.moddedmc.state[64]
 cmd tp @e[tag=priority_road,limit=1] 1025.5 105 1027.5
 cmd damage @e[tag=priority_road,limit=1] 1 minecraft:mob_attack by @e[tag=priority_attacker,limit=1]
 await 15 Applied 1 damage to Chicken
@@ -98,7 +104,7 @@ cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1] add prio
 cmd data merge entity @e[tag=priority_prey,limit=1] {NoAI:1b}
 await-cmd 20 following entity data: [246](?:\.0)?f && data get entity @e[tag=priority_prey,limit=1] Health
 cmd data get entity @e[tag=priority_attacker,limit=1] Health
-expect following entity data: (?:[1-9][0-9]?|100)(?:\.0)?f
-reject (?i)panic|panicked|\[bot\] error
+await 5 ^Pig has the following entity data: (?:[1-9][0-9]?|100)(?:\.0)?f$
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop

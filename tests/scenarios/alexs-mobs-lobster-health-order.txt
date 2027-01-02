@@ -1,0 +1,22 @@
+# Same Health:4f, three entry points. Vanilla cod must clamp; the registered
+# Lobster must retain 4/5. Report the old marked-carrier path without treating
+# its unqualified 4 as registered gameplay evidence.
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-lobster-bucket-arena
+cmd fill 1024 105 1027 1028 106 1029 minecraft:water
+cmd summon minecraft:cod 1024.5 105 1028.5 {Health:4f,NoAI:1b,Tags:["VanillaHp"]}
+cmd summon minecraft:cod 1026.5 105 1028.5 {Health:4f,NoAI:1b,Tags:["RawHp"],data:{moddedmc:{mob:"alexsmobs:lobster"}}}
+cmd summon alexsmobs:lobster 1028.5 105 1028.5 {Health:4f,NoAI:1b,Tags:["ManagedHp"]}
+await-cmd 8 ^Test passed && execute if entity @e[tag=ManagedHp,type=alexsmobs:lobster]
+await-cmd 6 is 3(?:\.0+)?$ && attribute @e[tag=VanillaHp,limit=1] minecraft:max_health get
+await-cmd 6 following entity data: 3(\.0)?f$ && data get entity @e[tag=VanillaHp,limit=1] Health
+await-cmd 6 is 5(?:\.0+)?$ && attribute @e[tag=ManagedHp,limit=1] minecraft:max_health get
+await-cmd 6 following entity data: 4(\.0)?f$ && data get entity @e[tag=ManagedHp,limit=1] Health
+# The raw input was used by the earlier test. Record its real current maximum
+# and health in the CI log without assuming the registered loader ran for it.
+await-cmd 6 is [0-9]+(?:\.[0-9]+)?$ && attribute @e[tag=RawHp,limit=1] minecraft:max_health get
+await-cmd 6 following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=RawHp,limit=1] Health
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
