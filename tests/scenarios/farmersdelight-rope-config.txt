@@ -26,8 +26,7 @@ bot use 1025 107 1023 south
 bot input none
 wait 0.5
 await-cmd 5 Test passed && execute if block 1025 106 1023 farmersdelight:rope
-cmd clear tester farmersdelight:rope 0
-expect No items were found
+await-cmd 5 No items were found && clear tester farmersdelight:rope 0
 # The same tagged foreign block is accepted in farmersdelight-tagged-ropes.txt.
 cmd setblock 1027 104 1025 minecraft:farmland[moisture=7]
 cmd setblock 1027 105 1025 farmersdelight:tomatoes[age=3]
@@ -41,8 +40,7 @@ bot input none
 wait 0.5
 await-cmd 5 Test passed && execute if block 1027 106 1025 minecraft:iron_bars
 await-cmd 5 Test passed && execute if block 1027 105 1025 farmersdelight:tomatoes[age=3]
-cmd clear tester minecraft:bone_meal 0
-expect Found 1 matching item
+await-cmd 5 Found 1 matching item && clear tester minecraft:bone_meal 0
 # The native rope remains climbable even with tagged-rope support disabled.
 cmd setblock 1027 106 1025 farmersdelight:rope
 bot input sneak
@@ -50,8 +48,7 @@ wait 0.25
 bot use 1027 105 1025 west
 bot input none
 await-cmd 5 Test passed && execute if block 1027 106 1025 farmersdelight:tomatoes_on_rope[age=0]
-cmd clear tester minecraft:bone_meal 0
-expect No items were found
+await-cmd 5 No items were found && clear tester minecraft:bone_meal 0
 # The debug switch only suppresses restoration for non-player removal.
 cmd setblock 1027 106 1025 minecraft:air
 wait 1

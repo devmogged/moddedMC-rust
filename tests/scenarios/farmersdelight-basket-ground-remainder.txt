@@ -1,0 +1,31 @@
+# Pinned FD 1.3.4 Basket.collectItem inserts what fits and keeps the remainder entity/components.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1027 300 1027
+cmd fill 1024 298 1024 1031 299 1031 minecraft:stone
+cmd setblock 1027 300 1027 farmersdelight:bamboo_basket[enabled=true,facing=north,waterlogged=false]
+cmd setblock 1026 300 1027 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if block 1027 300 1027 farmersdelight:bamboo_basket[enabled=false,facing=north,waterlogged=false]
+cmd data merge block 1027 300 1027 {Items:[{Slot:0L,id:"minecraft:amethyst_shard",count:63,components:{"minecraft:custom_data":{FD:71}}},{Slot:1L,id:"minecraft:stone",count:64},{Slot:2L,id:"minecraft:stone",count:64},{Slot:3L,id:"minecraft:stone",count:64},{Slot:4L,id:"minecraft:stone",count:64},{Slot:5L,id:"minecraft:stone",count:64},{Slot:6L,id:"minecraft:stone",count:64},{Slot:7L,id:"minecraft:stone",count:64},{Slot:8L,id:"minecraft:stone",count:64},{Slot:9L,id:"minecraft:stone",count:64},{Slot:10L,id:"minecraft:stone",count:64},{Slot:11L,id:"minecraft:stone",count:64},{Slot:12L,id:"minecraft:stone",count:64},{Slot:13L,id:"minecraft:stone",count:64},{Slot:14L,id:"minecraft:stone",count:64},{Slot:15L,id:"minecraft:stone",count:64},{Slot:16L,id:"minecraft:stone",count:64},{Slot:17L,id:"minecraft:stone",count:64},{Slot:18L,id:"minecraft:stone",count:64},{Slot:19L,id:"minecraft:stone",count:64},{Slot:20L,id:"minecraft:stone",count:64},{Slot:21L,id:"minecraft:stone",count:64},{Slot:22L,id:"minecraft:stone",count:64},{Slot:23L,id:"minecraft:stone",count:64},{Slot:24L,id:"minecraft:stone",count:64},{Slot:25L,id:"minecraft:stone",count:64},{Slot:26L,id:"minecraft:stone",count:64}]}
+await-cmd 10 ^Test passed$ && execute if data block 1027 300 1027 Items[{Slot:0L,id:"minecraft:amethyst_shard",count:63,components:{"minecraft:custom_data":{FD:71}}}] if data block 1027 300 1027 Items[{Slot:26L,id:"minecraft:stone",count:64}] unless data block 1027 300 1027 Items[27]
+cmd summon minecraft:item 1027.30 300.1 1026.5 {Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{FD:72}}},PickupDelay:300s}
+cmd summon minecraft:item 1027.70 300.1 1026.5 {Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FD:71}}},PickupDelay:300s}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FD:71}}}}]
+cmd setblock 1026 300 1027 minecraft:air
+await-cmd 12 ^Test passed$ && execute if block 1027 300 1027 farmersdelight:bamboo_basket[enabled=true] if data block 1027 300 1027 Items[{Slot:0L,id:"minecraft:amethyst_shard",count:64,components:{"minecraft:custom_data":{FD:71}}}] unless data block 1027 300 1027 Items[{components:{"minecraft:custom_data":{FD:72}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{FD:71}}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{FD:72}}}}]
+await-cmd 6 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1]
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1027 300 1027
+await-cmd 10 ^Test passed$ && execute if data block 1027 300 1027 Items[{Slot:0L,id:"minecraft:amethyst_shard",count:64,components:{"minecraft:custom_data":{FD:71}}}] if data block 1027 300 1027 Items[{Slot:26L,id:"minecraft:stone",count:64}] unless data block 1027 300 1027 Items[{components:{"minecraft:custom_data":{FD:72}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{FD:71}}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{FD:72}}}}]
+await-cmd 6 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1026.5,distance=..1]
+reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|invalid definition|failed to register|openid-configuration
+stop

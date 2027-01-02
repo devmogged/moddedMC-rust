@@ -1,0 +1,47 @@
+# Farmer's Delight 1.3.4 RopeBlock.getStateWithConnections permits sturdy
+# sides only on horizontal placement. updateShape retests just the changed
+# side against IronBarsBlock and the walls tag. Reeling must detach both.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 303 1028
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd setblock 1027 303 1028 minecraft:stone
+cmd setblock 1027 302 1028 minecraft:bell[attachment=ceiling,facing=north]
+cmd setblock 1026 301 1028 minecraft:pumpkin
+cmd setblock 1028 301 1028 minecraft:iron_bars
+cmd setblock 1027 301 1029 minecraft:stone
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd gamemode survival tester
+cmd tp tester 1027.5 300 1025.5 0 0
+await 15 \[bot\] teleported to .*1027\.5.*1025\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:rope
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rope 0
+bot use 1027 301 1029 north
+await-cmd 8 ^Test passed && execute if block 1027 301 1028 farmersdelight:rope[tied_to_bell=true,south=true,east=true,west=false,north=false,waterlogged=false]
+await-cmd 8 ^Test passed && execute if block 1028 301 1028 minecraft:iron_bars[west=true]
+await-cmd 8 No items were found && clear tester farmersdelight:rope 0
+# Replace the exception with a wall. Only the west arm should change.
+cmd setblock 1026 301 1028 minecraft:air
+cmd setblock 1026 300 1028 minecraft:stone
+cmd item replace entity tester hotbar.0 with minecraft:brick_wall
+await-cmd 8 Found 1 matching item && clear tester minecraft:brick_wall 0
+bot use 1026 300 1028 up
+await-cmd 8 ^Test passed && execute if block 1026 301 1028 minecraft:brick_wall[east=low]
+await-cmd 8 ^Test passed && execute if block 1027 301 1028 farmersdelight:rope[tied_to_bell=true,south=true,east=true,west=true,north=false]
+await-cmd 8 No items were found && clear tester minecraft:brick_wall 0
+# A new sturdy neighbor cannot take over the original placement tie.
+cmd setblock 1027 301 1029 minecraft:andesite
+await-cmd 8 ^Test passed && execute if block 1027 301 1028 farmersdelight:rope[tied_to_bell=true,south=false,east=true,west=true,north=false]
+bot input sneak
+bot use 1027 301 1028 north
+bot input none
+await-cmd 8 ^Test passed && execute if block 1027 301 1028 minecraft:air if block 1027 302 1028 minecraft:bell
+await-cmd 8 ^Test passed && execute if block 1026 301 1028 minecraft:brick_wall[east=none] if block 1028 301 1028 minecraft:iron_bars[west=false]
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rope 0
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:rope"}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

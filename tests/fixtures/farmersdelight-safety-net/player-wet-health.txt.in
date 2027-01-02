@@ -1,0 +1,62 @@
+# Dormant headless candidate: server player Health only; not a bounce or visual test.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 45 ^Test passed && execute if loaded 1024 104 1024 if loaded 1031 123 1031
+cmd fill 1024 105 1024 1031 123 1031 minecraft:air
+cmd fill 1024 104 1024 1031 104 1031 minecraft:stone
+await 10 Successfully filled 64 block
+cmd setblock 1027 105 1027 farmersdelight:safety_net[waterlogged=true]
+cmd setblock 1029 105 1027 farmersdelight:stove[facing=north,lit=true]
+await-cmd 8 Test passed && execute if block 1029 105 1027 farmersdelight:stove[facing=north,lit=true]
+await-cmd 8 Test passed && execute if block 1025 104 1027 minecraft:stone if block 1025 105 1027 minecraft:air if block 1027 104 1027 minecraft:stone if block 1027 105 1027 farmersdelight:safety_net[waterlogged=true]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+bot physics on
+await 10 \[bot\] did: physics on
+
+# Ordinary stone verifies a real damaging fall, with no pose-dependent baseline.
+bot input none
+await 10 \[bot\] did: input none
+cmd tp tester 1029.5 106 1027.5
+await 5 (?i)teleported tester
+await-cmd 8 following entity data: 19f$ && data get entity tester Health
+cmd tp tester 1025.5 105 1027.5
+await 5 (?i)teleported tester
+cmd effect give tester minecraft:instant_health 1 5 true
+await-cmd 8 following entity data: 20f$ && data get entity tester Health
+cmd tp tester 1025.5 117 1027.5
+await 5 (?i)teleported tester
+await-cmd 12 following entity data: 105(?:\.0+)?d$ && data get entity tester Pos[1]
+await-cmd 8 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity tester Health
+
+# Same net column for both cohorts, reset to positive full-health witness.
+cmd effect give tester minecraft:instant_health 1 5 true
+await-cmd 8 following entity data: 20f$ && data get entity tester Health
+cmd tp tester 1027.5 117 1027.5
+await 5 (?i)teleported tester
+await-cmd 12 following entity data: 106(?:\.0+)?d$ && data get entity tester Pos[1]
+wait 1
+await-cmd 8 following entity data: 20f$ && data get entity tester Health
+
+cmd effect give tester minecraft:instant_health 1 5 true
+await-cmd 8 following entity data: 20f$ && data get entity tester Health
+bot input sneak
+await 10 \[bot\] did: input sneak
+cmd tp tester 1029.5 106 1027.5
+await 5 (?i)teleported tester
+await-cmd 6 following entity data: 106(?:\.0+)?d$ && data get entity tester Pos[1]
+wait 2
+await-cmd 8 following entity data: 20f$ && data get entity tester Health
+cmd tp tester 1027.5 117 1027.5
+await 5 (?i)teleported tester
+await-cmd 12 following entity data: 106(?:\.0+)?d$ && data get entity tester Pos[1]
+await-cmd 8 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity tester Health
+bot input none
+await 10 \[bot\] did: input none
+reject (?i)panicked|trapped|failed to register|position is not loaded|\[bot\] error
+bot quit
+stop

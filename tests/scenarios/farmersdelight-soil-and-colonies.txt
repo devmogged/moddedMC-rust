@@ -3,21 +3,27 @@ mods target\mods\farmersdelight.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:random_tick_speed 0
-cmd forceload add 1024 1024
+# The platform and mushroom roof cross both chunk boundaries.
+cmd forceload add 1020 1020 1031 1032
+await-cmd 45 ^Test passed$ && execute if loaded 1020 104 1020 if loaded 1031 104 1020 if loaded 1020 104 1032 if loaded 1031 104 1032
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
-cmd tp tester 1025.5 105 1025.5
-wait 2
-cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 105 1020 1031 109 1032 minecraft:air
 cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1025 104 1025 minecraft:stone
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot expect block-within 20 1025 104 1025 minecraft:stone
+await 22 ^\[bot\] expect block ok 1025 104 1025 stone$
 cmd setblock 1024 105 1027 farmersdelight:organic_compost[composting=6]
 cmd setblock 1025 105 1027 farmersdelight:rich_soil
 cmd setblock 1026 105 1027 farmersdelight:rich_soil
 cmd setblock 1024 105 1026 minecraft:torch
 cmd item replace entity tester hotbar.0 with minecraft:wooden_hoe
 cmd item replace entity tester hotbar.1 with farmersdelight:cabbage_seeds
-wait 0.5
+bot expect inventory-within 8 slot 36 minecraft:wooden_hoe 1
+await 10 ^\[bot\] expect inventory ok slot 36 wooden_hoe 1$
 bot use 1025 105 1027 up
 await-cmd 8 Test passed && execute if block 1025 105 1027 farmersdelight:rich_soil_farmland[moisture=0]
 await-cmd 8 has the following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
@@ -28,7 +34,9 @@ bot quit
 stop
 
 start
-cmd forceload add 1024 1024
+# The platform and mushroom roof cross both chunk boundaries.
+cmd forceload add 1020 1020 1031 1032
+await-cmd 45 ^Test passed$ && execute if loaded 1020 104 1020 if loaded 1031 104 1020 if loaded 1020 104 1032 if loaded 1031 104 1032
 botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 8 Test passed && execute if block 1024 105 1027 farmersdelight:organic_compost[composting=6]
@@ -36,8 +44,13 @@ await-cmd 8 Test passed && execute if block 1025 106 1027 farmersdelight:cabbage
 cmd setblock 1025 104 1026 minecraft:water
 cmd setblock 1025 105 1028 minecraft:water
 cmd fill 1021 108 1022 1031 108 1032 minecraft:stone
+await 30 ^Successfully filled 121 block\(s\)$
+bot expect block-within 20 1026 108 1027 minecraft:stone
+await 22 ^\[bot\] expect block ok 1026 108 1027 stone$
 wait 1
 cmd item replace entity tester hotbar.2 with minecraft:brown_mushroom
+bot expect inventory-within 8 slot 38 minecraft:brown_mushroom 1
+await 10 ^\[bot\] expect inventory ok slot 38 brown_mushroom 1$
 bot hotbar 2
 bot use 1026 105 1027 up
 await-cmd 5 Test passed && execute if block 1026 106 1027 minecraft:brown_mushroom
@@ -50,6 +63,8 @@ cmd setblock 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0]
 cmd item replace entity tester hotbar.2 with minecraft:bone_meal 3
 cmd item replace entity tester hotbar.3 with minecraft:shears
 cmd item replace entity tester hotbar.4 with farmersdelight:flint_knife
+bot expect inventory-within 8 slot 38 minecraft:bone_meal 3
+await 10 ^\[bot\] expect inventory ok slot 38 bone_meal 3$
 bot hotbar 2
 bot use 1026 106 1027 north
 bot use 1026 106 1027 north
@@ -68,6 +83,7 @@ await-cmd 10 Found 3 matching item && clear tester minecraft:brown_mushroom 0
 cmd setblock 1025 105 1026 farmersdelight:rich_soil_farmland[moisture=7]
 cmd setblock 1024 106 1026 minecraft:torch
 cmd item replace entity tester hotbar.5 with minecraft:wheat_seeds
+await-cmd 10 has the following entity data: "minecraft:wheat_seeds"$ && data get entity tester Inventory[{Slot:5b}].id
 bot hotbar 5
 bot use 1025 105 1026 up
 await-cmd 8 Test passed && execute if block 1025 106 1026 minecraft:wheat[age=0]

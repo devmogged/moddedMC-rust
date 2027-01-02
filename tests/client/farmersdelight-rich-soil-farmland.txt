@@ -1,4 +1,4 @@
-# Run with Farmer's Delight, Alex's Mobs and Alex's Caves together to exercise overflow displays.
+# Static soil models use block carriers or logical block models, including in larger packs.
 # Verify the release's BlockItem in Survival and its dry and wet block models.
 seed 12345
 area -8 145 -8 8 158 8
@@ -29,9 +29,15 @@ expect Test passed
 cmd clear TestClient farmersdelight:rich_soil_farmland 0
 expect Found 1 matching item
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[-1,150,0],"model":"farmersdelight:moddedmc/display/rich_soil/0","count":1}
-client assert_item_displays {"pos":[0,150,0],"model":"farmersdelight:moddedmc/display/rich_soil_farmland/0","count":1}
-client assert_item_displays {"pos":[1,150,0],"model":"farmersdelight:moddedmc/display/rich_soil_farmland/7","count":1}
+client assert_model {"pos":[-1,150,0],"expected":"farmersdelight:block/rich_soil","lighting":true}
+client assert_result {"pointer":"/quads","equals":6}
+client assert_result {"pointer":"/quad_sprites","equals":["farmersdelight:block/rich_soil"]}
+client assert_model {"pos":[0,150,0],"expected":"farmersdelight:block/rich_soil_farmland","lighting":true}
+client assert_result {"pointer":"/quads","equals":6}
+client assert_result {"pointer":"/quad_sprites","equals":["farmersdelight:block/rich_soil","farmersdelight:block/rich_soil_farmland"]}
+client assert_model {"pos":[1,150,0],"expected":"farmersdelight:block/rich_soil_farmland_moist","lighting":true}
+client assert_result {"pointer":"/quads","equals":6}
+client assert_result {"pointer":"/quad_sprites","equals":["farmersdelight:block/rich_soil","farmersdelight:block/rich_soil_farmland_moist","farmersdelight:block/rich_soil_farmland_moist_side"]}
 client screenshot {"name":"soil-dry-and-wet-farmland","hide_hud":true}
 client assert_no_render_errors
 stop

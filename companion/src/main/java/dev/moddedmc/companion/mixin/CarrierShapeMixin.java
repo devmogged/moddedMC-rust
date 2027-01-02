@@ -81,8 +81,10 @@ abstract class CarrierShapeMixin {
     @Inject(method = "getVisualShape", at = @At("HEAD"), cancellable = true)
     private void moddedmc$contextVisual(BlockGetter level, BlockPos pos, CollisionContext context,
             CallbackInfoReturnable<VoxelShape> result) {
-        var shape = NativeContainerPresentation.contextualShape(pos, (BlockState)(Object)this, context);
-        if (shape == null) shape = moddedmc$logicalOrCarrier(level, pos, true);
+        var state = (BlockState)(Object)this;
+        var shape = NativeContainerPresentation.contextualShape(pos, state, context);
+        if (shape == null) shape = LogicalBlockShapes.visualOrCollision(state, level, pos);
+        if (shape == null) shape = Companion.carrierShape(state);
         if (shape != null) result.setReturnValue(shape);
     }
 

@@ -15,9 +15,41 @@ cmd fill 1030 149 1027 1031 149 1028 farmersdelight:rich_soil
 cmd setblock 1031 149 1028 minecraft:grass_block
 cmd fill 1030 150 1027 1031 150 1028 minecraft:spruce_sapling[stage=1]
 botstart tester
-await 30 \[bot\] joined as tester
+await-all 30 \[bot\] joined as tester && INFO tester joined the game
+cmd gamemode survival tester
 cmd tp tester 1027.5 150 1025.5
+await 10 \[bot\] teleported to .*1027\.5.*1025\.5
+await-cmd 4 ^Test passed$ && execute if block 1026 150 1027 minecraft:oak_sapling[stage=1]
+# The first survival use must consume one meal even if the sapling misses its growth roll.
+# Each roll has a 45% chance independent of the world seed. Eight can all miss (0.84%).
+# Use up to half a stack per tree (0.55^32 < 6e-9). Further clicks on a log consume nothing.
 cmd item replace entity tester hotbar.0 with minecraft:bone_meal 64
+await-cmd 4 Found 64 matching item && clear tester minecraft:bone_meal 0
+bot use 1026 150 1027 up
+await-cmd 4 Found 63 matching item && clear tester minecraft:bone_meal 0
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
 bot use 1026 150 1027 up
 bot use 1026 150 1027 up
 bot use 1026 150 1027 up
@@ -29,6 +61,35 @@ bot use 1026 150 1027 up
 await-cmd 8 Test passed && execute if block 1026 150 1027 minecraft:oak_log
 await-cmd 4 Test passed && execute if block 1026 149 1027 farmersdelight:rich_soil
 cmd tp tester 1030.5 150 1025.5
+await 10 \[bot\] teleported to .*1030\.5.*1025\.5
+await-cmd 4 ^Test passed$ && execute if block 1030 150 1027 minecraft:spruce_sapling[stage=1] if block 1030 150 1028 minecraft:spruce_sapling[stage=1] if block 1031 150 1027 minecraft:spruce_sapling[stage=1] if block 1031 150 1028 minecraft:spruce_sapling[stage=1]
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 64
+await-cmd 4 Found 64 matching item && clear tester minecraft:bone_meal 0
+bot use 1030 150 1027 up
+await-cmd 4 Found 63 matching item && clear tester minecraft:bone_meal 0
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
 bot use 1030 150 1027 up
 bot use 1030 150 1027 up
 bot use 1030 150 1027 up
@@ -44,6 +105,6 @@ stop
 start
 cmd forceload add 1024 1024
 await-cmd 10 Test passed && execute if block 1026 150 1027 minecraft:oak_log if block 1026 149 1027 farmersdelight:rich_soil
-await-cmd 10 Test passed && execute if block 1030 150 1027 minecraft:spruce_log if block 1031 150 1028 minecraft:spruce_log if block 1030 149 1027 farmersdelight:rich_soil if block 1030 149 1028 farmersdelight:rich_soil if block 1031 149 1027 farmersdelight:rich_soil if block 1031 149 1028 minecraft:podzol
-reject (?i)panicked|trapped|failed to register|\[bot\] error
+await-cmd 10 Test passed && execute if block 1030 150 1027 minecraft:spruce_log if block 1030 150 1028 minecraft:spruce_log if block 1031 150 1027 minecraft:spruce_log if block 1031 150 1028 minecraft:spruce_log if block 1030 149 1027 farmersdelight:rich_soil if block 1030 149 1028 farmersdelight:rich_soil if block 1031 149 1027 farmersdelight:rich_soil if block 1031 149 1028 minecraft:podzol
 stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

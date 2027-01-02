@@ -48,5 +48,24 @@ await-cmd 20 FD_PLAIN_SAVED_CROP$ && execute if block 1026 149 1027 minecraft:fa
 await-cmd 20 FD_RICH_SAVED_CROP$ && execute if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7] if block 1042 150 1027 minecraft:wheat[age=0] run say FD_RICH_SAVED_CROP
 await-cmd 20 FD_PLAIN_SAVED_ONE_DEBIT$ && execute if data entity @e[tag=fd_ordinary_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:2}] run say FD_PLAIN_SAVED_ONE_DEBIT
 await-cmd 20 FD_RICH_SAVED_ONE_DEBIT$ && execute if data entity @e[tag=fd_rich_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:2}] run say FD_RICH_SAVED_ONE_DEBIT
+# Reopen the saved plots with the same farmers and seeds. Reset both to their
+# starting tiles while frozen, outside HarvestFarmland's one-block planting reach.
+botstart observer
+await 30 \[bot\] joined as observer
+cmd gamemode spectator observer
+cmd tp observer 1034.5 153 1026.5
+cmd tick freeze
+cmd tp @e[type=minecraft:villager,tag=fd_ordinary_farmer,limit=1] 1026.5 150 1026.5
+cmd tp @e[type=minecraft:villager,tag=fd_rich_farmer,limit=1] 1042.5 150 1026.5
+cmd setblock 1026 150 1027 minecraft:air
+cmd setblock 1042 150 1027 minecraft:air
+await-cmd 10 FD_PLAIN_READY_AGAIN$ && execute positioned 1026.5 150.5 1027.5 if entity @e[type=minecraft:villager,tag=fd_ordinary_farmer,distance=1..1.2] if block 1026 150 1027 minecraft:air if block 1026 149 1027 minecraft:farmland[moisture=7] run say FD_PLAIN_READY_AGAIN
+await-cmd 10 FD_RICH_READY_AGAIN$ && execute positioned 1042.5 150.5 1027.5 if entity @e[type=minecraft:villager,tag=fd_rich_farmer,distance=1..1.2] if block 1042 150 1027 minecraft:air if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7] if block 1042 149 1027 #neoforge:villager_farmlands run say FD_RICH_READY_AGAIN
+cmd tick unfreeze
+await-cmd 80 FD_PLAIN_REPLANTED$ && execute if block 1026 150 1027 minecraft:wheat[age=0] if block 1026 149 1027 minecraft:farmland[moisture=7] run say FD_PLAIN_REPLANTED
+await-cmd 80 FD_RICH_REPLANTED$ && execute if block 1042 150 1027 minecraft:wheat[age=0] if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7] run say FD_RICH_REPLANTED
+await-cmd 10 FD_PLAIN_SECOND_DEBIT$ && execute if data entity @e[tag=fd_ordinary_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:1}] run say FD_PLAIN_SECOND_DEBIT
+await-cmd 10 FD_RICH_SECOND_DEBIT$ && execute if data entity @e[tag=fd_rich_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:1}] run say FD_RICH_SECOND_DEBIT
+bot quit
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 stop

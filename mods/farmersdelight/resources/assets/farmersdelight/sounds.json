@@ -100,6 +100,15 @@
     ],
     "subtitle": "subtitles.farmersdelight.block.food.slice"
   },
+  "block.food.take_portion": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "item.armor.equip_generic"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.food.take_portion"
+  },
   "entity.rotten_tomato.hit": {
     "sounds": [
       {

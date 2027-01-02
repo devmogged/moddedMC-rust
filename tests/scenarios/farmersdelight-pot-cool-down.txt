@@ -1,0 +1,50 @@
+# Exact 1.3.4 pot cool-down: lose two progress per cold tick, retain ingredients.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+await-cmd 30 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1030 104 1030
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:campfire[lit=false]
+cmd setblock 1025 106 1027 farmersdelight:cooking_pot[facing=north,support=tray,waterlogged=false]
+cmd item replace entity tester hotbar.0 with farmersdelight:rice 2
+cmd item replace entity tester hotbar.1 with minecraft:bowl 2
+await 20 Replaced a slot on tester with \[Bowl\]
+await-cmd 10 Test passed && execute if block 1025 106 1027 farmersdelight:cooking_pot[facing=north,support=tray,waterlogged=false]
+bot use 1025 106 1027 north
+bot expect inventory-within 8 slot 45 farmersdelight:rice 2
+await 10 expect inventory ok slot 45 farmersdelight:rice 2
+bot inventory-click 45 shift-left
+await-cmd 8 has the following block data: 2$ && data get block 1025 106 1027 Inventory.Items[{Slot:0L}].count
+bot inventory-close
+cmd tick freeze
+await 15 The game is frozen
+cmd setblock 1025 105 1027 minecraft:campfire[lit=true]
+cmd tick sprint 20t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 following block data: 20$ && data get block 1025 106 1027 CookTime
+cmd setblock 1025 105 1027 minecraft:campfire[lit=false]
+cmd tick sprint 3t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 following block data: 14$ && data get block 1025 106 1027 CookTime
+cmd tick sprint 20t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 following block data: 0$ && data get block 1025 106 1027 CookTime
+await-cmd 8 ^Test passed$ && execute if data block 1025 106 1027 Inventory.Items[{Slot:0L,id:"farmersdelight:rice",count:2}] unless data block 1025 106 1027 Inventory.Items[{Slot:6L}]
+cmd setblock 1025 105 1027 minecraft:campfire[lit=true]
+cmd tick sprint 99t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 following block data: 99$ && data get block 1025 106 1027 CookTime
+await-cmd 8 ^Test passed$ && execute if data block 1025 106 1027 Inventory.Items[{Slot:0L,id:"farmersdelight:rice",count:2}] unless data block 1025 106 1027 Inventory.Items[{Slot:6L}]
+cmd tick sprint 1t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute if data block 1025 106 1027 Inventory.Items[{Slot:0L,id:"farmersdelight:rice",count:1}] if data block 1025 106 1027 Inventory.Items[{Slot:6L,id:"farmersdelight:cooked_rice",count:1}]
+reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|invalid definition|failed to register|openid-configuration|\[bot\] error
+bot quit
+stop

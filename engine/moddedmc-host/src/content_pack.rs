@@ -2864,6 +2864,7 @@ struct LocalAssets {
     dual_tool_wood_blocks: BTreeSet<String>,
     dispenser_mining_blocks: BTreeSet<String>,
     brewing_stand_mining_blocks: BTreeSet<String>,
+    camera_boxes: BTreeMap<String, Vec<[u8; 6]>>,
 }
 
 impl LocalAssets {
@@ -2873,6 +2874,7 @@ impl LocalAssets {
             || !valid_declared_blocks(namespace, &self.dual_tool_wood_blocks)
             || !valid_declared_blocks(namespace, &self.dispenser_mining_blocks)
             || !valid_declared_blocks(namespace, &self.brewing_stand_mining_blocks)
+            || !valid_camera_boxes(namespace, &self.camera_boxes)
             || self.textures.len() > 2048
             || self.texture_aliases.len() > 256
             || self.legacy_signs.len() > 64
@@ -2958,6 +2960,7 @@ struct Pack {
     dual_tool_wood_blocks: BTreeSet<String>,
     dispenser_mining_blocks: BTreeSet<String>,
     brewing_stand_mining_blocks: BTreeSet<String>,
+    camera_boxes: BTreeMap<String, Vec<[u8; 6]>>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -3265,6 +3268,19 @@ fn valid_declared_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
             .all(|path| valid_model(&format!("{namespace}:{path}")))
 }
 
+/// Integer sixteenths in one cell. An explicit empty list is a transparent
+/// camera volume, distinct from no declaration (use the existing fallback).
+fn valid_camera_boxes(namespace: &str, blocks: &BTreeMap<String, Vec<[u8; 6]>>) -> bool {
+    blocks.len() <= 256
+        && blocks.iter().all(|(path, boxes)| {
+            valid_model(&format!("{namespace}:{path}"))
+                && boxes.len() <= MAX_SHAPE_BOXES
+                && boxes
+                    .iter()
+                    .all(|b| (0..3).all(|i| b[i] < b[i + 3] && b[i + 3] <= 16))
+        })
+}
+
 /// Carriers whose native shape or movement can differ from the stock wire.
 /// Comparator output's daylight-detector carrier has stock height 6/16.
 fn logical_carrier_shape_options(
@@ -3272,6 +3288,7 @@ fn logical_carrier_shape_options(
     full_cube: bool,
     assets: &StateAssets,
     player_restitution: Option<u64>,
+    has_camera: bool,
 ) -> Option<(bool, bool)> {
     let carrier = carrier.to_block();
     let non_cube = crate::content::is_non_cube_ordinary_carrier(carrier);
@@ -3285,8 +3302,9 @@ fn logical_carrier_shape_options(
         || assets.multipart
         || comparator_carrier
         || assets.player_collision.is_some()
-        || player_restitution.is_some())
-    .then_some((non_cube, comparator_carrier))
+        || player_restitution.is_some()
+        || has_camera)
+        .then_some((non_cube, comparator_carrier))
 }
 
 /// Only registered native logical states with an explicitly reserved wire need the prediction override.
@@ -3536,6 +3554,7 @@ struct ShapeKey {
     outline: Vec<[u64; 6]>,
     collision: Vec<[u64; 6]>,
     player_collision: Option<Vec<[u64; 6]>>,
+    camera: Option<Vec<[u8; 6]>>,
     player_restitution: Option<u64>,
 }
 
@@ -3549,11 +3568,13 @@ impl ShapeKey {
         state: &BlockState,
         player_collision: Option<&[[u64; 6]]>,
         player_restitution: Option<u64>,
+        camera: Option<&[[u8; 6]]>,
     ) -> bool {
         self.outline.clear();
         self.collision.clear();
         self.player_collision = player_collision.map(<[_]>::to_vec);
         self.player_restitution = player_restitution;
+        self.camera = camera.map(<[_]>::to_vec);
         self.outline.extend(
             state
                 .get_block_selection_shapes()
@@ -3576,6 +3597,7 @@ impl ShapeKey {
         self.outline.as_slice() == [full]
             && self.collision.as_slice() == [full]
             && self.player_collision.is_none()
+            && self.camera.is_none()
             && self.player_restitution.is_none()
     }
 
@@ -3618,6 +3640,14 @@ impl ShapeKey {
                 if let Some(player_collision) = player_collision {
                     definition["player_collision"] = json!(player_collision);
                 }
+                if let Some(camera) = &self.camera {
+                    definition["camera"] = json!(
+                        camera
+                            .iter()
+                            .map(|b| b.map(|c| f64::from(c) / 16.0))
+                            .collect::<ShapeBoxes>()
+                    );
+                }
                 if let Some(bits) = self.player_restitution {
                     definition["player_restitution"] = json!(f64::from_bits(bits));
                 }
@@ -3634,6 +3664,7 @@ fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
         outline: vec![full],
         collision: vec![full],
         player_collision: None,
+        camera: None,
         player_restitution: None,
     };
     let mut thinner = base.clone();
@@ -3674,6 +3705,35 @@ fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
     );
     assert!(base.is_full_cube());
     assert!(!thinner.is_full_cube());
+    let mut rope = base.clone();
+    rope.camera = Some(vec![[7, 0, 7, 9, 16, 9]]);
+    assert_eq!(rope.catalog_index(&mut indices, &mut definitions), Some(4));
+    let post = &definitions[4];
+    assert!(definitions[0].get("camera").is_none());
+    assert_eq!(post["outline"], definitions[0]["outline"]);
+    assert_eq!(post["collision"], definitions[0]["collision"]);
+    assert_eq!(
+        post["camera"],
+        json!([[0.4375, 0.0, 0.4375, 0.5625, 1.0, 0.5625]])
+    );
+    assert!(!rope.is_full_cube());
+    assert_ne!(
+        base.catalog_index(&mut indices, &mut definitions),
+        rope.catalog_index(&mut indices, &mut definitions)
+    );
+}
+#[test]
+fn camera_volumes_are_scoped_and_cell_bounded() {
+    let check = |path: &str, boxes: Vec<[u8; 6]>| {
+        valid_camera_boxes("fixture", &BTreeMap::from([(path.into(), boxes)]))
+    };
+    assert!(check("rope_fence", vec![[7, 0, 7, 9, 16, 9]]));
+    assert!(check("empty", vec![]));
+    assert!(!check("../other", vec![]));
+    assert!(!check("other:foreign", vec![]));
+    assert!(!check("degenerate", vec![[7, 0, 7, 7, 16, 9]]));
+    assert!(!check("outside", vec![[7, 0, 7, 9, 17, 9]]));
+    assert!(!check("too_many", vec![[0, 0, 0, 1, 1, 1]; 33]));
 }
 
 #[derive(Debug, PartialEq, serde::Serialize)]
@@ -4882,6 +4942,7 @@ impl Pack {
             dual_tool_wood_blocks,
             dispenser_mining_blocks,
             brewing_stand_mining_blocks,
+            camera_boxes,
         } = assets;
         let scoped = |path: String| format!("{namespace}:{path}");
         self.fixed_tripwire_blocks
@@ -4892,6 +4953,11 @@ impl Pack {
             .extend(dispenser_mining_blocks.into_iter().map(scoped));
         self.brewing_stand_mining_blocks
             .extend(brewing_stand_mining_blocks.into_iter().map(scoped));
+        self.camera_boxes.extend(
+            camera_boxes
+                .into_iter()
+                .map(|(path, boxes)| (scoped(path), boxes)),
+        );
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -6304,6 +6370,7 @@ impl Pack {
             .iter()
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
+            let camera = self.camera_boxes.get(&assets.id).map(Vec::as_slice);
             let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
             let player_restitution = assets.player_restitution;
             let material = mining
@@ -6331,6 +6398,7 @@ impl Pack {
                     full_cube,
                     assets,
                     player_restitution,
+                    camera.is_some(),
                 ) else {
                     continue;
                 };
@@ -6345,6 +6413,7 @@ impl Pack {
                     state,
                     assets.player_collision.as_deref(),
                     player_restitution,
+                    camera,
                 ) || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
                 {
                     continue;

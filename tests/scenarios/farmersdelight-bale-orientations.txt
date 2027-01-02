@@ -1,0 +1,113 @@
+# Every face, actual Survival placement and debits, with an independent save/restart readback.
+mods target/mods/farmersdelight.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1071 1047
+await-cmd 30 FD_BALES_LOADED$ && execute if loaded 1060 152 1039 run say FD_BALES_LOADED
+cmd fill 1024 149 1024 1064 155 1040 minecraft:air
+cmd fill 1024 148 1024 1064 148 1040 minecraft:stone
+botstart BaleTester
+await 45 \[bot\] joined as BaleTester
+bot physics manual
+cmd gamemode survival BaleTester
+cmd item replace entity BaleTester hotbar.0 with farmersdelight:rice_bale 6
+cmd item replace entity BaleTester hotbar.1 with farmersdelight:straw_bale 6
+bot hotbar 0
+wait 0.5
+cmd setblock 1028 153 1028 minecraft:stone
+cmd setblock 1028 153 1026 minecraft:stone
+cmd tp BaleTester 1028.5 154 1026.5 0 0
+await 15 \[bot\] teleported to .*1028\.5.*1026\.5
+bot use 1028 153 1028 up
+await-cmd 8 FD_BALE_RICE_UP$ && execute if block 1028 154 1028 farmersdelight:rice_bale[facing=up] if data entity BaleTester Inventory[{Slot:0b,id:"farmersdelight:rice_bale",count:5}] run say FD_BALE_RICE_UP
+cmd setblock 1034 153 1028 minecraft:stone
+cmd setblock 1034 149 1026 minecraft:stone
+cmd tp BaleTester 1034.5 150 1026.5 0 0
+await 15 \[bot\] teleported to .*1034\.5.*1026\.5
+bot use 1034 153 1028 down
+await-cmd 8 FD_BALE_RICE_DOWN$ && execute if block 1034 152 1028 farmersdelight:rice_bale[facing=down] if data entity BaleTester Inventory[{Slot:0b,id:"farmersdelight:rice_bale",count:4}] run say FD_BALE_RICE_DOWN
+cmd setblock 1040 153 1028 minecraft:stone
+cmd setblock 1040 151 1025 minecraft:stone
+cmd tp BaleTester 1040.5 152 1025.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1025\.5
+bot use 1040 153 1028 north
+await-cmd 8 FD_BALE_RICE_NORTH$ && execute if block 1040 153 1027 farmersdelight:rice_bale[facing=north] if data entity BaleTester Inventory[{Slot:0b,id:"farmersdelight:rice_bale",count:3}] run say FD_BALE_RICE_NORTH
+cmd setblock 1046 153 1028 minecraft:stone
+cmd setblock 1046 151 1031 minecraft:stone
+cmd tp BaleTester 1046.5 152 1031.5 0 0
+await 15 \[bot\] teleported to .*1046\.5.*1031\.5
+bot use 1046 153 1028 south
+await-cmd 8 FD_BALE_RICE_SOUTH$ && execute if block 1046 153 1029 farmersdelight:rice_bale[facing=south] if data entity BaleTester Inventory[{Slot:0b,id:"farmersdelight:rice_bale",count:2}] run say FD_BALE_RICE_SOUTH
+cmd setblock 1052 153 1028 minecraft:stone
+cmd setblock 1049 151 1028 minecraft:stone
+cmd tp BaleTester 1049.5 152 1028.5 0 0
+await 15 \[bot\] teleported to .*1049\.5.*1028\.5
+bot use 1052 153 1028 west
+await-cmd 8 FD_BALE_RICE_WEST$ && execute if block 1051 153 1028 farmersdelight:rice_bale[facing=west] if data entity BaleTester Inventory[{Slot:0b,id:"farmersdelight:rice_bale",count:1}] run say FD_BALE_RICE_WEST
+cmd setblock 1058 153 1028 minecraft:stone
+cmd setblock 1061 151 1028 minecraft:stone
+cmd tp BaleTester 1061.5 152 1028.5 0 0
+await 15 \[bot\] teleported to .*1061\.5.*1028\.5
+bot use 1058 153 1028 east
+await-cmd 8 FD_BALE_RICE_EAST$ && execute if block 1059 153 1028 farmersdelight:rice_bale[facing=east] unless data entity BaleTester Inventory[{Slot:0b}] run say FD_BALE_RICE_EAST
+bot hotbar 1
+wait 0.5
+cmd setblock 1028 153 1036 minecraft:stone
+cmd setblock 1028 153 1034 minecraft:stone
+cmd tp BaleTester 1028.5 154 1034.5 0 0
+await 15 \[bot\] teleported to .*1028\.5.*1034\.5
+bot use 1028 153 1036 up
+await-cmd 8 FD_BALE_STRAW_UP$ && execute if block 1028 154 1036 farmersdelight:straw_bale[axis=y] if data entity BaleTester Inventory[{Slot:1b,id:"farmersdelight:straw_bale",count:5}] run say FD_BALE_STRAW_UP
+cmd setblock 1034 153 1036 minecraft:stone
+cmd setblock 1034 149 1034 minecraft:stone
+cmd tp BaleTester 1034.5 150 1034.5 0 0
+await 15 \[bot\] teleported to .*1034\.5.*1034\.5
+bot use 1034 153 1036 down
+await-cmd 8 FD_BALE_STRAW_DOWN$ && execute if block 1034 152 1036 farmersdelight:straw_bale[axis=y] if data entity BaleTester Inventory[{Slot:1b,id:"farmersdelight:straw_bale",count:4}] run say FD_BALE_STRAW_DOWN
+cmd setblock 1040 153 1036 minecraft:stone
+cmd setblock 1040 151 1033 minecraft:stone
+cmd tp BaleTester 1040.5 152 1033.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1033\.5
+bot use 1040 153 1036 north
+await-cmd 8 FD_BALE_STRAW_NORTH$ && execute if block 1040 153 1035 farmersdelight:straw_bale[axis=z] if data entity BaleTester Inventory[{Slot:1b,id:"farmersdelight:straw_bale",count:3}] run say FD_BALE_STRAW_NORTH
+cmd setblock 1046 153 1036 minecraft:stone
+cmd setblock 1046 151 1039 minecraft:stone
+cmd tp BaleTester 1046.5 152 1039.5 0 0
+await 15 \[bot\] teleported to .*1046\.5.*1039\.5
+bot use 1046 153 1036 south
+await-cmd 8 FD_BALE_STRAW_SOUTH$ && execute if block 1046 153 1037 farmersdelight:straw_bale[axis=z] if data entity BaleTester Inventory[{Slot:1b,id:"farmersdelight:straw_bale",count:2}] run say FD_BALE_STRAW_SOUTH
+cmd setblock 1052 153 1036 minecraft:stone
+cmd setblock 1049 151 1036 minecraft:stone
+cmd tp BaleTester 1049.5 152 1036.5 0 0
+await 15 \[bot\] teleported to .*1049\.5.*1036\.5
+bot use 1052 153 1036 west
+await-cmd 8 FD_BALE_STRAW_WEST$ && execute if block 1051 153 1036 farmersdelight:straw_bale[axis=x] if data entity BaleTester Inventory[{Slot:1b,id:"farmersdelight:straw_bale",count:1}] run say FD_BALE_STRAW_WEST
+cmd setblock 1058 153 1036 minecraft:stone
+cmd setblock 1061 151 1036 minecraft:stone
+cmd tp BaleTester 1061.5 152 1036.5 0 0
+await 15 \[bot\] teleported to .*1061\.5.*1036\.5
+bot use 1058 153 1036 east
+await-cmd 8 FD_BALE_STRAW_EAST$ && execute if block 1059 153 1036 farmersdelight:straw_bale[axis=x] unless data entity BaleTester Inventory[{Slot:1b}] run say FD_BALE_STRAW_EAST
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1071 1047
+await-cmd 20 FD_BALE_RICE_UP_SAVED$ && execute if loaded 1028 154 1028 if block 1028 154 1028 farmersdelight:rice_bale[facing=up] run say FD_BALE_RICE_UP_SAVED
+await-cmd 20 FD_BALE_RICE_DOWN_SAVED$ && execute if loaded 1034 152 1028 if block 1034 152 1028 farmersdelight:rice_bale[facing=down] run say FD_BALE_RICE_DOWN_SAVED
+await-cmd 20 FD_BALE_RICE_NORTH_SAVED$ && execute if loaded 1040 153 1027 if block 1040 153 1027 farmersdelight:rice_bale[facing=north] run say FD_BALE_RICE_NORTH_SAVED
+await-cmd 20 FD_BALE_RICE_SOUTH_SAVED$ && execute if loaded 1046 153 1029 if block 1046 153 1029 farmersdelight:rice_bale[facing=south] run say FD_BALE_RICE_SOUTH_SAVED
+await-cmd 20 FD_BALE_RICE_WEST_SAVED$ && execute if loaded 1051 153 1028 if block 1051 153 1028 farmersdelight:rice_bale[facing=west] run say FD_BALE_RICE_WEST_SAVED
+await-cmd 20 FD_BALE_RICE_EAST_SAVED$ && execute if loaded 1059 153 1028 if block 1059 153 1028 farmersdelight:rice_bale[facing=east] run say FD_BALE_RICE_EAST_SAVED
+await-cmd 20 FD_BALE_STRAW_UP_SAVED$ && execute if loaded 1028 154 1036 if block 1028 154 1036 farmersdelight:straw_bale[axis=y] run say FD_BALE_STRAW_UP_SAVED
+await-cmd 20 FD_BALE_STRAW_DOWN_SAVED$ && execute if loaded 1034 152 1036 if block 1034 152 1036 farmersdelight:straw_bale[axis=y] run say FD_BALE_STRAW_DOWN_SAVED
+await-cmd 20 FD_BALE_STRAW_NORTH_SAVED$ && execute if loaded 1040 153 1035 if block 1040 153 1035 farmersdelight:straw_bale[axis=z] run say FD_BALE_STRAW_NORTH_SAVED
+await-cmd 20 FD_BALE_STRAW_SOUTH_SAVED$ && execute if loaded 1046 153 1037 if block 1046 153 1037 farmersdelight:straw_bale[axis=z] run say FD_BALE_STRAW_SOUTH_SAVED
+await-cmd 20 FD_BALE_STRAW_WEST_SAVED$ && execute if loaded 1051 153 1036 if block 1051 153 1036 farmersdelight:straw_bale[axis=x] run say FD_BALE_STRAW_WEST_SAVED
+await-cmd 20 FD_BALE_STRAW_EAST_SAVED$ && execute if loaded 1059 153 1036 if block 1059 153 1036 farmersdelight:straw_bale[axis=x] run say FD_BALE_STRAW_EAST_SAVED
+botstart BaleTester
+await 45 \[bot\] joined as BaleTester
+await-cmd 10 FD_BALES_SPENT$ && execute unless data entity BaleTester Inventory[{id:"farmersdelight:rice_bale"}] unless data entity BaleTester Inventory[{id:"farmersdelight:straw_bale"}] run say FD_BALES_SPENT
+reject-log panicked|trapped|\[bot\] error
+bot quit
+stop

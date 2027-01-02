@@ -2,25 +2,30 @@
 mods target\mods\farmersdelight.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 104 1027
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+await-cmd 8 Test passed && execute if block 1025 105 1027 minecraft:crafting_table
 botstart tester
 await 30 \[bot\] joined as tester
-wait 2
 cmd gamemode survival tester
 cmd tp tester 1025.5 105 1025.5
-wait 2
-cmd fill 1020 105 1020 1030 109 1030 minecraft:air
-cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
-cmd setblock 1025 105 1027 minecraft:crafting_table
+await 10 \[bot\] teleported to .*1025\.5.*1025\.5
 
 cmd item replace entity tester hotbar.0 with minecraft:wheat 3
 cmd item replace entity tester hotbar.1 with minecraft:milk_bucket
 wait 0.5
 bot use 1025 105 1027
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:wheat 3
+await 10 \[bot\] expect inventory ok slot 37 wheat 3
 bot inventory-click 37 left
 bot inventory-click 1 right
 bot inventory-click 3 right
 bot inventory-click 5 left
+bot expect inventory-within 8 slot 5 minecraft:wheat 1
+await 10 \[bot\] expect inventory ok slot 5 wheat 1
 wait 0.5
 bot expect slot 0 minecraft:air 0
 await 5 \[bot\] expect inventory ok slot 0 air 0
@@ -40,11 +45,14 @@ cmd item replace entity tester hotbar.0 with minecraft:wheat 3
 cmd item replace entity tester hotbar.1 with farmersdelight:milk_bottle 2
 wait 0.5
 bot use 1025 105 1027
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:wheat 3
+await 10 \[bot\] expect inventory ok slot 37 wheat 3
 bot inventory-click 37 left
 bot inventory-click 1 right
 bot inventory-click 3 right
 bot inventory-click 5 left
+bot expect inventory-within 8 slot 5 minecraft:wheat 1
+await 10 \[bot\] expect inventory ok slot 5 wheat 1
 bot inventory-click 38 left
 bot inventory-click 2 left
 wait 0.5
@@ -62,8 +70,10 @@ await-cmd 35 tester has the following entity data: 0$ && data get entity tester 
 await-cmd 5 tester has the following entity data: 0f$ && data get entity tester foodSaturationLevel
 cmd effect clear tester minecraft:hunger
 bot use-item main
+await 30 \[bot\] sound: entity\.player\.burp
 await-cmd 15 tester has the following entity data: 2$ && data get entity tester foodLevel
 await-cmd 5 tester has the following entity data: 0\.8f$ && data get entity tester foodSaturationLevel
 await-cmd 5 Found 1 matching item && clear tester farmersdelight:pie_crust 0
+reject (?i)panicked|trapped|invalid definition|\[bot\] error
 bot quit
 stop

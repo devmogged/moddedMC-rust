@@ -1,0 +1,90 @@
+# WildRiceBlock.getStateForPlacement checks isAir(), not equality with Blocks.AIR.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1028 299 1027
+cmd fill 1024 299 1024 1033 299 1031 minecraft:dirt
+cmd fill 1024 300 1024 1033 300 1031 minecraft:stone
+cmd setblock 1026 300 1027 minecraft:water
+cmd setblock 1028 300 1027 minecraft:water
+cmd setblock 1030 300 1027 minecraft:water
+cmd setblock 1032 300 1027 minecraft:water
+cmd setblock 1028 301 1027 minecraft:cave_air
+cmd setblock 1030 301 1027 minecraft:void_air
+cmd setblock 1032 301 1027 minecraft:glass
+await-cmd 8 ^Test passed && execute if block 1026 301 1027 minecraft:air if block 1028 301 1027 minecraft:cave_air if block 1030 301 1027 minecraft:void_air if block 1032 301 1027 minecraft:glass
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 1029.5 301 1026.5
+await 15 \[bot\] teleported to .*1029\.5.*1026\.5
+bot expect block-within 25 1028 299 1027 minecraft:dirt
+await 27 ^\[bot\] expect block ok 1028 299 1027 dirt$
+cmd item replace entity tester hotbar.0 with farmersdelight:wild_rice 3
+bot expect inventory-within 8 slot 36 farmersdelight:wild_rice 3
+await 10 expect inventory ok slot 36 farmersdelight:wild_rice 3
+# A transparent block isn't air and must not be replaced.
+bot use 1032 299 1027 up
+await 8 ^\[bot\] did: use 1032 299 1027 up$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if block 1032 300 1027 minecraft:water[level=0] if block 1032 301 1027 minecraft:glass
+await-cmd 8 Found 3 matching item && clear tester farmersdelight:wild_rice 0
+# air
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1027 minecraft:water[level=0] if block 1026 301 1027 minecraft:air
+bot use 1026 299 1027 up
+await 8 ^\[bot\] did: use 1026 299 1027 up$
+bot expect inventory-within 8 slot 36 farmersdelight:wild_rice 2
+await 10 ^\[bot\] expect inventory ok slot 36 farmersdelight:wild_rice 2$
+await-cmd 8 Test passed && execute if block 1026 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true]
+await-cmd 8 Test passed && execute if block 1026 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 Found 2 matching item && clear tester farmersdelight:wild_rice 0
+# cave_air
+await-cmd 8 ^Test passed$ && execute if block 1028 300 1027 minecraft:water[level=0] if block 1028 301 1027 minecraft:cave_air
+bot use 1028 299 1027 up
+await 8 ^\[bot\] did: use 1028 299 1027 up$
+bot expect inventory-within 8 slot 36 farmersdelight:wild_rice 1
+await 10 ^\[bot\] expect inventory ok slot 36 farmersdelight:wild_rice 1$
+await-cmd 8 Test passed && execute if block 1028 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true]
+await-cmd 8 Test passed && execute if block 1028 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wild_rice 0
+# void_air
+await-cmd 8 ^Test passed$ && execute if block 1030 300 1027 minecraft:water[level=0] if block 1030 301 1027 minecraft:void_air
+bot use 1030 299 1027 up
+await 8 ^\[bot\] did: use 1030 299 1027 up$
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 36 air 0$
+await-cmd 8 Test passed && execute if block 1030 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true]
+await-cmd 8 Test passed && execute if block 1030 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 No items were found && clear tester farmersdelight:wild_rice 0
+# Outside the build limit is unavailable, not a fourth kind of air.
+cmd fill 1026 318 1025 1030 318 1029 minecraft:dirt
+cmd fill 1026 319 1025 1030 319 1029 minecraft:stone
+cmd setblock 1028 319 1027 minecraft:water[level=0]
+cmd tp tester 1028.5 320 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*1026\.5
+bot expect block-within 15 1028 318 1027 minecraft:dirt
+await 17 ^\[bot\] expect block ok 1028 318 1027 dirt$
+cmd item replace entity tester hotbar.0 with farmersdelight:wild_rice
+bot expect inventory-within 8 slot 36 farmersdelight:wild_rice 1
+await 10 ^\[bot\] expect inventory ok slot 36 farmersdelight:wild_rice 1$
+bot use 1028 318 1027 up
+await 8 ^\[bot\] did: use 1028 318 1027 up$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed$ && execute if block 1028 319 1027 minecraft:water[level=0]
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wild_rice 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed && execute if block 1026 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1026 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 20 ^Test passed && execute if block 1028 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1028 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 20 ^Test passed && execute if block 1030 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1030 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+await-cmd 8 ^Test passed && execute if block 1032 300 1027 minecraft:water[level=0] if block 1032 301 1027 minecraft:glass
+await-cmd 8 ^Test passed$ && execute if block 1028 319 1027 minecraft:water[level=0]
+reject (?i)panicked|trapped|invalid definition|failed to register|\[bot\] error
+stop

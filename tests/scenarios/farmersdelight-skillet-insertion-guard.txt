@@ -1,0 +1,42 @@
+# FD 1.3.4: reject underwater insertion and mismatched occupied-slot insertion without debiting the player.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 104 1027
+cmd fill 1024 104 1024 1031 104 1031 minecraft:stone
+cmd setblock 1025 105 1027 farmersdelight:skillet[facing=north,support=false,waterlogged=true]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd item replace entity tester hotbar.0 with minecraft:beef[minecraft:custom_data={FD:31}] 2
+cmd item replace entity tester hotbar.1 with minecraft:salmon[minecraft:custom_data={FD:32}] 3
+bot expect inventory-within 8 slot 36 minecraft:beef 2
+await 10 expect inventory ok slot 36 beef 2
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1027 farmersdelight:skillet[waterlogged=true]
+bot use 1025 105 1027 up
+await 15 skillet cannot cook underwater
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{FD:31}}}] unless data block 1025 105 1027 Inventory.Items[0]
+cmd setblock 1025 105 1027 farmersdelight:skillet[facing=north,support=false,waterlogged=false]
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1027 farmersdelight:skillet[waterlogged=false]
+bot use 1025 105 1027 up
+await-cmd 10 ^Test passed$ && execute if data block 1025 105 1027 Inventory.Items[{id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{FD:31}}}] unless data entity tester Inventory[{id:"minecraft:beef"}]
+bot hotbar 1
+bot use 1025 105 1027 up
+await 8 ^\[bot\] did: use 1025 105 1027 up$
+wait 1
+await-cmd 8 ^Test passed$ && execute if data block 1025 105 1027 Inventory.Items[{id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{FD:31}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:salmon",count:3,components:{"minecraft:custom_data":{FD:32}}}] unless entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..3]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 105 1027
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data block 1025 105 1027 Inventory.Items[{id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{FD:31}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:salmon",count:3,components:{"minecraft:custom_data":{FD:32}}}]
+reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|invalid definition|failed to register|openid-configuration|\[bot\] error
+bot quit
+stop

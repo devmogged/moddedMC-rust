@@ -3,18 +3,24 @@ mods target\mods\farmersdelight.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 104 1027
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 104 1027 minecraft:stone
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 105 1025.5
-wait 2
-cmd fill 1020 105 1020 1030 109 1030 minecraft:air
-cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+await 10 \[bot\] teleported to .*1025\.5.*1025\.5
 cmd setblock 1025 105 1027 farmersdelight:cutting_board[facing=north,waterlogged=false]
 await-cmd 5 Test passed && execute if block 1025 105 1027 farmersdelight:cutting_board
+bot expect block-within 25 1025 104 1027 minecraft:stone
+await 27 \[bot\] expect block ok 1025 104 1027 stone
 cmd item replace entity tester hotbar.0 with minecraft:beef 2
-wait 0.5
+bot expect inventory-within 8 slot 36 minecraft:beef 2
+await 10 expect inventory ok slot 36 beef 2
 bot use 1025 105 1027 up
+await 20 \[bot\] sound: farmersdelight:block\.cutting_board\.place_item
 await-cmd 5 ^1025, 105, 1027 has the following block data: 2$ && data get block 1025 105 1027 Inventory.Items[0].count
 cmd setblock 1025 105 1026 minecraft:dispenser[facing=south]
 cmd item replace block 1025 105 1026 container.0 with minecraft:wooden_axe
@@ -28,11 +34,12 @@ await-cmd 5 ^1025, 105, 1027 has the following block data: 2$ && data get block 
 cmd item replace block 1025 105 1026 container.0 with farmersdelight:flint_knife
 wait 0.5
 cmd setblock 1024 105 1026 minecraft:redstone_block
+await 20 \[bot\] sound: farmersdelight:block\.cutting_board\.knife_cut
 await-cmd 5 ^1025, 105, 1027 has the following block data: 1$ && data get block 1025 105 1027 Inventory.Items[0].count
 await-cmd 5 ^1025, 105, 1026 has the following block data: 1$ && data get block 1025 105 1026 Items[{Slot:0b}].components."minecraft:damage"
-await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:minced_beef",count:2}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:minced_beef",count:2},OnGround:1b}]
 cmd setblock 1024 105 1026 minecraft:air
-cmd execute as @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4] run tp @s tester
+cmd execute as @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:minced_beef",count:2}}] run tp @s tester
 await-cmd 10 Found 2 matching item && clear tester farmersdelight:minced_beef 0
 bot quit
 stop
@@ -40,9 +47,14 @@ start
 cmd forceload add 1024 1024
 botstart tester
 await 30 \[bot\] joined as tester
+# Confirm the saved dispenser is visible and reset before applying the next pulse.
+bot expect block-within 25 1025 105 1026 minecraft:dispenser
+await 27 \[bot\] expect block ok 1025 105 1026 dispenser
+await-cmd 10 Test passed && execute if block 1025 105 1026 minecraft:dispenser[triggered=false]
 await-cmd 5 ^1025, 105, 1027 has the following block data: 1$ && data get block 1025 105 1027 Inventory.Items[0].count
 await-cmd 5 ^1025, 105, 1026 has the following block data: 1$ && data get block 1025 105 1026 Items[{Slot:0b}].components."minecraft:damage"
 cmd setblock 1024 105 1026 minecraft:redstone_block
+await 20 \[bot\] sound: farmersdelight:block\.cutting_board\.knife_cut
 await-cmd 5 Found no elements matching Inventory && data get block 1025 105 1027 Inventory
 await-cmd 5 ^1025, 105, 1026 has the following block data: 2$ && data get block 1025 105 1026 Items[{Slot:0b}].components."minecraft:damage"
 cmd setblock 1024 105 1026 minecraft:air
@@ -53,8 +65,11 @@ await-cmd 5 ^1025, 105, 1026 has the following block data: 2$ && data get block 
 cmd setblock 1024 105 1026 minecraft:air
 cmd item replace entity tester hotbar.0 with minecraft:beef 1
 cmd tp tester 1025.5 105 1028.5
-wait 0.5
+await 15 \[bot\] teleported to .*1025\.5.*1028\.5
+bot expect inventory-within 8 slot 36 minecraft:beef 1
+await 10 expect inventory ok slot 36 beef 1
 bot use 1025 105 1027 up
+await 20 \[bot\] sound: farmersdelight:block\.cutting_board\.place_item
 await-cmd 5 ^1025, 105, 1027 has the following block data: 1$ && data get block 1025 105 1027 Inventory.Items[0].count
 cmd item replace block 1025 105 1026 container.0 with minecraft:arrow
 wait 0.5
@@ -64,9 +79,11 @@ await-cmd 5 ^1025, 105, 1026 has the following block data: "minecraft:arrow"$ &&
 await-cmd 5 ^1025, 105, 1027 has the following block data: 1$ && data get block 1025 105 1027 Inventory.Items[0].count
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:arrow]
 cmd setblock 1024 105 1026 minecraft:air
+await-cmd 5 Test passed && execute if block 1025 105 1026 minecraft:dispenser[triggered=false]
 cmd item replace block 1025 105 1026 container.0 with farmersdelight:flint_knife[minecraft:damage=130]
-wait 0.5
+await-cmd 5 ^1025, 105, 1026 has the following block data: 130$ && data get block 1025 105 1026 Items[{Slot:0b}].components."minecraft:damage"
 cmd setblock 1024 105 1026 minecraft:redstone_block
+await 20 \[bot\] sound: farmersdelight:block\.cutting_board\.knife_cut
 await-cmd 5 Found no elements matching Inventory && data get block 1025 105 1027 Inventory
 await-cmd 5 Found no elements matching Items && data get block 1025 105 1026 Items[0]
 cmd setblock 1024 105 1026 minecraft:air
