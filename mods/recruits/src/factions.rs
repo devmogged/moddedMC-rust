@@ -11,7 +11,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock, RwLock},
 };
 
 type PlayerId = [u8; 16];
@@ -805,6 +805,31 @@ fn decode(raw: Option<&[u8]>) -> Result<Factions, &'static str> {
     }
 }
 
+// A named hostile can remain a target for many ticks. Reuse the save-global
+// state across those checks, invalidating on each committed diplomacy edit.
+// The scoreboard flag itself stays live, and treaty expiry is checked on use.
+static TARGET_POLICY: RwLock<Option<Arc<Factions>>> = RwLock::new(None);
+
+pub(crate) fn target_policy(world: World<'_>) -> Option<Arc<Factions>> {
+    if let Some(state) = TARGET_POLICY.read().ok()?.as_ref() {
+        return Some(Arc::clone(state));
+    }
+    // Never publish a read racing an edit. Avoid blocking a synchronous
+    // callback that already holds EDIT.
+    let guard = EDIT.try_lock().ok();
+    let state = Arc::new(load(world)?);
+    if guard.is_some() {
+        *TARGET_POLICY.write().ok()? = Some(Arc::clone(&state));
+    }
+    Some(state)
+}
+
+fn invalidate_target_policy() {
+    if let Ok(mut cached) = TARGET_POLICY.write() {
+        *cached = None;
+    }
+}
+
 pub fn load(world: World<'_>) -> Option<Factions> {
     decode(DATA.get()?.read(&world, *KEY.get()?).as_deref()).ok()
 }
@@ -923,11 +948,15 @@ pub(crate) fn accept_messenger_treaty(
     let Ok(replacement) = serde_json::to_vec(&state) else {
         return false;
     };
-    commit(moddedmc_api::block_output::ArchiveEdit {
+    let committed = commit(moddedmc_api::block_output::ArchiveEdit {
         key: *key,
         expected: expected.as_deref(),
         replacement: &replacement,
-    })
+    });
+    if committed {
+        invalidate_target_policy();
+    }
+    committed
 }
 
 pub(crate) fn player_may_take_hit(world: World<'_>, victim: Entity<'_>, damage: f32) -> bool {
@@ -1041,8 +1070,9 @@ pub(crate) fn declare_war(
     };
     if state.declare_war(&attacker, &target, now_seconds())
         && let Ok(bytes) = serde_json::to_vec(&state)
+        && data.commit(&world, *key, &bytes) == Some(true)
     {
-        let _ = data.commit(&world, *key, &bytes);
+        invalidate_target_policy();
     }
 }
 
@@ -1347,6 +1377,7 @@ fn execute_action(
             };
             let new = serde_json::to_vec(&state).map_err(|_| "Could not encode faction data")?;
             pay_and_save(world, entity, price, raw.as_deref(), &new)?;
+            invalidate_target_policy();
             sync_native_teams(world, &mut state);
             Ok(message.to_owned())
         })
@@ -2112,6 +2143,7 @@ pub(crate) fn admin_command(tag: u64, cmd: Command<'_>, commands: Commands) -> i
                 if data.commit(&world, key, &bytes) != Some(true) {
                     return Err("Could not save faction");
                 }
+                invalidate_target_policy();
                 sync_native_teams(world, &mut state);
             }
             Ok(message)

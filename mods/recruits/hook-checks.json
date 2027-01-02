@@ -1,0 +1,14 @@
+{
+  "com/talhanation/recruits/RecruitEvents.onPlayerInteractWithCaravan(Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$EntityInteract;)V": {
+    "review": "Recruits 1.15.2 NeoForge d9df864d927ea1795fa8cb02dcf04aef4188ceb5: interacting with a marked, currently chested pack animal sets unowned, exactly named guards' targets within the player's 64-block expanded box without consuming the interaction. Guards use the optional live pack-animal capability; older hosts cannot react. The restart scenario checks pack markers on generated llamas and mules. The interaction scenario separates the current chest, marker, names, distance and ordinary mount controls. These scenarios are not a graphical or whole-mod parity claim.",
+    "mechanic": [
+      "Recruits",
+      "Recruit AI"
+    ],
+    "rust": "src/patrols.rs",
+    "scenarios": [
+      "recruits-caravan-guards",
+      "recruits-caravan-restart"
+    ]
+  }
+}

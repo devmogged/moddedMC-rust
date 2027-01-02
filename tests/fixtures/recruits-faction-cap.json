@@ -1,0 +1,7 @@
+{
+  "RecruitCurrency": "minecraft:diamond",
+  "RecruitCost": 3,
+  "MaxRecruitsForPlayer": 1,
+  "MaxNPCsInFaction": 2,
+  "FactionCreationCost": 0
+}

@@ -36,7 +36,7 @@ await 10 ^Test passed\. Count: 1$
 cmd tag @e[type=minecraft:witch,x=1025.5,y=203,z=1025.5,distance=..1,limit=1] add recruits_witch_patrol_probe
 await 10 Added tag 'recruits_witch_patrol_probe'
 # The target is the operator's ground block, not the witch's spawn height.
-cmd execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}]
+cmd execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,nbt={patrol_target:[I;1025,200,1025],Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}]
 await 10 ^Test passed
 # Non-player scoreboard holders are keyed by native UUID and saved with the
 # world. Give only this witch a nonzero score before any movement or restart.
@@ -56,12 +56,12 @@ await 10 ^Test passed
 # Wait for the sprint report so the query sees all 240 ticks.
 cmd tick sprint 240
 await 120 ^\[bot\] chat: .*commands\.tick\.sprint\.report
-await-cmd 15 ^\[bot\] chat: .*Recruits patrol 240-tick progress$ && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..9,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b}] run tellraw alice {"text":"Recruits patrol 240-tick progress"}
+await-cmd 15 ^\[bot\] chat: .*Recruits patrol 240-tick progress$ && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..9,nbt={patrol_target:[I;1025,200,1025],Patrolling:1b,PatrolLeader:0b}] run tellraw alice {"text":"Recruits patrol 240-tick progress"}
 # At native follower speed the witch is still about 8.09 blocks away.
 cmd tick sprint 20
 await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
-await-cmd 35 ^Test passed && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..8,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b}]
-cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}] r_witch_uuid matches 2124
+await-cmd 35 ^Test passed && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..8,nbt={patrol_target:[I;1025,200,1025],Patrolling:1b,PatrolLeader:0b}]
+cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1,nbt={patrol_target:[I;1025,200,1025],Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}] r_witch_uuid matches 2124
 await 10 ^Test passed$
 # Block residency alone does not establish entity-chunk activation. Save a
 # non-ticking native marker in each arena chunk as a separate reload witness.
@@ -93,7 +93,7 @@ cmd execute if entity @e[type=minecraft:witch,x=1008,y=-64,z=1008,dx=47,dy=383,d
 await 10 ^Test passed\. Count: 1$
 # A replacement with the same tag/NBT but another UUID cannot inherit this
 # score. Use execute if score, not the selector's scores predicate.
-cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1008,y=-64,z=1008,dx=47,dy=383,dz=31,limit=1,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}] r_witch_uuid matches 2124
+cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1008,y=-64,z=1008,dx=47,dy=383,dz=31,limit=1,nbt={patrol_target:[I;1025,200,1025],Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}] r_witch_uuid matches 2124
 await 10 ^Test passed$
 reject (?i)panic|panicked
 stop

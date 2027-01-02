@@ -1,0 +1,120 @@
+# Check access at the moving inventory, never at an order's saved position.
+# Bob's 25-chunk claim starts at x=1024. Alice and her guard are inside,
+# but an outside mule is a valid supply source before and after the trip.
+config-file ../fixtures/recruits-claims.json recruits/server.json
+mods target/mods/recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0,Tags:["source_adult"],Xp:40}
+cmd item replace entity alice hotbar.0 with minecraft:gold_ingot 4
+bot expect inventory-within 10 slot 36 minecraft:gold_ingot 4
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:gold_ingot 4
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:gold_ingot
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add porter
+await 15 Added tag 'porter'
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+# The server can finish hiring before the replacement carrier reaches Alice.
+bot expect entity-within 20 minecraft:villager near 1026.5 101 1026.5 within 2 count 1
+await 25 \[bot\] did: expect entity-within 20 minecraft:villager
+# A new guard starts hungry. Feed it first so a legitimate meal cannot
+# change the quantities under test when we read the held supplies.
+cmd item replace entity alice hotbar.0 with minecraft:cooked_beef 1
+bot expect inventory-within 10 slot 36 minecraft:cooked_beef 1
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:cooked_beef 1
+bot use-entity villager 1026.5 101 1026.5 main
+await 15 Soldier fed and healed
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:air 0
+cmd forceload add 1040 1024 1059 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1056 101 1025
+cmd fill 1054 100 1024 1059 100 1029 minecraft:stone
+cmd fill 1054 101 1024 1059 105 1029 minecraft:air
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival bob
+cmd tp bob 1056.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1056.5 101 1025.5 if entity @a[name=bob,distance=..1]
+cmd item replace entity bob hotbar.0 with minecraft:gold_ingot 3
+bot expect inventory-within 10 slot 36 minecraft:gold_ingot 3
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:gold_ingot 3
+cmd save-all flush
+await 60 Saved the game
+bot cmd recruitsclaim create home
+await 15 Created claim #1 home; paid 3 minecraft:gold_ingot
+botselect alice
+bot cmd recruitsclaim inspect
+await 15 #1 home: 25 chunks; .*interaction false
+bot cmd recruitsclaim flags 1 1 1 1
+await 15 Only the owner can edit a non-admin claim
+cmd summon minecraft:mule 1022.5 101 1026.5 {NoAI:1b,Tame:1b,ChestedHorse:1b,Tags:["supply"],Items:[{Slot:0b,id:"minecraft:apple",count:7}]}
+await-cmd 20 outside-ready && execute if entity @e[tag=supply,x=1022.5,y=101,z=1026.5,distance=..0.5,nbt={Items:[{Slot:0b,id:"minecraft:apple",count:7}]}] run say outside-ready
+# Race the source into Bob's land between assignment and the first visit.
+cmd tick freeze
+await 15 The game is frozen
+bot cmd recruits upkeep-entity @e[tag=supply,limit=1]
+await 15 Updated upkeep for 1 owned recruits
+cmd tp @e[tag=supply,limit=1] 1024.5 101 1026.5
+await-cmd 20 inside-ready && execute if entity @e[tag=supply,x=1024.5,y=101,z=1026.5,distance=..0.5] run say inside-ready
+cmd tick unfreeze
+await 20 Cannot reach the assigned upkeep entity
+bot cmd recruits upkeep-entity @e[tag=supply,limit=1]
+await 15 Updated upkeep for 0 owned recruits
+await-cmd 15 no-debit && execute if entity @e[tag=supply,nbt={Items:[{Slot:0b,id:"minecraft:apple",count:7}]}] run say no-debit
+bot cmd recruits inventory @e[tag=porter,limit=1]
+bot expect inventory-within 10 menu 54
+await 15 \[bot\] did: expect inventory-within 10 menu 54
+bot expect inventory-within 10 slot 6 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:air 0
+bot inventory-close
+await 15 \[bot\] did: inventory-close
+# Merely leaving the claim must not resurrect the canceled order.
+cmd tp @e[tag=supply,limit=1] 1022.5 101 1026.5
+await-cmd 20 left-claim && execute if entity @e[tag=supply,x=1022.5,y=101,z=1026.5,distance=..0.5] run say left-claim
+cmd tick sprint 60
+await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 still-full && execute if entity @e[tag=supply,nbt={Items:[{Slot:0b,id:"minecraft:apple",count:7}]}] run say still-full
+bot cmd recruits upkeep-entity @e[tag=supply,limit=1]
+await 15 Updated upkeep for 1 owned recruits
+await-cmd 30 authorized-debit && execute if entity @e[tag=supply,nbt={Items:[{Slot:0b,id:"minecraft:apple",count:4}]}] run say authorized-debit
+bot cmd recruits inventory @e[tag=porter,limit=1]
+bot expect inventory-within 10 menu 54
+await 15 \[bot\] did: expect inventory-within 10 menu 54
+bot expect inventory-within 10 slot 6 minecraft:apple 3
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:apple 3
+bot inventory-close
+await 15 \[bot\] did: inventory-close
+bot quit
+botselect bob
+bot quit
+cmd save-all flush
+await 60 Saved the game
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+await-cmd 45 boundary-reloaded && execute if entity @e[tag=porter] if entity @e[tag=supply,nbt={Items:[{Slot:0b,id:"minecraft:apple",count:4}]}] run say boundary-reloaded
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:|That position is not loaded

@@ -1,0 +1,26 @@
+# -Seed 12345
+# Author the ordinary-member input for a later graphical embargo-button run.
+mods target/mods/recruits.mmc
+start
+expect moddedmc: loaded recruits
+steps recruits-embargo-button-checkpoint-setup
+cmd save-all flush
+await 60 Saved the game
+botselect PeerRed
+bot quit
+botselect PeerBlue
+bot quit
+botselect TestClient
+bot quit
+stop
+start
+expect moddedmc: loaded recruits
+botstart TestClient
+await 30 (?-i:\[bot\] joined as TestClient\b)
+bot cmd recruits-faction status
+await 15 \[bot\] chat: .*blue: members \[PeerBlue, TestClient\]; requests \[\]; leader PeerBlue;
+bot cmd recruits-faction list
+await 15 \[bot\] chat: .*blue, red$
+reject-log (?i)trapped|panicked|failed to register|timed out waiting for threads to join for world|\[bot\] error
+bot quit
+stop

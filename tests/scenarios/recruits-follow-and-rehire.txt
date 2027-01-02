@@ -3,13 +3,15 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1036 1036
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
-cmd setblock 1027 101 1025 recruits:recruit_block
+# Keep the worksite off the z=1025.5 follow and return path.
+cmd setblock 1027 101 1026 recruits:recruit_block
+await 15 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd gamemode survival alice
 cmd tp alice 1024.5 101 1024.5
 wait 1
@@ -18,12 +20,12 @@ wait 1
 cmd item replace entity alice hotbar.0 with minecraft:emerald 8
 wait 1
 bot hotbar 0
-bot use 1027 101 1025
-await 15 Recruited a recruits:recruit for 4 emeralds
+bot use 1027 101 1026
+await 15 Recruited a recruits:recruit for 4 minecraft:emerald
 wait 1
 bot expect slot 36 minecraft:emerald 4
 await 10 \[bot\] did: expect slot 36 minecraft:emerald 4
-bot use 1027 101 1025
+bot use 1027 101 1026
 await 15 Need one loaded, adult, unmounted villager within 4 blocks
 wait 1
 bot expect slot 36 minecraft:emerald 4

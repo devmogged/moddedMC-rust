@@ -1,0 +1,25 @@
+# Saving a custom drink mid-use must not play its completion event on either side of restart.
+mods target\mods\recruits.mmc
+start
+steps recruits-reserve-drink-setup
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:1.6f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"play_sound",sound:"minecraft:block.snow.break"}]},minecraft:custom_data={honey:750}] 2
+await-cmd 15 ^Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{honey:750},"minecraft:consumable":{on_consume_effects:[{type:"play_sound",sound:"minecraft:block.snow.break"}]}}}]}]
+steps recruits-reserve-drink-handoff
+# Save during item use. The completion cue must not be played before or after restart.
+reject-log \[bot\] (?:entity )?sound: (?:minecraft:)?block\.snow\.break\b
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:night_vision"}]}]
+cmd save-all flush
+await 60 Saved the game
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+steps recruits-reserve-drink-recovery
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:haste"}]}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:750},"minecraft:consumable":{on_consume_effects:[{type:"play_sound",sound:"minecraft:block.snow.break"}]}}}]}]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle"}}]
+await 10 ^Test passed$
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+reject-log \[bot\] (?:entity )?sound: (?:minecraft:)?block\.snow\.break\b
+bot quit
+stop

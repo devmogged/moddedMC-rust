@@ -142,16 +142,60 @@ pub(crate) fn spend_supply(state: &mut Recruit, matches: impl Fn(&[u8]) -> bool)
     Some(id)
 }
 
-pub(crate) fn take_supply_stack(state: &mut Recruit, index: usize) -> Option<Vec<u8>> {
-    if index >= state.spare_equipment.len() {
-        return None;
+/// Only the category is encoded in the menu layout. Each dense vector is
+/// ordered by physical slot within that category. Update both sides together:
+/// blindly appending a bowl when slot 6 opens can move a potion out of slot 8.
+#[derive(Clone, Copy)]
+pub(crate) enum Reserve {
+    Food = 1,
+    Supply = 2,
+}
+
+impl Reserve {
+    fn entries(self, state: &mut Recruit) -> &mut Vec<Vec<u8>> {
+        match self {
+            Self::Food => &mut state.food_reserve,
+            Self::Supply => &mut state.spare_equipment,
+        }
     }
-    if state.reserve_layout.is_some() {
+
+    pub(crate) fn take(self, state: &mut Recruit, index: usize) -> Option<Vec<u8>> {
+        self.entries(state).get(index)?;
+        if state.reserve_layout.is_some() {
+            let mut slots = layout(state);
+            *slots
+                .iter_mut()
+                .filter(|slot| **slot == self as u8)
+                .nth(index)? = 0;
+            state.reserve_layout = Some(slots);
+        }
+        Some(self.entries(state).remove(index))
+    }
+
+    /// Stack limits and record budget are checked by the caller. Old compact
+    /// records keep their implicit ordering until edited in a menu.
+    pub(crate) fn insert(self, state: &mut Recruit, item: Vec<u8>) -> bool {
+        if state.reserve_layout.is_none() {
+            self.entries(state).push(item);
+            return true;
+        }
         let mut slots = layout(state);
-        *slots.iter_mut().filter(|slot| **slot == 2).nth(index)? = 0;
+        let Some(free) = slots.iter().position(|slot| *slot == 0) else {
+            return false;
+        };
+        let index = slots[..free]
+            .iter()
+            .filter(|slot| **slot == self as u8)
+            .count();
+        slots[free] = self as u8;
+        self.entries(state).insert(index, item);
         state.reserve_layout = Some(slots);
+        true
     }
-    Some(state.spare_equipment.remove(index))
+}
+
+pub(crate) fn take_supply_stack(state: &mut Recruit, index: usize) -> Option<Vec<u8>> {
+    Reserve::Supply.take(state, index)
 }
 
 fn slots(state: &Recruit) -> Vec<Option<Vec<u8>>> {
@@ -278,18 +322,39 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
         .fold(0, |mask, slot| mask | (1 << slot))
 }
 
-fn same_stack(expected: Option<&[u8]>, actual: Option<&[u8]>) -> bool {
+pub(crate) fn same_stack(expected: Option<&[u8]>, actual: Option<&[u8]>) -> bool {
     match (expected, actual) {
         (Some(expected), Some(actual)) => {
             expected == actual
-                || fastnbt::from_bytes::<fastnbt::Value>(expected)
-                    .ok()
-                    .is_some_and(|expected| {
-                        fastnbt::from_bytes::<fastnbt::Value>(actual).ok() == Some(expected)
+                // The host re-encodes menu snapshots, adding an empty
+                // component patch to old two-field kits. Compare that
+                // representation without dropping any real component.
+                || crate::units::canonical_stack_image(actual)
+                    .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
+                    .is_some_and(|current| {
+                        fastnbt::from_bytes::<fastnbt::Value>(expected).ok() == Some(current)
                     })
         }
         _ => expected.is_none() && actual.is_none(),
     }
+}
+
+fn apply_gear(context: &[u8], state: &mut Recruit, after: &[Option<&[u8]>]) -> bool {
+    for (slot, current) in state.equipment.iter_mut().enumerate() {
+        let next = after[slot];
+        // ICompanion.applyRecruitValues copies equipment directly. Only new
+        // placements go through RecruitInventoryMenu's class restrictions.
+        if same_stack(next, current.as_deref()) {
+            continue;
+        }
+        if next.is_some_and(|stack| {
+            stack_count(stack) != Some(1) || !accepts(context, slot as u8, stack)
+        }) {
+            return false;
+        }
+        *current = next.map(<[u8]>::to_vec);
+    }
+    true
 }
 
 fn changed(mut event: ManagedChange<'_>) {
@@ -337,18 +402,18 @@ fn changed(mut event: ManagedChange<'_>) {
             return;
         }
         let after: Vec<_> = event.change.slots().collect();
-        for (slot, next) in after.iter().copied().enumerate() {
+        if !apply_gear(event.context, &mut state, &after) {
+            return;
+        }
+        for (slot, next) in after.iter().copied().enumerate().skip(GEAR) {
             if slot >= GEAR + 9 {
                 if !same_stack(next, visible[slot].as_deref()) {
                     return;
                 }
             } else if next.is_some_and(|stack| {
-                !accepts(event.context, slot as u8, stack)
-                    || stack_count(stack).is_none_or(|count| slot < GEAR && count != 1)
+                !accepts(event.context, slot as u8, stack) || stack_count(stack).is_none()
             }) {
                 return;
-            } else if slot < GEAR {
-                state.equipment[slot] = next.map(<[u8]>::to_vec);
             }
         }
         let old_reserve = &visible[GEAR..GEAR + 9];
@@ -397,4 +462,103 @@ fn changed(mut event: ManagedChange<'_>) {
             },
         );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+    use std::collections::HashMap;
+
+    #[test]
+    fn reserve_insertions_and_withdrawals_follow_physical_slots() {
+        use crate::model::stack;
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        let food = stack("minecraft:golden_apple").unwrap();
+        let potion = stack("minecraft:potion").unwrap();
+        let bowl = stack("minecraft:bowl").unwrap();
+        let apple = stack("minecraft:apple").unwrap();
+        recruit.food_reserve.push(food.clone());
+        recruit.spare_equipment.push(potion.clone());
+        recruit.reserve_layout = Some([0, 1, 2, 0, 0, 0, 0, 0, 0]);
+
+        assert!(recruit.stock_remainder(bowl.clone(), 64));
+        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(
+            &slots(&recruit)[6..9],
+            &[Some(bowl.clone()), Some(food.clone()), Some(potion.clone())],
+        );
+        assert_eq!(take_supply_stack(&mut recruit, 0), Some(bowl));
+        assert!(Reserve::Food.insert(&mut recruit, apple.clone()));
+        assert_eq!(Reserve::Food.take(&mut recruit, 0), Some(apple));
+        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(&slots(&recruit)[6..9], &[None, Some(food), Some(potion)]);
+        let before = recruit.clone();
+        assert_eq!(Reserve::Food.take(&mut recruit, 1), None);
+        assert_eq!(take_supply_stack(&mut recruit, 1), None);
+        assert_eq!(recruit, before);
+    }
+
+    #[test]
+    fn inherited_crossbow_allows_armor_edits_but_cannot_be_replaced_or_reinserted() {
+        let crossbow = crate::model::stack("minecraft:crossbow").unwrap();
+        let projected = crate::units::canonical_stack_image(&crossbow).unwrap();
+        let chest = crate::model::stack("minecraft:iron_chestplate").unwrap();
+        let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&projected).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(7))])),
+        );
+        let damaged = fastnbt::to_bytes(&fields).unwrap();
+        for class in [Class::Scout, Class::Messenger] {
+            let mut state = Recruit::new(class, [0.; 3]);
+            state.level = 3;
+            state.owner = Some([1; 16]);
+            state.group = Some([2; 16]);
+            state.equipment[0] = Some(crossbow.clone());
+            let context = Context {
+                uuid: [3; 16],
+                epoch: state.ownership_epoch,
+                class,
+            }
+            .encode();
+            let mut gear: [Option<&[u8]>; GEAR] = [None; GEAR];
+            gear[0] = Some(&projected);
+            gear[4] = Some(&chest);
+            assert!(apply_gear(&context, &mut state, &gear));
+            let mut saved = Recruit::decode(&state.encode()).unwrap();
+            assert_eq!(saved.equipment[0].as_deref(), Some(crossbow.as_slice()));
+            assert_eq!(saved.equipment[4].as_deref(), Some(chest.as_slice()));
+            gear[0] = Some(&damaged);
+            assert!(!apply_gear(&context, &mut saved, &gear));
+            assert_eq!(saved, state);
+            gear[0] = None;
+            assert!(apply_gear(&context, &mut saved, &gear));
+            gear[0] = Some(&projected);
+            assert!(!apply_gear(&context, &mut saved, &gear));
+            assert!(saved.equipment[0].is_none());
+        }
+    }
+
+    #[test]
+    fn menu_snapshot_allows_only_implicit_empty_kit_components() {
+        let saved = crate::model::stack("minecraft:iron_chestplate").unwrap();
+        let projected = crate::units::canonical_stack_image(&saved).unwrap();
+        assert!(same_stack(Some(&projected), Some(&saved)));
+        let mut changed: HashMap<String, Value> = fastnbt::from_bytes(&projected).unwrap();
+        changed.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(1))])),
+        );
+        let damaged = fastnbt::to_bytes(&changed).unwrap();
+        assert!(!same_stack(Some(&projected), Some(&damaged)));
+        assert!(!same_stack(Some(&damaged), Some(&saved)));
+        changed.remove("components");
+        changed.insert("count".into(), Value::Int(2));
+        assert!(!same_stack(
+            Some(&projected),
+            Some(&fastnbt::to_bytes(&changed).unwrap())
+        ));
+        assert!(!same_stack(Some(&projected), None));
+    }
 }

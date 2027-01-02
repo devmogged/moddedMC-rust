@@ -14,6 +14,9 @@ cmd gamerule minecraft:advance_time false
 cmd time set noon
 cmd fill 1020 101 1020 1054 108 1035 minecraft:air
 cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+# Join in the merchant's chunk so the paid hire never races a distant spawn unload.
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1027 101 1025
 botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
@@ -90,6 +93,8 @@ await 15 Current faction members embargoed
 botselect bob
 cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot expect entity-within 15 minecraft:villager near 1025.5 101 1025.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager near 1025\.5 101 1025\.5 within 0\.5 count 1
 bot use-entity villager 1025.5 101 1025.5 main
 await 15 Faction embargo prevents trading with this noble
 bot expect inventory-within 10 slot 36 minecraft:emerald 32
@@ -152,6 +157,9 @@ bot cmd recruits-faction status
 await 15 blue: members \[bob, dave\]
 cmd tp dave 1026.5 101 1025.5
 await 15 Teleported dave
+bot expect block-within 15 1025 100 1025 minecraft:stone
+await 20 \[bot\] did: expect block-within 15 1025 100 1025 minecraft:stone
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
 cmd item replace entity dave hotbar.0 with minecraft:emerald 39
 bot hotbar 0
 bot expect inventory-within 10 slot 36 minecraft:emerald 39
@@ -160,6 +168,8 @@ bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
 await 15 Offer selected
 cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot expect entity-within 15 minecraft:villager near 1025.5 101 1025.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager near 1025\.5 101 1025\.5 within 0\.5 count 1
 bot use-entity villager 1025.5 101 1025.5 main
 await 20 Noble hired recruits:messenger for 32 minecraft:emerald
 bot expect inventory-within 10 slot 36 minecraft:emerald 7
@@ -185,6 +195,8 @@ bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
 await 15 Offer selected
 cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot expect entity-within 15 minecraft:villager near 1025.5 101 1025.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager near 1025\.5 101 1025\.5 within 0\.5 count 1
 bot use-entity villager 1025.5 101 1025.5 main
 await 20 Noble hired recruits:messenger for 32 minecraft:emerald
 bot expect inventory-within 10 slot 36 air 0

@@ -1,0 +1,29 @@
+# -Seed 1799152104185914547
+# A hired Survival guard must finish the actual honey-bottle use, selectively
+# cure Poison, keep Night Vision, and retain exactly one tagged dose and one bottle.
+mods target\mods\recruits.mmc
+start
+steps recruits-reserve-drink-setup
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:custom_data={honey:741}] 2
+steps recruits-reserve-drink-handoff
+cmd tick step 40
+await-cmd 15 has the following entity data: 60s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=medic,limit=1] active_effects
+await 10 Villager has the following entity data: .*minecraft:night_vision
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 12 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
+cmd tick unfreeze
+cmd save-all flush
+await 60 Saved the game
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+steps recruits-reserve-drink-recovery
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:741}}}]}]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle"}}]
+await 10 ^Test passed$
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop

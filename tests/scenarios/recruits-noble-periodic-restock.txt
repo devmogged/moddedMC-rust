@@ -1,0 +1,79 @@
+# Hold the same Noble in daylight without a bed throughout. Two ordinary Survival buys empty a 2/2 offer.
+# Just before the ordinary interval it stays empty, then exactly one item (not a full refill) returns.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1054 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+botstart alice
+await 30 \[bot\] joined as alice
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+wait 1
+bot hotbar 0
+bot use 1025 100 1025
+await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+await 15 Added tag 'merchant'
+bot cmd recruits admin nobleVillagerManager addNobleTrade scout 2 @e[tag=merchant,limit=1]
+await 20 Noble trades updated
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:scout: 32 minecraft:emerald \(2/2 available\)
+cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1033.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1034.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 5$ && execute if entity @e[tag=candidate]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select scout blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.6]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:scout for 32 minecraft:emerald
+cmd clear alice minecraft:emerald 0
+await 15 No items were found on player alice
+await-cmd 15 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:scout: 32 minecraft:emerald \(1/2 available\)
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select scout blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.6]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:scout for 32 minecraft:emerald
+cmd clear alice minecraft:emerald 0
+await 15 No items were found on player alice
+await-cmd 15 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:scout: 32 minecraft:emerald \(0/2 available\)
+cmd summon minecraft:item 1040.5 101.2 1025.5 {Item:{id:"minecraft:stone",count:1},Age:-20000s,PickupDelay:31000s,Tags:["periodic_clock"]}
+cmd tick sprint 11000t
+await 10 The game is sprinting
+await-cmd 240 The game is (running normally|lagging) && tick query
+await-cmd 10 has the following entity data: -(9000|8[0-9]{3})s$ && data get entity @e[tag=periodic_clock,limit=1] Age
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:scout: 32 minecraft:emerald \(0/2 available\)
+cmd tick sprint 1300t
+await 10 The game is sprinting
+await-cmd 120 The game is (running normally|lagging) && tick query
+await-cmd 10 has the following entity data: -7[0-9]{3}s$ && data get entity @e[tag=periodic_clock,limit=1] Age
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:scout: 32 minecraft:emerald \(1/2 available\)
+bot quit
+reject (?i)panic|panicked
+stop

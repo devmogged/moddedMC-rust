@@ -3,13 +3,17 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1036 1036
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024
 cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
 cmd setblock 1025 101 1025 recruits:recruit_block
+await 15 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
 cmd op alice
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1023.5
@@ -23,16 +27,24 @@ bot use 1025 101 1025
 await 15 Recruited a recruits:recruit for 4 minecraft:emerald\b
 cmd clear alice minecraft:emerald 0
 await 5 No items were found on player alice
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add original
+await 15 Added tag 'original'
 bot cmd recruits hold
 await 15 Order hold: updated 1/1
 cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate
 wait 1
 cmd clear alice minecraft:iron_chestplate 0
 await 5 Found 1 matching item
-bot interact villager 1026.5 101 1025.5 main
+# Rotation and first path step can change where the join packet sees the
+# original. Use the live body, not the villager's pre-hire spawn position.
+await-cmd 20 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=original,distance=..4]
+bot use-entity villager 1026.5 101 1025.5 main
 await 15 Equipped minecraft:iron_chestplate
 cmd clear alice minecraft:iron_chestplate 0
 await 5 No items were found on player alice
+bot cmd recruits ignore-orders @e[tag=original,limit=1]
+await 15 Updated 1 owned recruits
 bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
 await 15 Wrote recruit to spawn egg
 bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
@@ -48,6 +60,8 @@ cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data
 await 5 following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$
 cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".isOwned
 await 5 following entity data: 1b$
+cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".Listen
+await 5 following entity data: 0b$
 cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".RecruitsType
 await 5 following entity data: "recruits:recruit"$
 cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".id
@@ -56,6 +70,7 @@ cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data
 await 5 following entity data: 1$
 bot cmd recruits admin debugManager spawnFromEgg 1
 await 15 Spawned 1 recruits from egg
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
 bot cmd recruits status
 await 15 Your 2 loaded recruits
 await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && execute positioned 1023.5 101 1023.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},distance=..1.5,limit=1] attributes
@@ -64,9 +79,17 @@ await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\
 cmd clear alice recruits:recruit_spawn_egg 0
 await 5 Found 1 matching item
 bot use 1021 100 1023
-wait 1
+await-cmd 20 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
 bot cmd recruits status
 await 15 Your 3 loaded recruits
+# Both the admin copy and the consumed survival egg restored Listen=false.
+bot cmd recruits hold
+await 15 Order hold: updated 0/0
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=original]
+bot cmd recruits listen @e[tag=original,limit=1]
+await 15 Updated 1 owned recruits
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
 cmd clear alice recruits:recruit_spawn_egg 0
 await 5 No items were found on player alice
 bot quit

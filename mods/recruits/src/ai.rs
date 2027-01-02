@@ -46,9 +46,10 @@ const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
-const NOBLE_REST: u64 = 12;
+const REST: u64 = 12;
 const FLEE_FIRE: u64 = 13;
 const FLOAT: u64 = 14;
+const QUAFF: u64 = 15;
 const WATCH_PLAYER: u64 = 16;
 const LOOK_AROUND: u64 = 17;
 const PRESENCE: u64 = 18;
@@ -98,6 +99,7 @@ struct RecruitAiRuntime {
     fleeing: bool,
     last_float_check: i64,
     owner_hit: owner_hit::Cursor,
+    defense: DefenseMemory,
     next_attack: Option<u64>,
     melee_pathing: u64,
     bow_draw: Option<BowDraw>,
@@ -106,6 +108,7 @@ struct RecruitAiRuntime {
     hold_retry: u8,
     move_retry: u64,
     follow_retry: u64,
+    protected: Option<ProtectedTarget>,
     face_rotation: Option<FaceRotation>,
     look: Option<watch::Look>,
     cavalry_charge: Option<ChargeRun>,
@@ -386,20 +389,10 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
             },
         )?;
     }
-    if Class::from_id(kind) == Some(Class::Noble) {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind,
-                key: NOBLE_REST,
-                priority: 4,
-                controls: goal_control::MOVE | goal_control::LOOK,
-            },
-        )?;
-    }
     for (key, priority, controls) in [
         (FLOAT, 0, goal_control::JUMP),
         (GUARD_TARGET, 1, goal_control::TARGET),
+        (QUAFF, 1, 0),
         (FLEE_FIRE, 1, goal_control::REDUCED_TICK),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
@@ -408,6 +401,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (STRATEGIC_FIRE, 3, goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
         (PATROL, 3, goal_control::MOVE),
+        (REST, 4, goal_control::MOVE | goal_control::LOOK),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
         (
@@ -709,22 +703,47 @@ fn may_target_owner(
     let Some(owner) = state.owner else {
         return false;
     };
+    if state.aggression == Aggression::Passive || owner == target {
+        return false;
+    }
+    // Defense and retained targets use the guard's resolved teams in admit.
+    // A saved player faction can be stale until the next scoreboard sync.
+    if retaliating {
+        return true;
+    }
     let rules = crate::config::faction_rules();
-    if state.aggression == Aggression::Passive
-        || !factions.can_harm(
-            owner,
-            target,
-            now,
-            rules.global_team.then_some(rules.friendly_fire),
-        )
-    {
+    if !factions.can_harm(
+        owner,
+        target,
+        now,
+        rules.global_team.then_some(rules.friendly_fire),
+    ) {
         return false;
     }
     // Neutral targets enemy factions and retaliates against attackers. Aggressive
     // and Raid also target neutral players/recruits; allies and treaties remain safe.
-    retaliating
-        || state.aggression != Aggression::Neutral
+    state.aggression != Aggression::Neutral
         || factions.player_relation(owner, target) == Relation::Enemy
+}
+
+fn protects(state: &Recruit, uuid: [u8; 16]) -> bool {
+    state.owner == Some(uuid)
+        || state.target_order == Some(crate::orders::TargetOrder::Protect(uuid))
+}
+
+fn recruit_may_harm_recruit(state: &Recruit, other: &Recruit) -> bool {
+    !crate::special::delivering(other)
+        && !state.group.is_some_and(|group| other.group == Some(group))
+        && !(state.owner.is_some() && state.owner == other.owner)
+        // RecruitEvents.canAttackRecruit protects units escorting the same
+        // living subject, even when their owners or roster groups differ.
+        && !matches!(
+            (state.target_order, other.target_order),
+            (
+                Some(crate::orders::TargetOrder::Protect(a)),
+                Some(crate::orders::TargetOrder::Protect(b)),
+            ) if a == b
+        )
 }
 
 fn can_attack_recruit(
@@ -738,32 +757,20 @@ fn can_attack_recruit(
     let target_team = factions.recruit_team(other);
     let rules = crate::config::faction_rules();
     !crate::special::delivering(state)
-        && !crate::special::delivering(other)
+        && recruit_may_harm_recruit(state, other)
         && state.aggression != Aggression::Passive
         && (state.owner.is_some() || source_team.is_some())
         && (other.owner.is_some() || target_team.is_some())
-        && !(state.owner.is_some() && state.owner == other.owner)
-        // RecruitEvents.canAttackRecruit protects units escorting the same
-        // living subject, even when their owners or roster groups differ.
-        && !matches!(
-            (state.target_order, other.target_order),
-            (
-                Some(crate::orders::TargetOrder::Protect(a)),
-                Some(crate::orders::TargetOrder::Protect(b)),
-            ) if a == b
-        )
-        && factions.can_harm_factions(
-            source_team,
-            target_team,
-            now,
-            rules.global_team.then_some(rules.friendly_fire),
-        )
         && (retaliating
-            || state.aggression != Aggression::Neutral
-            || source_team
-                .zip(target_team)
-                .is_some_and(|(a, b)| factions.relation(a, b) == Relation::Enemy))
-        && !state.group.is_some_and(|group| other.group == Some(group))
+            || (factions.can_harm_factions(
+                source_team,
+                target_team,
+                now,
+                rules.global_team.then_some(rules.friendly_fire),
+            ) && (state.aggression != Aggression::Neutral
+                || source_team
+                    .zip(target_team)
+                    .is_some_and(|(a, b)| factions.relation(a, b) == Relation::Enemy))))
 }
 
 pub(crate) fn can_attack(state: &Recruit, world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
@@ -779,6 +786,34 @@ pub(crate) fn target_allowed(
     id: i32,
     retaliating: bool,
     snapshot: &std::cell::OnceCell<Option<Factions>>,
+) -> bool {
+    target_allowed_if(
+        state,
+        world,
+        mob,
+        id,
+        retaliating,
+        snapshot,
+        |_, _, _, _, _| true,
+    )
+}
+
+// Let defense inspect the same entity and decoded state that passed the
+// guard's attack policy. Ordinary scans need no secondary permission.
+fn target_allowed_if(
+    state: &Recruit,
+    world: World<'_>,
+    mob: Entity<'_>,
+    id: i32,
+    retaliating: bool,
+    snapshot: &std::cell::OnceCell<Option<Factions>>,
+    check: impl FnOnce(
+        Entity<'_>,
+        Option<[u8; 16]>,
+        Option<&Recruit>,
+        Option<&str>,
+        Option<&str>,
+    ) -> bool,
 ) -> bool {
     if state.aggression == Aggression::Passive
         || (state.owner.is_none()
@@ -796,12 +831,36 @@ pub(crate) fn target_allowed(
             if enemy.flags() & ENTITY_ALIVE == 0 {
                 return false;
             }
-            if mobs
-                .uuid(enemy)
-                .is_some_and(|uuid| state.owner == Some(uuid) || matches!(state.target_order, Some(crate::orders::TargetOrder::Protect(target)) if target == uuid))
-            {
+            let uuid = mobs.uuid(enemy);
+            if uuid.is_some_and(|uuid| protects(state, uuid)) {
                 return false;
             }
+            // Check the guard even for ordinary scans and retained targets.
+            // Otherwise a vetoed hostile can be picked again by the area scan.
+            let admit = |player, recruit: Option<&Recruit>| {
+                let teams = snapshot.get().and_then(Option::as_ref);
+                let target = DefenseParty::team(enemy, recruit, teams);
+                let Some(target) = target else {
+                    return check(enemy, player, recruit, None, None);
+                };
+                // Non-player monsters normally have no team. Only a named
+                // opponent needs the save-wide diplomacy lookup here.
+                let policy;
+                let teams = match teams {
+                    Some(teams) => teams,
+                    None => {
+                        let Some(current) = factions::target_policy(world) else {
+                            return false;
+                        };
+                        policy = current;
+                        policy.as_ref()
+                    }
+                };
+                let source = DefenseParty::team(mob, Some(state), Some(teams));
+                team_permits(source.as_deref(), Some(&target), teams, || {
+                    native_damage_allowed(world, mob.id(), id)
+                }) && check(enemy, player, recruit, source.as_deref(), Some(&target))
+            };
             let kind = mobs.kind(enemy);
             // AbstractRecruitEntity.java:1915–1919 rejects blacklisted types
             // before considering aggression or faction rules.
@@ -825,17 +884,21 @@ pub(crate) fn target_allowed(
                                 factions::now_seconds(),
                                 retaliating,
                             )
-                        });
+                        })
+                        && admit(None, Some(&other));
                 }
                 // Unowned and broken-state recruits are never considered enemy.
                 return false;
             }
             if matches!(enemy.type_id(), "minecraft:player" | "player") {
                 if state.village_guard && state.owner.is_none() {
-                    return enemy.view().is_some_and(|view| within_melee_post(state, view.position))
+                    return enemy
+                        .view()
+                        .is_some_and(|view| within_melee_post(state, view.position))
                         && mob.view().is_some_and(|view| {
                             crate::villages::hostile_player(world, view.position, enemy)
-                        });
+                        })
+                        && admit(uuid, None);
                 }
                 if !matches!(mobs.game_mode(enemy), Some(0 | 2))
                     || enemy.is_attackable() == Some(false)
@@ -850,7 +913,7 @@ pub(crate) fn target_allowed(
                 {
                     return false;
                 }
-                return mobs.uuid(enemy).is_some_and(|uuid| {
+                return uuid.is_some_and(|uuid| {
                     snapshot
                         .get_or_init(|| factions::load(world))
                         .as_ref()
@@ -863,9 +926,9 @@ pub(crate) fn target_allowed(
                                 retaliating,
                             )
                         })
-                });
+                }) && admit(uuid, None);
             }
-            hostile(enemy.type_id())
+            hostile(enemy.type_id()) && admit(None, None)
         })
         .unwrap_or(false)
 }
@@ -1164,6 +1227,233 @@ fn visible_target(world: World<'_>, mob: Entity<'_>, state: &Recruit, id: i32) -
         .unwrap_or(false)
 }
 
+// The escort, owner and self-defense goals each remember the hit
+// timestamp on start. An old hit cannot keep overriding a new order.
+#[derive(Clone, Copy)]
+struct DefenseHit {
+    subject: i32,
+    attacker: i32,
+    timestamp: i32,
+}
+
+impl DefenseHit {
+    fn read(ai: MobAi, subject: Entity<'_>) -> Option<Self> {
+        let (attacker, timestamp) = ai.last_hurt_by(subject)?;
+        Some(Self {
+            subject: subject.id(),
+            attacker,
+            timestamp,
+        })
+    }
+}
+
+// RecruitEvents.canAttack checks the victim's relationships independently.
+// A passive recruit may be defended, even though it won't seek a target itself.
+#[derive(Default)]
+struct DefenseParty {
+    id: i32,
+    player: Option<[u8; 16]>,
+    recruit: Option<Recruit>,
+    team: Option<String>,
+}
+
+impl DefenseParty {
+    fn read(entity: Entity<'_>, factions: &Factions) -> Option<Self> {
+        let mobs = MOBS.get()?;
+        if entity.flags() & ENTITY_ALIVE == 0 {
+            return None;
+        }
+        let mut player = None;
+        let mut recruit = None;
+        if entity.as_player().is_some() {
+            player = Some(mobs.uuid(entity)?);
+        } else if let Some(class) = mobs.kind(entity).and_then(Class::from_id) {
+            let other = Recruit::decode(&mobs.state(entity)?)?;
+            if other.class != class {
+                return None;
+            }
+            recruit = Some(other);
+        }
+        let team =
+            Self::team(entity, recruit.as_ref(), Some(factions)).map(std::borrow::Cow::into_owned);
+        Some(Self {
+            id: entity.id(),
+            player,
+            recruit,
+            team,
+        })
+    }
+
+    fn team<'a>(
+        entity: Entity<'_>,
+        recruit: Option<&'a Recruit>,
+        factions: Option<&'a Factions>,
+    ) -> Option<std::borrow::Cow<'a, str>> {
+        // A scoreboard move takes effect before the next faction sync.
+        // A newly hired guard may still be waiting for its first team sync.
+        if let Some(team) = MOBS.get()?.team(entity) {
+            return Some(std::borrow::Cow::Owned(team));
+        }
+        // A player without a live team has left it, even if still on the roster.
+        factions?
+            .recruit_team(recruit?)
+            .map(std::borrow::Cow::Borrowed)
+    }
+
+    fn may_harm(
+        &self,
+        attacker: &Self,
+        factions: &Factions,
+        native: impl FnOnce() -> bool,
+    ) -> bool {
+        if let Some(subject) = &self.recruit {
+            if attacker.player.is_some_and(|uuid| protects(subject, uuid)) {
+                return false;
+            }
+            if let Some(other) = &attacker.recruit
+                && !recruit_may_harm_recruit(subject, other)
+            {
+                return false;
+            }
+        }
+        team_permits(
+            self.team.as_deref(),
+            attacker.team.as_deref(),
+            factions,
+            native,
+        )
+    }
+}
+
+fn native_damage_allowed(world: World<'_>, source: i32, target: i32) -> bool {
+    EFFECTS
+        .get()
+        .is_some_and(|effects| effects.teams_allow_damage(world, source, target))
+}
+
+// RecruitEvents.canHarmTeam reads the actual scoreboard flag. Unmanaged
+// teams have no entry in the faction settings. Alliance is directional,
+// whereas the treaty manager sorts its two keys.
+fn team_permits(
+    source: Option<&str>,
+    target: Option<&str>,
+    factions: &Factions,
+    native: impl FnOnce() -> bool,
+) -> bool {
+    let (Some(a), Some(b)) = (source, target) else {
+        return true;
+    };
+    // A saved faction name cannot establish native damage permission.
+    native()
+        && factions.relation(a, b) != Relation::Ally
+        && (factions.treaties.is_empty() || !factions.treaty_active(a, b, factions::now_seconds()))
+}
+
+#[derive(Clone, Copy, Default)]
+struct DefenseGoal {
+    timestamp: i32,
+    running: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct DefenseMemory {
+    protected: DefenseGoal,
+    owner: DefenseGoal,
+    retaliation: DefenseGoal,
+    // Only RecruitHurtByTargetGoal.start sets TargetGoal.targetMob.
+    fallback: Option<i32>,
+    unseen_ticks: u16,
+}
+
+impl DefenseMemory {
+    fn running(&self) -> bool {
+        self.protected.running || self.owner.running || self.retaliation.running
+    }
+
+    fn shared_target_cleared(&mut self) -> Option<i32> {
+        self.protected.running = false;
+        self.owner.running = false;
+        self.fallback
+    }
+
+    fn stop(&mut self) {
+        let _ = self.shared_target_cleared();
+        self.retaliation.running = false;
+        self.fallback = None;
+        self.unseen_ticks = 0;
+    }
+
+    fn observe_fallback(&mut self, visible: bool) {
+        // Java reduces 300 ticks for its half-rate selector. GUARD_TARGET
+        // ticks every frame. Keep the memory private while cover blocks sight.
+        if visible {
+            self.unseen_ticks = 0;
+        } else {
+            self.unseen_ticks += 1;
+            if self.unseen_ticks > 300 {
+                self.stop();
+            }
+        }
+    }
+
+    fn select(
+        &mut self,
+        protected: Option<DefenseHit>,
+        owner: Option<DefenseHit>,
+        retaliation: Option<DefenseHit>,
+        mut resolve: impl FnMut(i32) -> Option<(DefenseParty, bool)>,
+        mut eligible: impl FnMut(i32, &DefenseParty) -> bool,
+    ) -> Option<i32> {
+        // The two flagless goals start first. RecruitHurtByTargetGoal
+        // claims TARGET afterwards and can overwrite both in the same pass.
+        let mut selected = None;
+        let mut checked: Option<(i32, Option<(DefenseParty, bool)>)> = None;
+        for (hit, goal, needs_subject_check) in [
+            (protected, &mut self.protected, true),
+            (owner, &mut self.owner, true),
+            (retaliation, &mut self.retaliation, false),
+        ] {
+            let Some(hit) = hit else { continue };
+            if goal.running || goal.timestamp == hit.timestamp || hit.subject == hit.attacker {
+                continue;
+            }
+            if checked.as_ref().is_none_or(|(id, _)| *id != hit.attacker) {
+                checked = Some((hit.attacker, resolve(hit.attacker)));
+            }
+            // Only RecruitHurtByTargetGoal ignores line of sight on start.
+            // A hidden hit rejected by both subject goals can still start it.
+            if let Some((_, Some((enemy, visible)))) = &checked
+                && (!needs_subject_check || (*visible && eligible(hit.subject, enemy)))
+            {
+                goal.timestamp = hit.timestamp;
+                goal.running = true;
+                if !needs_subject_check {
+                    self.fallback = Some(hit.attacker);
+                    self.unseen_ticks = 0;
+                }
+                selected = Some(hit.attacker);
+            }
+        }
+        selected
+    }
+}
+
+fn defense_continues(
+    center: [f64; 3],
+    target: [f64; 3],
+    range: f64,
+    team: Option<&str>,
+    other_team: Option<&str>,
+) -> bool {
+    near(center, target, range) && !(team.is_some() && team == other_team)
+}
+
+fn stop_defense(id: i32) {
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.defense.stop();
+    }
+}
+
 fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return None;
@@ -1181,47 +1471,96 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         return None;
     }
     let factions = std::cell::OnceCell::new();
-    if let Some((attacker, _)) = ai.last_hurt_by(mob)
-        && target_allowed(state, world, mob, attacker, true, &factions)
-        && visible_target(world, mob, state, attacker)
-    {
-        return Some(attacker);
-    }
-    let protected = match state.target_order {
-        Some(crate::orders::TargetOrder::Protect(target)) => Some(target),
-        _ => state.owner,
-    };
     if let Some(mobs) = MOBS.get() {
-        // Usually the protectee is the owner: read both relations under the
-        // same entity lookup. Protecting a different living subject must not
-        // give that subject the owner's authority to designate an opponent.
-        let relations = protected.and_then(|uuid| {
-            entities.with_entity(world, mobs.by_uuid(world, &uuid)?, |entity| {
-                (
-                    ai.last_hurt_by(entity).map(|(id, _)| id),
-                    (state.owner == Some(uuid))
-                        .then(|| owner_hit::read(*mobs, entity, uuid))
-                        .flatten(),
-                )
-            })
-        });
-        if let Some(attacker) = relations.and_then(|(incoming, _)| incoming)
-            && target_allowed(state, world, mob, attacker, true, &factions)
-            && visible_target(world, mob, state, attacker)
-        {
-            return Some(attacker);
-        }
-        let outgoing = if protected == state.owner {
-            relations.and_then(|(_, outgoing)| outgoing)
-        } else {
-            state.owner.and_then(|uuid| {
-                entities
-                    .with_entity(world, mobs.by_uuid(world, &uuid)?, |player| {
-                        owner_hit::read(*mobs, player, uuid)
-                    })
-                    .flatten()
-            })
+        // Only the owner's outgoing hit can designate an opponent. Read both
+        // owner relations once, even when the owner is also the protectee.
+        // getProtectingMob searches 64 blocks, even though movement uses 32.
+        let escort_hit = |subject: Entity<'_>, hit: Option<DefenseHit>| {
+            let hit = hit?;
+            (subject.flags() & ENTITY_ALIVE != 0
+                && overlaps_search(mob.body()?, subject.body()?, 64.0))
+            .then_some(hit)
         };
+        let protect = match state.target_order {
+            Some(crate::orders::TargetOrder::Protect(uuid)) => Some(uuid),
+            _ => None,
+        };
+        let (incoming, outgoing, mut protected) = state
+            .owner
+            .and_then(|uuid| {
+                entities.with_entity(world, mobs.by_uuid(world, &uuid)?, |player| {
+                    let hit = DefenseHit::read(*ai, player);
+                    let escort = if protect == Some(uuid) {
+                        escort_hit(player, hit)
+                    } else {
+                        None
+                    };
+                    (hit, owner_hit::read(*mobs, player, uuid), escort)
+                })
+            })
+            .unwrap_or_default();
+        if let Some(uuid) = protect.filter(|uuid| Some(*uuid) != state.owner) {
+            protected = mobs.by_uuid(world, &uuid).and_then(|id| {
+                entities.with_entity(world, id, |subject| {
+                    escort_hit(subject, DefenseHit::read(*ai, subject))
+                })?
+            });
+        }
+        let retaliation = DefenseHit::read(*ai, mob);
+        if protected.is_some() || incoming.is_some() || retaliation.is_some() {
+            // Do not hold the runtime lock across host or diplomacy queries.
+            let mut defense = runtime().entry(mob.id()).or_default().defense;
+            let resolve = |id| {
+                let mut party = None;
+                target_allowed_if(
+                    state,
+                    world,
+                    mob,
+                    id,
+                    true,
+                    &factions,
+                    |enemy, player, recruit, _, team| {
+                        if !enemy
+                            .view()
+                            .is_some_and(|view| within_melee_post(state, view.position))
+                        {
+                            return false;
+                        }
+                        party = Some((
+                            DefenseParty {
+                                id: enemy.id(),
+                                player,
+                                recruit: recruit.cloned(),
+                                team: team.map(str::to_owned),
+                            },
+                            ai.can_see(mob, enemy),
+                        ));
+                        true
+                    },
+                );
+                party
+            };
+            let eligible = |id, enemy: &DefenseParty| {
+                let Some(teams) = factions.get_or_init(|| factions::load(world)) else {
+                    return false;
+                };
+                entities
+                    .with_entity(world, id, |subject| {
+                        DefenseParty::read(subject, teams).is_some_and(|subject| {
+                            subject.may_harm(enemy, teams, || {
+                                native_damage_allowed(world, id, enemy.id)
+                            })
+                        })
+                    })
+                    .unwrap_or(false)
+            };
+            if let Some(attacker) =
+                defense.select(protected, incoming, retaliation, resolve, eligible)
+            {
+                runtime().entry(mob.id()).or_default().defense = defense;
+                return Some(attacker);
+            }
+        }
         if let Some(target) = owner_hit::candidate(world, mob, state, outgoing)
             && target_allowed(state, world, mob, target, true, &factions)
             && visible_target(world, mob, state, target)
@@ -1377,6 +1716,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::STOP => {
+            stop_defense(mob.id());
             let _ = ai.set_target(world, mob, None);
             false
         }
@@ -1419,15 +1759,16 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     changed = false;
                 }
                 let eaten = if !next.food_reserve.is_empty()
+                    && crate::shield::idle_hands(mob)
                     && mobs.health(mob).is_some_and(|(health, maximum)| {
                         next.needs_to_eat(health, maximum, ai.target(mob).is_some())
                     }) {
-                    crate::units::eat_reserved(&mut next)
+                    crate::units::eat_reserved(mob, &mut next)
                 } else {
                     None
                 };
-                if (!changed && eaten.is_none()) || mobs.set_state(mob, &next.encode()) {
-                    if (morale_due && state.class != Class::Noble) || eaten.is_some() {
+                if eaten.is_some() || !changed || mobs.set_state(mob, &next.encode()) {
+                    if morale_due && state.class != Class::Noble {
                         apply_morale_effects(mob, &next);
                     }
                     if let Some(amount) = eaten {
@@ -1440,6 +1781,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 && state.retained_faction.is_none()
                 && !state.village_guard
             {
+                stop_defense(mob.id());
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
@@ -1455,24 +1797,82 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 )
             {
                 owner_hit::pause(mob);
+                stop_defense(mob.id());
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
                 return false;
             }
-            let existing = validate_retained_target(
-                ai.target(mob),
-                |id| can_attack(state, world, mob, id),
+            // TargetGoal.canContinueToUse follows the mob's shared current
+            // target, even when a different goal selected it. The two flagless
+            // goals never set a fallback target or require continued sight.
+            let current = ai.target(mob);
+            let (defending, fallback) = runtime()
+                .get_mut(&mob.id())
+                .filter(|rt| rt.defense.running())
+                .map_or((false, None), |rt| {
+                    let fallback = if current.is_none() {
+                        rt.defense.shared_target_cleared()
+                    } else {
+                        None
+                    };
+                    (rt.defense.running(), fallback)
+                });
+            let mut position = None;
+            let snapshot: std::cell::OnceCell<Option<Factions>> = std::cell::OnceCell::new();
+            let inspect = |enemy: Entity<'_>,
+                           _: Option<[u8; 16]>,
+                           _: Option<&Recruit>,
+                           source: Option<&str>,
+                           other: Option<&str>| {
+                position = enemy.view().map(|v| v.position);
+                if !defending {
+                    return true;
+                }
+                let Some((center, target)) = mob.view().zip(position) else {
+                    return false;
+                };
+                let range = mob
+                    .attribute_value("minecraft:follow_range")
+                    .unwrap_or(state.class.profile().follow_range);
+                defense_continues(center.position, target, range, source, other)
+                    && within_melee_post(state, target)
+            };
+            let mut existing = validate_retained_target(
+                current.or(fallback),
+                |id| target_allowed_if(state, world, mob, id, true, &snapshot, inspect),
                 || {
                     let _ = ai.set_target(world, mob, None);
                 },
             );
+            if defending && existing.is_none() {
+                stop_defense(mob.id());
+            }
             let helm = if state.class == Class::Captain && mob.vehicle().is_some() {
                 mob.vehicle()
                     .filter(|_| crate::captain::mounted(world, mob, state))
             } else {
                 None
             };
+            if let Some(target) = fallback.and(existing) {
+                // A clear order removes entity memories immediately. Recheck
+                // the running goal independently, including sight on this tick.
+                if helm.is_some() {
+                    stop_defense(mob.id());
+                } else {
+                    let visible = visible_target(world, mob, state, target);
+                    if let Some(rt) = runtime().get_mut(&mob.id()) {
+                        rt.defense.observe_fallback(visible);
+                    }
+                    if visible {
+                        if ai.set_target(world, mob, Some(target)) {
+                            return false;
+                        }
+                        stop_defense(mob.id());
+                    }
+                }
+                existing = None;
+            }
             let choose_target = || {
                 helm.map_or_else(
                     || target_candidate(world, mob, state),
@@ -1481,16 +1881,12 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             };
             if let Some(target) = existing {
                 let center = mob.view().map(|v| v.position);
-                let enemy = ENTITIES.get().and_then(|entities| {
-                    entities
-                        .with_entity(world, target, |e| e.view().map(|v| v.position))
-                        .flatten()
-                });
-                if center.zip(enemy).is_some_and(|(a, b)| {
+                if center.zip(position).is_some_and(|(a, b)| {
                     if helm.is_some() {
                         near(a, b, crate::captain::CONTACT_RANGE)
                     } else {
-                        near(a, b, target_retention(state)) && within_melee_post(state, b)
+                        (defending || near(a, b, target_retention(state)))
+                            && within_melee_post(state, b)
                     }
                 }) {
                     if !retained_target_visible(tick_count(), mob.id(), || {
@@ -1501,6 +1897,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             },
                         )
                     }) {
+                        // TargetGoal checks its own fallback on the next tick.
                         let _ = ai.set_target(world, mob, None);
                     } else if engaged_target_scan_due(tick_count(), mob.id())
                         && let Some(next) = choose_target()
@@ -1525,6 +1922,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
+// Mob::server_ai_step only asks CAN_START on alternate *entity* ticks.
+// The server clock can be on either parity when a mob spawns. Leave both
+// phases an opening in the staggered second; running goals keep their own
+// tick cadence, including the once-per-second bed search.
+pub(crate) fn idle_start_due(now: u64, id: i32) -> bool {
+    (now % 20 + id.rem_euclid(20) as u64) % 20 < 2
+}
+
 // RecruitFollowOwnerGoal.java:27–30 checks eligibility at most every 10 ticks.
 // shortcut: stagger by entity ID instead of retaining a per-goal timestamp.
 // Pumpkin checks goal starts on alternate entity ticks, so each slot spans
@@ -1546,6 +1951,81 @@ fn follow_retry_due(id: i32, now: u64, starting: bool) -> bool {
         now,
         starting,
     )
+}
+
+// RecruitFollowOwnerGoal.tick requests adjustedTickDelay(5) when riding and
+// adjustedTickDelay(10) on foot. Its original selector ticks every other game
+// tick; this shared native FOLLOW goal also handles protect orders and ticks
+// every game tick, so convert those 3 or 5 selector updates back to game ticks.
+fn advance_owner_follow_retry(next: &mut u64, now: u64, starting: bool, mounted: bool) -> bool {
+    let java_delay: u64 = if mounted { 5 } else { 10 };
+    move_retry_due_at(next, now, starting, 2 * java_delay.div_ceil(2))
+}
+
+/// Java keeps a living-entity reference after the initial 32-block search.
+/// Keep the equivalent cache transient and scoped to the order's owner and tenure.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct ProtectedTarget {
+    owner: [u8; 16],
+    epoch: u64,
+    target: [u8; 16],
+}
+
+fn reconcile_protect_target(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Recruit> {
+    let key = match (
+        state.owner,
+        state.order,
+        state.target_order,
+        state.army_leader,
+    ) {
+        (Some(owner), Order::Protect, Some(crate::orders::TargetOrder::Protect(target)), None) => {
+            ProtectedTarget {
+                owner,
+                epoch: state.ownership_epoch,
+                target,
+            }
+        }
+        _ => {
+            // Patrol leaders are assigned by the roster, not this goal.
+            if let Some(rt) = runtime().get_mut(&mob.id()) {
+                rt.protected = None;
+            }
+            return None;
+        }
+    };
+    if let Some(rt) = runtime().get_mut(&mob.id()) {
+        if rt.protected == Some(key) {
+            return None;
+        }
+        // A different owner, tenure or target cannot inherit the old reference,
+        // even if the new target is not loaded yet.
+        rt.protected = None;
+    }
+    let mobs = MOBS.get()?;
+    let target = mobs.by_uuid(world, &key.target)?;
+    let source_box = mob.body()?;
+    let target_box = ENTITIES.get()?.with_entity(world, target, |e| {
+        // The existing death path informs the owner; absence is not evidence of death.
+        (e.flags() & ENTITY_ALIVE != 0).then(|| e.body()).flatten()
+    })??;
+    if overlaps_recruit_search(source_box, target_box) {
+        runtime().entry(mob.id()).or_default().protected = Some(key);
+        return None;
+    }
+    // The UUID resolves to a live but never acquired target outside the search.
+    // Vanilla clears protection without sending the target-death message.
+    let mut next = state.clone();
+    crate::units::set_hold_post(&mut next, mob.view()?.position);
+    if !mobs.set_state(mob, &next.encode()) {
+        return None;
+    }
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    if let Some(rt) = runtime().get_mut(&mob.id()) {
+        rt.protected = None;
+    }
+    Some(next)
 }
 
 // RecruitProtectEntityGoal.java:36–41,55–63: ground guards move at
@@ -1828,10 +2308,19 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             distance_squared(position, target) > FOLLOW_STOP_SQUARED && ai.navigating(mob)
         }
         goal_phase::START | goal_phase::TICK => {
-            if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
+            let mounted = mob.vehicle().is_some();
+            let now = tick_count();
+            let id = mob.id();
+            let due = advance_owner_follow_retry(
+                &mut runtime().entry(id).or_default().follow_retry,
+                now,
+                phase == goal_phase::START,
+                mounted,
+            );
+            if due {
                 // Preserve existing mounted and assigned-leader steering. This change
                 // is only for an on-foot recruit following its own living player.
-                if follow_target != owner || companion.is_some() || mob.vehicle().is_some() {
+                if follow_target != owner || companion.is_some() || mounted {
                     ai.look_at(mob, owner_pos);
                 } else if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
                     && let Some(eyes) = entities
@@ -1858,6 +2347,43 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+// Both native goal searches use the recruit collision box inflated by 32, not a sphere.
+fn overlaps_recruit_search(
+    recruit: moddedmc_api::abi::EntityBody,
+    candidate: moddedmc_api::abi::EntityBody,
+) -> bool {
+    overlaps_search(recruit, candidate, 32.0)
+}
+
+fn overlaps_search(
+    recruit: moddedmc_api::abi::EntityBody,
+    candidate: moddedmc_api::abi::EntityBody,
+    inflation: f64,
+) -> bool {
+    (0..3).all(|axis| {
+        candidate.max[axis] > recruit.min[axis] - inflation
+            && candidate.min[axis] < recruit.max[axis] + inflation
+    })
+}
+
+pub(crate) fn in_mount_search(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    position: [f64; 3],
+    target_pos: [f64; 3],
+) -> bool {
+    let boxes = mob.body().zip(
+        ENTITIES
+            .get()
+            .and_then(|entities| entities.with_entity(world, target, |mount| mount.body())?),
+    );
+    boxes.map_or_else(
+        || near(position, target_pos, 32.0),
+        |(recruit, mount)| overlaps_recruit_search(recruit, mount),
+    )
+}
+
 fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let (Some(ai), Some(mobs), Some(owner)) = (MOB_AI.get(), MOBS.get(), state.owner) else {
         return false;
@@ -1879,7 +2405,7 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 && let Some((id, target_pos)) =
                     crate::orders::mount_position(world, target, owner, state.class)
                 && let Some(view) = mob.view()
-                && near(view.position, target_pos, 32.)
+                && in_mount_search(world, mob, id, view.position, target_pos)
             {
                 if distance_squared(view.position, target_pos) < 50. {
                     ai.stop(mob);
@@ -2728,7 +3254,7 @@ fn clear_hold_retry(id: i32) {
 
 // RecruitHoldPosGoal.java:20–23,38–46: reset on start and count only ticks
 // spent away from the post.
-fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
+fn hold_retry_due(id: i32, phase: u32, needs_move: bool, mounted: bool) -> bool {
     if phase == goal_phase::START {
         clear_hold_retry(id);
         return false;
@@ -2737,13 +3263,61 @@ fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
         return false;
     }
     let mut map = runtime();
-    let remaining = &mut map.entry(id).or_default().hold_retry;
+    advance_hold_retry(&mut map.entry(id).or_default().hold_retry, mounted)
+}
+
+fn advance_hold_retry(remaining: &mut u8, mounted: bool) -> bool {
     *remaining = remaining.saturating_sub(1);
     if *remaining != 0 {
         return false;
     }
-    *remaining = 10;
+    *remaining = if mounted { 5 } else { 10 };
     true
+}
+
+// The host's ordinary walk_to may finish one block short of the requested
+// cell. This leaves a guard retrying forever next to its post after a detour.
+// On the final approach only, ask for a path ending inside the hold radius.
+// Keep the normal route for a blocked post, a mount or a distant approach.
+fn finish_hold(ai: MobAi, mob: Entity<'_>, state: &Recruit, current: [f64; 3]) -> bool {
+    if state.order == Order::Return || !near(current, state.anchor, 2.0) || mob.vehicle().is_some()
+    {
+        return false;
+    }
+    let query = moddedmc_api::abi::NavigationQuery {
+        target: moddedmc_api::abi::Vec3(state.anchor),
+        max_nodes: 8,
+        avoid_water: false,
+    };
+    ai.navigation_route(mob, query).is_some_and(|route| {
+        at_order_anchor(state, route.endpoint.0)
+            && ai.follow_navigation_route(mob, query, route.endpoint.0, 1.0)
+    })
+}
+
+// RecruitWanderGoal.tick only jumps while navigation is not done. Keep
+// this to the ordinary on-foot wander, not a route or another active order.
+fn ordinary_wander_jump(
+    state: &Recruit,
+    phase: u32,
+    mounted: impl FnOnce() -> bool,
+    has_target: impl FnOnce() -> bool,
+    navigating: impl FnOnce() -> bool,
+    horizontal_collision: impl FnOnce() -> Option<bool>,
+) -> bool {
+    phase == goal_phase::TICK
+        && state.order == Order::Wander
+        && !state.rest_requested
+        && state.move_target.is_none()
+        && state.target_order.is_none()
+        && state.route.is_none()
+        && state.army_leader.is_none()
+        && state.patrol.is_none()
+        && state.mission.is_none()
+        && !mounted()
+        && !has_target()
+        && navigating()
+        && horizontal_collision() == Some(true)
 }
 
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -2770,6 +3344,9 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Wander {
+        if state.rest_requested {
+            return false;
+        }
         clear_hold_retry(mob.id());
         if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
             let target = ai.target(mob).and_then(|id| {
@@ -2785,9 +3362,19 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             }
         }
         return match phase {
-            goal_phase::CAN_START => tick_count().is_multiple_of(20),
+            goal_phase::CAN_START => idle_start_due(tick_count(), mob.id()),
             goal_phase::CONTINUE => true,
             goal_phase::START | goal_phase::TICK => {
+                if ordinary_wander_jump(
+                    state,
+                    phase,
+                    || mob.vehicle().is_some(),
+                    || ai.target(mob).is_some(),
+                    || ai.navigating(mob),
+                    || mob.horizontal_collision(),
+                ) {
+                    ai.request_jump(mob);
+                }
                 let now = tick_count();
                 let search = {
                     let mut map = runtime();
@@ -2856,10 +3443,15 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 clear_hold_retry(mob.id());
                 phase == goal_phase::START || tick_count().is_multiple_of(10)
             } else {
-                hold_retry_due(mob.id(), phase, needs_move)
+                hold_retry_due(mob.id(), phase, needs_move, mob.vehicle().is_some())
             };
             if needs_move {
-                if due {
+                // RecruitHoldPosGoal jumps on horizontal collision while returning
+                // to its post, independently of the navigation refresh timer.
+                if state.order != Order::Return && mob.horizontal_collision() == Some(true) {
+                    ai.request_jump(mob);
+                }
+                if due && !finish_hold(*ai, mob, state, current) {
                     let _ = ai.walk_to(mob, home, 1.0);
                 }
                 return false;
@@ -2898,8 +3490,39 @@ fn move_retry_due_at(next: &mut u64, now: u64, starting: bool, interval: u64) ->
     true
 }
 
-// RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
-// switch to holding the actual arrival position within squared XZ distance 10.
+// The original MoveTo goal uses reduced selector updates (3 mounted or 5
+// on foot). Native MOVE_TO runs each game tick, so refresh at 6 or 10.
+fn explicit_move_retry_due(next: &mut u64, now: u64, starting: bool, mounted: bool) -> bool {
+    move_retry_due_at(next, now, starting, if mounted { 6 } else { 10 })
+}
+
+// Only a due, unfinished MoveTo step requests navigation and checks collision.
+// At arrival return the actual updated Hold state for the existing save path.
+fn move_to_retry_step(
+    due: bool,
+    state: &Recruit,
+    position: impl FnOnce() -> Option<[f64; 3]>,
+    walk: impl FnOnce(),
+    horizontal_collision: impl FnOnce() -> Option<bool>,
+    jump: impl FnOnce(),
+) -> Option<Recruit> {
+    if !due {
+        return None;
+    }
+    let current = position()?;
+    let mut next = state.clone();
+    if next.finish_move(current) {
+        return Some(next);
+    }
+    walk();
+    if horizontal_collision() == Some(true) {
+        jump();
+    }
+    None
+}
+
+// RecruitMoveToPosGoal.java:23-48: refresh navigation and jump only on a
+// due path retry, then hold the actual arrival within squared XZ distance 10.
 fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -2923,31 +3546,31 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            let due = move_retry_due_at(
+            let due = explicit_move_retry_due(
                 &mut runtime().entry(mob.id()).or_default().move_retry,
                 tick_count(),
                 phase == goal_phase::START,
-                if mob.vehicle().is_some() { 5 } else { 10 },
+                mob.vehicle().is_some(),
             );
-            if mob.horizontal_collision() == Some(true) {
-                ai.request_jump(mob);
-            }
-            if due {
-                let Some(current) = navigation_position(world, mob) else {
-                    return false;
-                };
-                let mut next = state.clone();
-                if next.finish_move(current) {
-                    if MOBS
-                        .get()
-                        .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
-                    {
-                        clear_move_retry(mob.id());
-                        ai.stop(mob);
-                    }
-                } else {
+            let arrived = move_to_retry_step(
+                due,
+                state,
+                || navigation_position(world, mob),
+                || {
                     let _ = ai.walk_to(mob, target.map(f64::from), 1.05);
-                }
+                },
+                || mob.horizontal_collision(),
+                || {
+                    ai.request_jump(mob);
+                },
+            );
+            if let Some(next) = arrived
+                && MOBS
+                    .get()
+                    .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
+            {
+                clear_move_retry(mob.id());
+                ai.stop(mob);
             }
             false
         }
@@ -2974,8 +3597,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(mut state) = state(mob) else {
         return false;
     };
-    // The release checks the transient fleeing flag on both Hold and Follow.
-    // Do not let a held-post STOP cancel the escape navigation just issued.
+    if ((key == GUARD_TARGET && phase == goal_phase::TICK)
+        || (key == FOLLOW && phase == goal_phase::CAN_START))
+        && let Some(next) = reconcile_protect_target(world, mob, &state)
+    {
+        state = next;
+    }
+    // These source goals consult getFleeing(). In particular, do not let a
+    // standing hold order cancel the escape path on TICK or STOP.
     if (key == WANDER || (key == FOLLOW && state.order == Order::Follow))
         && runtime().get(&mob.id()).is_some_and(|rt| rt.fleeing)
     {
@@ -3006,9 +3635,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == PROVISION_HORSE {
         return provision_horse(phase, world, mob, &state);
     }
+    if key == QUAFF {
+        return crate::shield::quaff::goal(phase, world, mob, &state);
+    }
     if key == SHIELD {
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
+            goal_phase::START => {
+                crate::shield::consumption::recover(mob, &state);
+                false
+            }
             goal_phase::TICK => {
                 crate::shield::tick(world, mob, &state);
                 false
@@ -3063,7 +3699,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     || (state.owner.is_some() && crate::config::payment().enabled)
                     || state.upkeep.is_some()
                     || state.mission.is_some()
-                    || state.route.is_some())
+                    || state.needs_patrol_tick())
             {
                 crate::maintenance::enqueue(world, mob, &state, true);
             }
@@ -3077,15 +3713,776 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
-        NOBLE_REST => crate::noble::rest(phase, world, mob, &state),
+        REST => crate::noble::rest(phase, world, mob, &state),
         UPKEEP => crate::upkeep::goal(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
         MOVE_TO => move_to(phase, world, mob, &state),
+        // The order that interrupted a patrol can clear its route before STOP.
+        PATROL if phase == goal_phase::STOP => {
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            false
+        }
         PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::idle_start_due;
+
+    #[test]
+    fn idle_goals_have_one_start_opportunity_per_second_for_either_selector_phase() {
+        for id in 0..20 {
+            for spawned in 0..20_u64 {
+                let chances = (20..40)
+                    .filter(|age| (age + id as u64).is_multiple_of(2))
+                    .filter(|age| idle_start_due(spawned + age, id))
+                    .count();
+                assert_eq!(chances, 1, "entity {id}, spawn tick {spawned}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod hold_retry_tests {
+    use super::{advance_hold_retry, advance_owner_follow_retry};
+
+    #[test]
+    fn owner_follow_refresh_changes_when_riding_without_shortening_other_orders() {
+        let mut next = 0;
+        assert!(advance_owner_follow_retry(&mut next, 91, true, false));
+        assert_eq!(next, 101);
+        assert!(!advance_owner_follow_retry(&mut next, 100, false, true));
+        assert!(advance_owner_follow_retry(&mut next, 101, false, true));
+        assert_eq!(next, 107);
+        assert!(!advance_owner_follow_retry(&mut next, 106, false, true));
+        assert!(advance_owner_follow_retry(&mut next, 107, false, false));
+        assert_eq!(next, 117);
+        assert!(advance_owner_follow_retry(&mut next, 110, true, true));
+        assert_eq!(next, 116);
+    }
+
+    #[test]
+    fn mounted_hold_refreshes_in_half_the_walk_interval() {
+        for (mounted, interval) in [(false, 10), (true, 5)] {
+            let mut remaining = 0;
+            assert!(advance_hold_retry(&mut remaining, mounted));
+            assert_eq!(remaining, interval);
+            for _ in 1..interval {
+                assert!(!advance_hold_retry(&mut remaining, mounted));
+            }
+            assert!(advance_hold_retry(&mut remaining, mounted));
+        }
+    }
+}
+
+#[cfg(test)]
+mod mount_search_tests {
+    use moddedmc_api::abi::EntityBody;
+
+    use super::overlaps_recruit_search;
+
+    #[test]
+    fn mount_discovery_uses_inflated_boxes_not_center_distance() {
+        let body = |min, max| EntityBody {
+            min,
+            max,
+            ..EntityBody::default()
+        };
+        let recruit = body([-0.3, 0.0, -0.3], [0.3, 1.8, 0.3]);
+        assert!(overlaps_recruit_search(
+            recruit,
+            body([29.5, 0.0, 29.5], [30.5, 1.6, 30.5])
+        ));
+        assert!(overlaps_recruit_search(
+            recruit,
+            body([32.2, 0.0, -0.5], [33.2, 1.6, 0.5])
+        ));
+        assert!(!overlaps_recruit_search(
+            recruit,
+            body([32.3, 0.0, -0.5], [33.3, 1.6, 0.5])
+        ));
+        assert!(!overlaps_recruit_search(
+            recruit,
+            body([-0.5, 34.0, -0.5], [0.5, 35.6, 0.5])
+        ));
+    }
+}
+
+#[cfg(test)]
+mod defense_tests {
+    use super::{Aggression, Class, DefenseHit, DefenseMemory, DefenseParty, Factions, Recruit};
+
+    #[test]
+    fn escort_defense_uses_the_larger_living_subject_search_box() {
+        use moddedmc_api::abi::EntityBody;
+
+        let recruit = EntityBody {
+            min: [0.; 3],
+            max: [1.; 3],
+            ..EntityBody::default()
+        };
+        let subject = |x| EntityBody {
+            min: [x, 0., 0.],
+            max: [x + 1., 1., 1.],
+            ..EntityBody::default()
+        };
+        assert!(!super::overlaps_recruit_search(recruit, subject(64.9)));
+        assert!(super::overlaps_search(recruit, subject(64.9), 64.0));
+        assert!(!super::overlaps_search(recruit, subject(65.), 64.0));
+    }
+
+    #[test]
+    fn defense_continuation_includes_the_range_boundary_and_excludes_teammates() {
+        use super::defense_continues;
+
+        let center = [0.; 3];
+        let edge = [0., 32., 0.];
+        assert!(defense_continues(center, edge, 32., None, None));
+        assert!(defense_continues(
+            center,
+            edge,
+            32.,
+            Some("red"),
+            Some("blue")
+        ));
+        assert!(!defense_continues(
+            center,
+            edge,
+            32.,
+            Some("red"),
+            Some("red")
+        ));
+        assert!(!defense_continues(center, [0., 32., 0.1], 32., None, None));
+    }
+
+    fn permitted(_: i32) -> Option<(DefenseParty, bool)> {
+        Some((DefenseParty::default(), true))
+    }
+
+    #[test]
+    fn hidden_first_hit_starts_only_self_defense_and_survives_native_timeout() {
+        let mut memory = DefenseMemory::default();
+        let hit = |subject| {
+            Some(DefenseHit {
+                subject,
+                attacker: 4,
+                timestamp: 10,
+            })
+        };
+        let mut reads = 0;
+        let selected = memory.select(
+            hit(1),
+            hit(2),
+            hit(3),
+            |_| {
+                reads += 1;
+                Some((DefenseParty::default(), false))
+            },
+            |_, _| panic!("subject acquisition needs sight"),
+        );
+        assert_eq!(reads, 1);
+        assert_eq!(selected, Some(4));
+        assert!(!memory.protected.running && !memory.owner.running);
+        assert!(memory.retaliation.running);
+        assert_eq!(memory.shared_target_cleared(), Some(4));
+        for _ in 0..140 {
+            memory.observe_fallback(false);
+        }
+        assert_eq!(memory.shared_target_cleared(), Some(4));
+        memory.observe_fallback(true);
+        assert_eq!(memory.unseen_ticks, 0);
+        assert_eq!(
+            memory.select(hit(1), hit(2), None, permitted, |_, _| true),
+            Some(4)
+        );
+        assert!(memory.protected.running && memory.owner.running);
+    }
+
+    #[test]
+    fn simultaneous_defenses_start_in_order_and_neither_replays_after_clear() {
+        let mut memory = DefenseMemory::default();
+        let owner = DefenseHit {
+            subject: 1,
+            attacker: 3,
+            timestamp: 10,
+        };
+        let traveler = DefenseHit {
+            subject: 2,
+            attacker: 4,
+            timestamp: 10,
+        };
+        let mut checked = Vec::new();
+        let target = memory.select(Some(traveler), Some(owner), None, permitted, |id, _| {
+            checked.push(id);
+            true
+        });
+        assert_eq!(checked, [2, 1]);
+        assert_eq!(target, Some(3));
+        assert!(memory.protected.running && memory.owner.running);
+        memory.stop();
+        assert!(!memory.running());
+        assert_eq!(
+            memory.select(
+                Some(traveler),
+                Some(owner),
+                None,
+                |_| panic!("replayed hit"),
+                |_, _| true
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn self_retaliation_writes_last_and_all_three_timestamps_are_consumed() {
+        let mut memory = DefenseMemory::default();
+        let hit = |subject, attacker| {
+            Some(DefenseHit {
+                subject,
+                attacker,
+                timestamp: 7,
+            })
+        };
+        let mut subjects = Vec::new();
+        assert_eq!(
+            memory.select(hit(1, 4), hit(2, 5), hit(3, 6), permitted, |id, _| {
+                subjects.push(id);
+                true
+            }),
+            Some(6)
+        );
+        assert_eq!(subjects, [1, 2]);
+        assert!(memory.protected.running && memory.owner.running && memory.retaliation.running);
+        assert_eq!(memory.shared_target_cleared(), Some(6));
+        assert!(!memory.protected.running && !memory.owner.running && memory.retaliation.running);
+        memory.stop();
+        assert_eq!(memory.shared_target_cleared(), None);
+        assert_eq!(
+            memory.select(
+                hit(1, 4),
+                hit(2, 5),
+                hit(3, 6),
+                |_| panic!("replayed"),
+                |_, _| true
+            ),
+            None
+        );
+        let fresh = DefenseHit {
+            subject: 2,
+            attacker: 7,
+            timestamp: 8,
+        };
+        assert_eq!(
+            memory.select(None, Some(fresh), hit(3, 6), permitted, |_, _| true),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn self_defense_remembers_only_the_running_attacker_until_sight_expires() {
+        let mut memory = DefenseMemory::default();
+        let hit = DefenseHit {
+            subject: 1,
+            attacker: 2,
+            timestamp: 9,
+        };
+        assert_eq!(
+            memory.select(None, None, Some(hit), permitted, |_, _| true),
+            Some(2)
+        );
+        for _ in 0..300 {
+            memory.observe_fallback(false);
+        }
+        assert_eq!(memory.shared_target_cleared(), Some(2));
+        memory.observe_fallback(true);
+        memory.observe_fallback(false);
+        assert_eq!(memory.shared_target_cleared(), Some(2));
+        for _ in 0..300 {
+            memory.observe_fallback(false);
+        }
+        assert_eq!(memory.shared_target_cleared(), None);
+        assert!(!memory.running());
+        assert_eq!(
+            memory.select(None, None, Some(hit), permitted, |_, _| true),
+            None
+        );
+    }
+
+    #[test]
+    fn native_team_flag_is_live_and_alliance_and_treaty_vetoes_are_independent() {
+        use super::team_permits;
+        let mut factions = Factions::default();
+        let native = Some("native");
+        assert!(team_permits(native, native, &factions, || true));
+        assert!(!team_permits(native, native, &factions, || false));
+        let guard = Some("guard");
+        let victim = Some("victim");
+        let enemy = Some("enemy");
+        let different = || true;
+        assert!(!team_permits(victim, enemy, &factions, || false));
+        factions
+            .relations
+            .entry("guard".into())
+            .or_default()
+            .insert("enemy".into(), super::Relation::Ally);
+        assert!(!team_permits(guard, enemy, &factions, different));
+        assert!(team_permits(enemy, guard, &factions, different));
+        assert!(team_permits(victim, enemy, &factions, different));
+        factions.treaties.insert("enemy|victim".into(), u64::MAX);
+        assert!(!team_permits(victim, enemy, &factions, different));
+        assert!(!team_permits(enemy, victim, &factions, different));
+        factions.treaties.insert("enemy|victim".into(), 0);
+        assert!(team_permits(victim, enemy, &factions, different));
+    }
+
+    #[test]
+    fn running_defense_defers_a_new_attacker_until_the_shared_target_clears() {
+        let mut memory = DefenseMemory::default();
+        let first = DefenseHit {
+            subject: 1,
+            attacker: 3,
+            timestamp: 10,
+        };
+        let next = DefenseHit {
+            attacker: 5,
+            timestamp: 11,
+            ..first
+        };
+        let traveler = DefenseHit {
+            subject: 2,
+            attacker: 4,
+            timestamp: 11,
+        };
+        let allow = |_: i32, _: &DefenseParty| true;
+        assert_eq!(
+            memory.select(None, Some(first), None, permitted, allow),
+            Some(3)
+        );
+        assert_eq!(
+            memory.select(None, Some(next), None, permitted, allow),
+            None
+        );
+        // The independent protect goal can start. Both goals continue using
+        // that replacement target until the selector stops them.
+        assert_eq!(
+            memory.select(Some(traveler), Some(next), None, permitted, allow),
+            Some(4)
+        );
+        assert_eq!(
+            memory.select(Some(traveler), Some(next), None, permitted, allow),
+            None
+        );
+        memory.stop();
+        assert_eq!(
+            memory.select(Some(traveler), Some(next), None, permitted, allow),
+            Some(5)
+        );
+        memory.stop();
+        assert_eq!(
+            memory.select(
+                None,
+                Some(DefenseHit {
+                    attacker: 6,
+                    ..next
+                }),
+                None,
+                permitted,
+                allow
+            ),
+            None
+        );
+        assert_eq!(
+            memory.select(
+                None,
+                Some(DefenseHit {
+                    timestamp: 12,
+                    ..next
+                }),
+                None,
+                permitted,
+                allow
+            ),
+            Some(5)
+        );
+    }
+
+    #[test]
+    fn simultaneous_hits_share_one_attacker_snapshot_but_check_both_subjects() {
+        let mut memory = DefenseMemory::default();
+        let owner = DefenseHit {
+            subject: 1,
+            attacker: 3,
+            timestamp: 10,
+        };
+        let traveler = DefenseHit {
+            subject: 2,
+            ..owner
+        };
+        let mut reads = 0;
+        let mut checks = Vec::new();
+        let selected = memory.select(
+            Some(traveler),
+            Some(owner),
+            None,
+            |id| {
+                reads += 1;
+                assert_eq!(id, 3);
+                Some((
+                    DefenseParty {
+                        player: Some([3; 16]),
+                        ..DefenseParty::default()
+                    },
+                    true,
+                ))
+            },
+            |id, enemy| {
+                checks.push((id, enemy.player));
+                id == traveler.subject
+            },
+        );
+        assert_eq!(reads, 1);
+        assert_eq!(checks, [(2, Some([3; 16])), (1, Some([3; 16]))]);
+        assert_eq!(selected, Some(3));
+        assert!(memory.protected.running && !memory.owner.running);
+        assert_eq!(
+            memory.select(Some(traveler), Some(owner), None, permitted, |_, _| true),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn protected_recruit_veto_does_not_mask_or_consume_owner_defense() {
+        let mut memory = DefenseMemory::default();
+        let owner = DefenseHit {
+            subject: 1,
+            attacker: 4,
+            timestamp: 10,
+        };
+        let escort = DefenseHit {
+            subject: 2,
+            ..owner
+        };
+        let factions = Factions::default();
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.owner = Some([4; 16]);
+        recruit.aggression = Aggression::Passive;
+        let mut protected = DefenseParty {
+            recruit: Some(recruit),
+            ..DefenseParty::default()
+        };
+        let alice = DefenseParty {
+            player: Some([1; 16]),
+            ..DefenseParty::default()
+        };
+        let bob = DefenseParty {
+            player: Some([4; 16]),
+            ..DefenseParty::default()
+        };
+        // Bob hit both subjects in the same tick. Only Alice can retaliate.
+        let eligible = |id, enemy: &DefenseParty| {
+            let subject = if id == owner.subject {
+                &alice
+            } else {
+                &protected
+            };
+            subject.may_harm(enemy, &factions, || panic!("not teammates"))
+        };
+        let resolve = |_| {
+            Some((
+                DefenseParty {
+                    player: bob.player,
+                    ..DefenseParty::default()
+                },
+                true,
+            ))
+        };
+        assert_eq!(
+            memory.select(Some(escort), Some(owner), None, resolve, eligible),
+            Some(4)
+        );
+        assert_eq!(
+            memory.select(Some(escort), Some(owner), None, resolve, eligible),
+            None
+        );
+        // A transfer removes the veto. The rejected hit was never consumed.
+        protected.recruit.as_mut().unwrap().owner = Some([5; 16]);
+        let allowed = |_, enemy: &DefenseParty| {
+            protected.may_harm(enemy, &factions, || panic!("not teammates"))
+        };
+        assert_eq!(
+            memory.select(Some(escort), None, None, resolve, allowed),
+            Some(4)
+        );
+    }
+
+    #[test]
+    fn defense_checks_alliance_from_the_injured_subjects_side() {
+        let mut factions = Factions::default();
+        factions
+            .relations
+            .entry("blue".into())
+            .or_default()
+            .insert("red".into(), super::Relation::Ally);
+        let blue = DefenseParty {
+            team: Some("blue".into()),
+            ..DefenseParty::default()
+        };
+        let red = DefenseParty {
+            team: Some("red".into()),
+            ..DefenseParty::default()
+        };
+        assert!(!blue.may_harm(&red, &factions, || true));
+        assert!(red.may_harm(&blue, &factions, || true));
+        assert!(!red.may_harm(&blue, &factions, || false));
+    }
+}
+
+#[cfg(test)]
+mod shared_escort_tests {
+    use super::{Aggression, Class, Factions, Order, Recruit, can_attack_recruit};
+    use crate::orders::TargetOrder::Protect;
+
+    #[test]
+    fn different_owners_cannot_attack_another_recruit_protecting_the_same_target() {
+        let factions = Factions::default();
+        let mut first = Recruit::new(Class::Recruit, [0.; 3]);
+        let mut second = Recruit::new(Class::Recruit, [0.; 3]);
+        first.owner = Some([1; 16]);
+        second.owner = Some([2; 16]);
+        first.aggression = Aggression::Aggressive;
+        second.aggression = Aggression::Aggressive;
+        assert!(can_attack_recruit(&first, &second, &factions, 0, false));
+
+        first.order = Order::Protect;
+        first.target_order = Some(Protect([3; 16]));
+        second.order = Order::Protect;
+        second.target_order = Some(Protect([3; 16]));
+        assert!(!can_attack_recruit(&first, &second, &factions, 0, false));
+        assert!(!can_attack_recruit(&second, &first, &factions, 0, true));
+
+        second.target_order = Some(Protect([4; 16]));
+        assert!(can_attack_recruit(&first, &second, &factions, 0, false));
+        second.order = Order::Wander;
+        second.target_order = None;
+        assert!(can_attack_recruit(&first, &second, &factions, 0, true));
+    }
+}
+
+#[cfg(test)]
+mod move_retry_tests {
+    use super::{Class, Order, Recruit, explicit_move_retry_due, move_to_retry_step};
+    use std::cell::RefCell;
+
+    #[test]
+    fn explicit_move_retry_uses_six_mounted_and_ten_on_foot_ticks() {
+        let mut next = 0;
+        assert!(explicit_move_retry_due(&mut next, 91, true, false));
+        assert_eq!(next, 101);
+        assert!(!explicit_move_retry_due(&mut next, 100, false, true));
+        assert!(explicit_move_retry_due(&mut next, 101, false, true));
+        assert_eq!(next, 107);
+        assert!(!explicit_move_retry_due(&mut next, 106, false, true));
+        assert!(explicit_move_retry_due(&mut next, 107, false, false));
+        assert_eq!(next, 117);
+        assert!(explicit_move_retry_due(&mut next, 110, true, true));
+        assert_eq!(next, 116);
+    }
+
+    #[test]
+    fn explicit_move_only_jumps_during_due_unfinished_navigation() {
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        recruit.owner = Some([1; 16]);
+        recruit.move_to([10, 64, 10]);
+        // The live arrival test uses horizontal distance only: 3^2 + 1^2
+        // exactly 10 still moves, 3^2 is already within the post radius.
+        let far = Some([13., 80., 11.]);
+        let arrived = Some([13., 80., 10.]);
+        for (due, position, touch, expected, steps) in [
+            (false, far, Some(true), false, &[][..]),
+            (false, arrived, Some(true), false, &[][..]),
+            (true, None, Some(true), false, &["position"][..]),
+            (
+                true,
+                far,
+                Some(true),
+                false,
+                &["position", "walk", "collision", "jump"][..],
+            ),
+            (
+                true,
+                far,
+                Some(false),
+                false,
+                &["position", "walk", "collision"][..],
+            ),
+            (
+                true,
+                far,
+                None,
+                false,
+                &["position", "walk", "collision"][..],
+            ),
+            (true, arrived, Some(true), true, &["position"][..]),
+        ] {
+            let calls = RefCell::new(Vec::new());
+            let result = move_to_retry_step(
+                due,
+                &recruit,
+                || {
+                    calls.borrow_mut().push("position");
+                    position
+                },
+                || calls.borrow_mut().push("walk"),
+                || {
+                    calls.borrow_mut().push("collision");
+                    touch
+                },
+                || calls.borrow_mut().push("jump"),
+            );
+            assert_eq!(calls.into_inner(), steps);
+            assert_eq!(result.is_some(), expected);
+            if let Some(result) = result {
+                assert_eq!(result.order, Order::Hold);
+                assert_eq!(result.move_target, None);
+                assert_eq!(
+                    result.anchor.map(f64::to_bits),
+                    [13., 80., 10.].map(f64::to_bits)
+                );
+                assert_eq!(result.owner, recruit.owner);
+            }
+            assert_eq!(recruit.move_target, Some([10, 64, 10]));
+            assert_eq!(recruit.order, Order::Wander);
+        }
+    }
+}
+
+#[cfg(test)]
+mod wander_jump_tests {
+    use super::{Class, Order, Recruit, goal_phase, ordinary_wander_jump};
+    use std::cell::RefCell;
+
+    #[test]
+    fn ordinary_wander_jump_requires_a_tick_without_mount_target_or_idle_path() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        assert!(!ordinary_wander_jump(
+            &recruit,
+            goal_phase::START,
+            || panic!("non-tick mount read"),
+            || panic!("non-tick target read"),
+            || panic!("non-tick path read"),
+            || panic!("non-tick collision read"),
+        ));
+        for (mounted, target, navigating, reads) in [
+            (true, false, true, &["mount"][..]),
+            (false, true, true, &["mount", "target"][..]),
+            (false, false, false, &["mount", "target", "path"][..]),
+        ] {
+            let seen = RefCell::new(Vec::new());
+            assert!(!ordinary_wander_jump(
+                &recruit,
+                goal_phase::TICK,
+                || {
+                    seen.borrow_mut().push("mount");
+                    mounted
+                },
+                || {
+                    seen.borrow_mut().push("target");
+                    target
+                },
+                || {
+                    seen.borrow_mut().push("path");
+                    navigating
+                },
+                || panic!("ineligible path collision read"),
+            ));
+            assert_eq!(seen.into_inner(), reads);
+        }
+    }
+
+    #[test]
+    fn ordinary_wander_jump_requires_positive_contact_on_the_actual_path() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        for collision in [None, Some(false), Some(true)] {
+            let seen = RefCell::new(Vec::new());
+            assert_eq!(
+                ordinary_wander_jump(
+                    &recruit,
+                    goal_phase::TICK,
+                    || {
+                        seen.borrow_mut().push("mount");
+                        false
+                    },
+                    || {
+                        seen.borrow_mut().push("target");
+                        false
+                    },
+                    || {
+                        seen.borrow_mut().push("path");
+                        true
+                    },
+                    || {
+                        seen.borrow_mut().push("collision");
+                        collision
+                    },
+                ),
+                collision == Some(true)
+            );
+            assert_eq!(seen.into_inner(), ["mount", "target", "path", "collision"]);
+        }
+    }
+
+    #[test]
+    fn ordinary_wander_jump_does_not_observe_other_orders_and_active_roles() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        let mut states = Vec::new();
+
+        let mut hold = recruit.clone();
+        hold.order = Order::Hold;
+        states.push(hold);
+        let mut rest = recruit.clone();
+        rest.rest_requested = true;
+        states.push(rest);
+        let mut move_to = recruit.clone();
+        move_to.move_to([10, 60, 10]);
+        states.push(move_to);
+        let mut mount = recruit.clone();
+        mount.target_order = Some(crate::orders::TargetOrder::Mount([1; 16], 20));
+        states.push(mount);
+        let mut route = recruit.clone();
+        route.route = crate::routes::ActiveRoute::decode(&[0; 18]);
+        assert!(route.route.is_some());
+        states.push(route);
+        let mut army = recruit.clone();
+        army.army_leader = Some(([2; 16], 1));
+        states.push(army);
+        let mut patrol = recruit.clone();
+        patrol.patrol = crate::patrols::Patrol::decode(&[1, 0, 0, 0, 0, 0, 0]);
+        assert!(patrol.patrol.is_some());
+        states.push(patrol);
+        recruit.mission = Some(crate::special::Mission::Scout { seconds: 10 });
+        states.push(recruit);
+
+        for state in states {
+            assert!(!ordinary_wander_jump(
+                &state,
+                goal_phase::TICK,
+                || panic!("ineligible wander mount read"),
+                || panic!("ineligible wander target read"),
+                || panic!("ineligible wander navigation read"),
+                || panic!("ineligible wander collision read"),
+            ));
+        }
     }
 }

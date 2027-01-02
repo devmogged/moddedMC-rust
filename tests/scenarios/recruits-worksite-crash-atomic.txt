@@ -5,32 +5,38 @@ mods target\mods\recruits.mmc
 start-crash host_before_transfer_commit
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1032 1032
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1032 108 1032 minecraft:air
 cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
 cmd setblock 1027 101 1025 recruits:recruit_block
+await 15 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd gamemode survival alice
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1024.5 101 1024.5 if entity @a[name=alice,distance=..1]
 cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["conscription_original"],CustomName:'{"text":"OriginalConscriptionVillager"}',VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:40,Inventory:[{id:"minecraft:bread",count:3}]}
 wait 1
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Xp
 await 3 has the following entity data: 40
 cmd item replace entity alice hotbar.0 with minecraft:emerald 1
 cmd item replace entity alice hotbar.1 with minecraft:emerald 6
-wait 1
+# The worksite and platform predate the transaction. Commit this setup
+# before the first forced exit; do not re-create any blocks after recovery.
+cmd save-all flush
+await 60 Saved the game
 bot hotbar 0
 bot use 1027 101 1025
 await-crash 20
 expect injected process termination at host_before_transfer_commit
 start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1032 1032
+await-cmd 60 ^Test passed$ && execute if loaded 1027 101 1025 if block 1027 101 1025 recruits:recruit_block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1024.5 101 1024.5 if entity @a[name=alice,distance=..1]
 bot expect slot 36 minecraft:emerald 1
 await 10 \[bot\] did: expect slot 36 minecraft:emerald 1
 bot expect slot 37 minecraft:emerald 6
@@ -45,9 +51,9 @@ await-crash 20
 expect injected process termination at host_after_transfer_commit
 start
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1024.5 101 1024.5 if entity @a[name=alice,distance=..1]
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 bot expect slot 37 minecraft:emerald 3
@@ -60,9 +66,9 @@ bot quit
 stop
 start
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1024.5 101 1024.5 if entity @a[name=alice,distance=..1]
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 bot expect slot 37 minecraft:emerald 3

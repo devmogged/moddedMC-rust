@@ -1,5 +1,5 @@
 # -Seed 1799152104185914547
-# Recruits 1.15.2 MessageClearTarget: reset neutral self-defence without
+# Recruits 1.15.2 MessageClearTarget: clear the entity memories without
 # changing a saved movement order, and without disabling future retaliation.
 mods target\mods\recruits.mmc
 start
@@ -75,6 +75,8 @@ bot cmd recruits group red clear-target
 await 15 Order clear-target: updated 0/0
 cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
 await 15 ^Test passed\. Count: 1$
+cmd tick freeze
+await 15 The game is frozen
 bot cmd recruits group blue clear-target
 await 15 Order clear-target: updated 1/1
 # A command without a target/attacker has no execution branch. Write a tag
@@ -83,17 +85,39 @@ cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add retained_t
 cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add retained_attacker
 cmd execute if entity @e[tag=other_guard] unless entity @e[tag=retained_target] unless entity @e[tag=retained_attacker] if entity @e[tag=neutral_guard]
 await 15 ^Test passed\. Count: 1$
+# The running hurt goal restores its own target independently of the cleared
+# last attacker. Passive stops that goal and leaves the Hold Here order intact.
+cmd tick unfreeze
+wait 1
+await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add retained_attacker
+cmd execute if entity @e[tag=neutral_guard] unless entity @e[tag=retained_attacker]
+await 15 ^Test passed$
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
 cmd tp @e[tag=neutral_guard,limit=1] 1029.5 101 1025.5
 await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=neutral_guard,distance=..1]
+bot cmd recruits neutral
+await 15 Order neutral: updated 1/1
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add replayed_before_hit
+cmd execute if entity @e[tag=neutral_guard] unless entity @e[tag=replayed_before_hit]
+await 15 ^Test passed$
 cmd damage @e[tag=neutral_guard,limit=1] 1 minecraft:mob_attack by @e[tag=other_guard,limit=1]
 await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
+cmd tick freeze
+await 15 The game is frozen
 bot cmd recruits clear-target
 await 15 Order clear-target: updated 1/1
-wait 1
 cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add retained_target
 cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add retained_attacker
 cmd execute if entity @e[tag=other_guard] unless entity @e[tag=retained_target] unless entity @e[tag=retained_attacker] if entity @e[tag=neutral_guard]
 await 15 ^Test passed\. Count: 1$
+cmd tick unfreeze
+wait 1
+await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add retained_attacker
+cmd execute if entity @e[tag=neutral_guard] unless entity @e[tag=retained_attacker]
+await 15 ^Test passed$
 bot cmd recruits group blue status
 await 15 Your 1 loaded recruits
 bot quit

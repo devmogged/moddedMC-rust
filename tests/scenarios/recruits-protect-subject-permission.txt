@@ -1,0 +1,74 @@
+# Alice's neutral escort protects Bob's passive recruit. Both the escort
+# and the injured recruit must be allowed to attack the player who hit it.
+mods target\mods\recruits.mmc
+start
+steps recruits-owner-hit-paid
+# The fixture ends with Alice hitting Bob's recruit. A new order clears
+# the outgoing attack. The escort cannot retaliate against its own owner.
+bot cmd recruits group blue protect-entity @e[tag=other_guard,limit=1]
+await 15 Updated 1 owned recruits
+cmd difficulty normal
+await 10 [Nn]ormal
+cmd tp alice 1022.5 101 1025.5
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:item 1022.5 101.2 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:2000s,Tags:["defense_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=defense_clock,limit=1] Age
+cmd tick step 40
+await-cmd 20 has the following entity data: 40s$ && data get entity @e[tag=defense_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add attacked_guard_owner
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=other_guard] unless entity @e[tag=attacked_guard_owner]
+await 10 ^Test passed$
+# Bob is a valid opponent for Alice's guard, but not for his own recruit.
+botselect bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp @e[tag=other_guard,limit=1] 1034.5 101 1025.5
+cmd tp bob 1034.5 101 1024
+cmd tick unfreeze
+await-cmd 15 ^Test passed && execute at @e[tag=other_guard,limit=1] if entity @a[name=bob,distance=..2]
+bot attack villager 1034.5 101 1025.5
+await 10 \[bot\] did: attack villager
+await-cmd 10 ^Test passed && execute as @e[tag=other_guard,limit=1] on attacker if entity @s[name=bob]
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:item 1022.5 101.2 1033.5 {Item:{id:"minecraft:flint",count:1},Age:0s,PickupDelay:2000s,Tags:["veto_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=veto_clock,limit=1] Age
+cmd tick step 40
+await-cmd 20 has the following entity data: 40s$ && data get entity @e[tag=veto_clock,limit=1] Age
+cmd execute as @e[tag=other_guard,limit=1] on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add attacked_subject_owner
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=other_guard] unless entity @e[tag=attacked_subject_owner]
+await 10 ^Test passed$
+# Keep the same guard, order, victim and attack position. Carol is allowed
+# by both parties. Pin the victim's spawn packet position before she joins.
+cmd tp bob 1035.5 101 1020.5
+cmd tp @e[tag=other_guard,limit=1] 1034.5 101 1025.5
+cmd tick unfreeze
+await-cmd 15 ^Test passed && execute positioned 1034.5 101 1025.5 if entity @e[tag=other_guard,distance=..0.01]
+botstart carol
+await 30 \[bot\] joined as carol
+botselect carol
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival carol
+cmd tp carol 1034.5 101 1024
+await-cmd 15 ^Test passed && execute at @e[tag=other_guard,limit=1] if entity @a[name=carol,distance=..2]
+bot expect entity-within 15 minecraft:villager near 1034.5 101 1025.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within
+bot attack villager 1034.5 101 1025.5
+await 10 \[bot\] did: attack villager
+await-cmd 10 ^Test passed && execute as @e[tag=other_guard,limit=1] on attacker if entity @s[name=carol]
+cmd execute as alice on attacker run tag @s add wrong_victim
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add wrong_victim
+cmd execute if entity @a[name=carol,tag=!wrong_victim] if entity @e[tag=other_guard]
+await 10 ^Test passed
+await-cmd 10 ^Test passed && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=carol]
+bot quit
+botselect bob
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+stop

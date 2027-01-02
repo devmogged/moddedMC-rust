@@ -24,9 +24,11 @@ bot cmd recruits spawn recruitPatrol caravan
 await 15 Patrol spawned
 await-cmd 45 ^Test passed\. Count: 7$ && execute if entity @e[type=minecraft:villager,nbt={data:{"recruits:caravan":{}}}]
 await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:wandering_trader,nbt={data:{"recruits:caravan":{}}}]
-await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:llama,nbt={ChestedHorse:1b,Strength:5}]
-await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:mule,nbt={ChestedHorse:1b}]
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:llama,nbt={ChestedHorse:1b,Strength:5,data:{"recruits:caravan_pack":{}}}]
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:mule,nbt={ChestedHorse:1b,data:{"recruits:caravan_pack":{}}}]
 cmd execute if entity @e[type=minecraft:horse]
+await 10 ^Test passed
+cmd execute if entity @e[type=minecraft:horse] unless entity @e[type=minecraft:horse,nbt={data:{"recruits:caravan_pack":{}}}]
 await 10 ^Test passed
 cmd save-all flush
 await 30 Saved the game
@@ -38,9 +40,9 @@ cmd forceload add 1008 1008 1040 1040
 await-cmd 45 ^Test passed\. Count: 7$ && execute if entity @e[type=minecraft:villager,nbt={data:{"recruits:caravan":{}}}]
 cmd execute if entity @e[type=minecraft:wandering_trader,nbt={data:{"recruits:caravan":{}}}]
 await 10 ^Test passed\. Count: 2$
-cmd execute if entity @e[type=minecraft:llama,nbt={ChestedHorse:1b,Strength:5}]
+cmd execute if entity @e[type=minecraft:llama,nbt={ChestedHorse:1b,Strength:5,data:{"recruits:caravan_pack":{}}}]
 await 10 ^Test passed\. Count: 2$
-cmd execute if entity @e[type=minecraft:mule,nbt={ChestedHorse:1b}]
+cmd execute if entity @e[type=minecraft:mule,nbt={ChestedHorse:1b,data:{"recruits:caravan_pack":{}}}]
 await 10 ^Test passed\. Count: 4$
 reject (?i)panic|panicked
 stop

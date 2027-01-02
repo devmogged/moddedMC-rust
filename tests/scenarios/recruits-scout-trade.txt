@@ -1,0 +1,41 @@
+# -Seed 1799152104185914547
+# Two commanders select the last Scout offer. One wins it using split stacks.
+# The other cannot claim the hire or command the scout, even after restart.
+mods target\mods\recruits.mmc
+start
+steps recruits-scout-hire
+stop
+start
+steps recruits-scout-lookout
+steps recruits-scout-observed-squad
+cmd tp bob 1047.5 105 1021.5
+cmd tp @e[tag=candidate] 1054.5 101 1028.5
+cmd fill 1049 101 1030 1051 101 1032 minecraft:stone
+cmd setblock 1050 101 1031 minecraft:air
+cmd fill 1049 103 1030 1051 103 1032 minecraft:stone
+cmd tp @e[tag=north_guard,limit=1] 1050.5 101 1031.5
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1031.5 if entity @e[tag=north_guard,distance=..0.1]
+cmd fill 1049 101 1034 1051 101 1036 minecraft:stone
+cmd setblock 1050 101 1035 minecraft:air
+cmd fill 1049 103 1034 1051 103 1036 minecraft:stone
+cmd tp @e[tag=south_guard,limit=1] 1050.5 101 1035.5
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1035.5 if entity @e[tag=south_guard,distance=..0.1]
+cmd fill 1050 101 1033 1050 110 1033 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1050 110 1033 minecraft:stone if block 1050 111 1033 minecraft:air
+botselect alice
+bot cmd recruits group blue aggressive
+await 15 Order aggressive: updated 1/1
+cmd tick unfreeze
+cmd tick sprint 1240t
+await 120 Scout: 2 recruits \(No Team\) 22 blocks southeast$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1031.5 if entity @e[tag=north_guard,distance=..0.45]
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1035.5 if entity @e[tag=south_guard,distance=..0.45]
+botselect bob
+bot quit
+botselect alice
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

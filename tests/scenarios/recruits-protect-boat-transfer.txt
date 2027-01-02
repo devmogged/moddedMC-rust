@@ -27,15 +27,18 @@ wait 2
 bot hotbar 0
 bot use 1025 101 1025
 await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add boat_guard
 await 15 Added tag 'boat_guard'
 cmd summon minecraft:oak_boat 1027.5 101 1025.5 {Tags:["protect_boat"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=protect_boat,limit=1]
 cmd ride alice mount @e[tag=protect_boat,limit=1]
 await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=protect_boat]
 bot cmd recruits protect-entity alice
 await 15 Updated 1 owned recruits
 await-cmd 20 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=protect_boat]
 cmd summon minecraft:oak_chest_boat 1029.5 101 1025.5 {Tags:["single_seat"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=single_seat,limit=1]
 cmd ride alice dismount
 cmd ride alice mount @e[tag=single_seat,limit=1]
 await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=single_seat]
@@ -44,6 +47,7 @@ cmd data get entity @e[tag=single_seat,limit=1] Passengers
 await 10 Found no elements matching Passengers
 cmd ride alice dismount
 cmd summon minecraft:birch_boat 1030.5 101 1025.5 {Tags:["second_boat"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[tag=second_boat,limit=1]
 cmd ride alice mount @e[tag=second_boat,limit=1]
 await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=second_boat]
 await-cmd 20 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=second_boat]

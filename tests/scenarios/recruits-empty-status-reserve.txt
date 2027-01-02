@@ -1,0 +1,45 @@
+# A honey dose whose only requested effect was discarded by the native decoder cannot borrow the shield hand.
+# The real inventory, poison, night vision, and conventional bottle after the fallback are checked across restart.
+mods target\mods\recruits.mmc
+start
+steps recruits-reserve-drink-setup
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:1.6f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"apply_effects",effects:[{id:"minecraft:haste",duration:50,amplifier:0}],probability:1.0f}]},minecraft:custom_data={honey:753}] 2
+await-cmd 15 ^Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{honey:753},"minecraft:consumable":{on_consume_effects:[{type:"apply_effects",effects:[],probability:1.0f}]}}}]}]
+bot cmd recruits inventory @e[tag=medic,limit=1]
+bot expect inventory-within 10 slot 45 minecraft:honey_bottle 2
+await 15 \[bot\] did: expect inventory-within 10 slot 45 minecraft:honey_bottle 2
+bot inventory-click 45 shift-left
+bot expect inventory-within 10 slot 6 minecraft:honey_bottle 2
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:honey_bottle 2
+bot inventory-close
+await-cmd 15 No items were found on player alice && clear alice minecraft:honey_bottle 0
+# Read a distant item's age rather than guessing how many ticks fit in a wall-clock wait.
+cmd summon minecraft:item 1033.5 101.2 1033.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,Tags:["clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=clock,limit=1] Age
+cmd tick step 20
+await-cmd 15 has the following entity data: 20s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=medic,limit=1] equipment.offhand.id
+await 10 has the following entity data: "minecraft:shield"$
+bot cmd recruits inventory @e[tag=medic,limit=1]
+bot expect inventory-within 10 slot 6 minecraft:honey_bottle 1
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:honey_bottle 1
+bot inventory-close
+cmd tick step 40
+await-cmd 15 has the following entity data: 60s$ && data get entity @e[tag=clock,limit=1] Age
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:haste"}]}]
+await-cmd 12 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
+cmd tick unfreeze
+cmd save-all flush
+await 60 Saved the game
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+steps recruits-reserve-drink-recovery
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:haste"}]}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:753},"minecraft:consumable":{on_consume_effects:[{type:"apply_effects",effects:[],probability:1.0f}]}}}]}]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle"}}]
+await 10 ^Test passed$
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop

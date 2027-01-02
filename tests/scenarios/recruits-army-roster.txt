@@ -1,0 +1,201 @@
+# -Seed 1799152104185914547
+# MessageAssignGroupToCompanion: command a saved roster, not every future hire.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1054 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+wait 1
+bot hotbar 0
+bot use 1025 100 1025
+await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+await 15 Added tag 'merchant'
+bot cmd recruits admin nobleVillagerManager addNobleTrade patrol_leader 1 @e[tag=merchant,limit=1]
+await 20 Noble trades updated
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:patrol_leader: 64 minecraft:emerald \(1/1 available\)
+cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 64
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select patrol_leader blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:patrol_leader for 64 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}},limit=1] add leader
+await 15 Added tag 'leader'
+cmd clear alice minecraft:emerald 0
+await 10 No items were found on player alice
+# The leader alone is not a legal roster, even in a named banner group.
+bot cmd recruits route army-assign @e[tag=leader,limit=1]
+await 15 Assign a named or banner group with 1 512 nearby recruits
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 0 saved recruit identities
+# Move the two villagers left after the purchase within the workstation range.
+cmd tp @e[tag=candidate] 1027.5 101 1027.5
+await-cmd 30 ^Test passed\. Count: 2$ && execute positioned 1027.5 101 1027.5 if entity @e[tag=candidate,distance=..1]
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+bot expect inventory-within 10 slot 36 minecraft:emerald 4
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=!escort,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tag @e[type=minecraft:villager,tag=!escort,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add escort
+await 15 Added tag 'escort'
+bot cmd recruits groups assign blue @e[tag=escort,limit=1]
+await 15 Recruit assigned to group
+# An immediate follow-up must see the new authority even if no guard AI
+# ticks have run between the two commands.
+cmd tick freeze
+await 15 The game is frozen
+bot cmd recruits route army-assign @e[tag=leader,limit=1]
+await 15 Army roster assigned
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 1 saved recruit identities
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 1 owned recruits
+bot cmd recruits hold
+await 15 Order hold: updated 1/2
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+cmd tick unfreeze
+# Hire a second recruit from the remaining villager after the roster snapshot.
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+bot expect inventory-within 10 slot 36 minecraft:emerald 4
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=!escort,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tag @e[type=minecraft:villager,tag=!escort,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add late
+await 15 Added tag 'late'
+bot cmd recruits groups assign blue @e[tag=late,limit=1]
+await 15 Recruit assigned to group
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 1 saved recruit identities
+# Repeat with live guard AI after a later hire.
+cmd tick sprint 60
+await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+bot cmd recruits hold
+await 15 Order hold: updated 2/3
+# The active escort takes orders from its commander. The leader and the
+# unassigned late hire can hear Alice; the named escort cannot.
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 2 owned recruits
+bot cmd recruits route create trail
+await 15 Route saved
+bot cmd recruits route import trail 1 "1046,101,1025,90"
+await 15 Route saved
+bot cmd recruits route assign trail @e[tag=leader,limit=1]
+await 15 Patrol route assigned and started
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1054 1035
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 30 roster-loaded && execute if entity @e[tag=leader] if entity @e[tag=escort] if entity @e[tag=late] run say roster-loaded
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 1 saved recruit identities
+await-cmd 75 roster-leader-arrived && execute positioned 1046.5 101 1025.5 if entity @e[tag=leader,distance=..2.24] run say roster-leader-arrived
+# RecruitProtectEntityGoal checks ten blocks to the leader, not to the
+# destination block. The escort must also have left its original post.
+await-cmd 60 roster-escort-arrived && execute at @e[tag=leader,limit=1] if entity @e[tag=escort,distance=..10] positioned 1027.5 101 1027.5 unless entity @e[tag=escort,distance=..6] run say roster-escort-arrived
+cmd execute positioned 1028.5 101 1026.5 if entity @e[tag=late,distance=..6] run say late-guard-stayed
+await 10 late-guard-stayed
+# A direct Ignore is allowed during the posting. Removing the commander
+# restores Listen on its roster, not merely the ownership link.
+bot cmd recruits ignore-orders @e[tag=escort,limit=1]
+await 15 Updated 1 owned recruits
+cmd tick freeze
+await 15 The game is frozen
+bot cmd recruits route army-clear @e[tag=leader,limit=1]
+await 15 Army roster cleared
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 0 saved recruit identities
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 3 owned recruits
+cmd tick unfreeze
+bot cmd recruits route clear @e[tag=leader,limit=1]
+await 15 Patrol route cleared
+cmd tick sprint 60
+await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1054 1035
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 30 cleared-roster-loaded && execute if entity @e[tag=leader] if entity @e[tag=escort] if entity @e[tag=late] run say cleared-roster-loaded
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 0 saved recruit identities
+bot cmd recruits follow
+await 15 Order follow: updated 3/3
+await-cmd 45 old-escort-followed && execute at alice if entity @e[tag=escort,distance=..5] run say old-escort-followed
+# Take a new snapshot, now including both ordinary recruits. Neither
+# follower may be queued for the owner's formation while unloaded.
+bot cmd recruits route army-assign @e[tag=leader,limit=1]
+await 15 Army roster assigned
+bot cmd recruits route army-show @e[tag=leader,limit=1]
+await 15 Assigned army: 2 saved recruit identities
+cmd tick sprint 60
+await 45 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+bot cmd recruits upkeep-clear
+await 15 Updated upkeep for 1 owned recruits
+cmd save-all flush
+await 60 Saved the game
+cmd tp alice 1536.5 160 1536.5
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..1]
+cmd forceload remove 1020 1020 1054 1035
+await 20 Unmarked 6 chunks
+bot quit
+stop
+start
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..2]
+await-cmd 60 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1023 101 1023 unless loaded 1030 101 1025
+# An unknown group must not fall back to the owner's unloaded roster.
+bot cmd recruits group no_such_roster formation-follow line
+await 15 Unknown owned group or banner color
+bot cmd recruits group blue formation-follow line
+await 15 Formation line: updated 0, queued 1 for unloaded recruits \(1 selected\)
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

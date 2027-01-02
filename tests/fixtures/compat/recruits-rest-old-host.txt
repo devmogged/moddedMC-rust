@@ -1,0 +1,42 @@
+# Explicit compatibility case for a host that does not advertise moddedmc:ordered_bed_rest.
+# -Seed 1799152104185914547
+# MessageRest: a healthy guard does not take a bed on command. The request
+# persists until needed; automatic nighttime rest is separate from that flag.
+mods target\mods\recruits.mmc
+start
+steps recruits-rest-two-owner-setup
+bot cmd recruits group blue rest
+await-all 15 Order rest: updated 1/1 && The server only permits sleep at night
+cmd tick sprint 80t
+await 15 The game is sprinting
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+await 10 ^Test passed$
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd time set noon
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=tired_guard]
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
+# No second rest order: the pre-restart request should take effect after injury.
+await-cmd 60 ^Test passed$ && execute if loaded 1034 101 1026 if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+cmd damage @e[tag=tired_guard,limit=1] 8 minecraft:generic
+await 15 Applied 8 damage
+# Daylight occupancy remains blocked by BedSleep. Check the saved request
+# takes the injured guard to a real bed, then check native sleep at night.
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1034.5 101 1026.5 if entity @e[tag=tired_guard,distance=..2]
+cmd tick sprint 60t
+await 15 The game is sprinting
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd time set midnight
+steps recruits-night-rest-owner-controls
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

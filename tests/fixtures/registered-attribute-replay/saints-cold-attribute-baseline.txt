@@ -1,0 +1,52 @@
+# Actual stock Cindervane and control Ravager. A fixed slot is not a substitute for its saved value or modifier.
+mods target\mods\saints-dragons.mmc
+start frozen
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 4 152 4
+cmd summon saintsdragons:cindervane 5.5 152 5.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,11],Tags:["restored_cinder"]}
+await 15 Summoned
+cmd summon minecraft:ravager 9.5 152 5.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,12],Tags:["ordinary_ravager"]}
+await 15 Summoned
+cmd summon minecraft:cow 12.5 152 5.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,13],Tags:["false_cindervane"],data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+await 15 Summoned
+cmd attribute @e[tag=restored_cinder,limit=1] minecraft:flying_speed base get
+await 12 (?:^| )0\.6(?:0+)?$
+cmd attribute @e[tag=ordinary_ravager,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+cmd attribute @e[tag=false_cindervane,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+await-cmd 20 ^Test passed && execute unless entity @e[type=saintsdragons:cindervane,tag=false_cindervane]
+cmd attribute @e[tag=restored_cinder,limit=1] minecraft:flying_speed base set 0.75
+cmd attribute @e[tag=restored_cinder,limit=1] minecraft:flying_speed modifier add saintsdragons:restore_witness 0.125 add_value
+cmd attribute @e[tag=restored_cinder,limit=1] minecraft:flying_speed base get
+await 12 (?:^| )0\.75(?:0+)?$
+cmd attribute @e[tag=restored_cinder,limit=1] minecraft:flying_speed get
+await 12 (?:^| )0\.875(?:0+)?$
+cmd save-all flush
+await 60 Saved the game
+crash
+start frozen
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if entity @e[type=saintsdragons:cindervane,tag=restored_cinder,nbt={UUID:[I;625,1991,972,11]}] if entity @e[type=minecraft:ravager,tag=ordinary_ravager,nbt={UUID:[I;625,1991,972,12]}] if entity @e[type=minecraft:cow,tag=false_cindervane,nbt={UUID:[I;625,1991,972,13]}]
+cmd attribute @e[tag=restored_cinder,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+cmd attribute @e[tag=ordinary_ravager,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+cmd attribute @e[tag=false_cindervane,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+await-cmd 20 ^Test passed && execute unless entity @e[type=saintsdragons:cindervane,tag=false_cindervane]
+cmd save-all flush
+await 60 Saved the game
+stop
+start frozen
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if entity @e[type=saintsdragons:cindervane,tag=restored_cinder,nbt={UUID:[I;625,1991,972,11]}] if entity @e[type=minecraft:ravager,tag=ordinary_ravager,nbt={UUID:[I;625,1991,972,12]}] if entity @e[type=minecraft:cow,tag=false_cindervane,nbt={UUID:[I;625,1991,972,13]}]
+cmd attribute @e[tag=restored_cinder,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+cmd attribute @e[tag=ordinary_ravager,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+cmd attribute @e[tag=false_cindervane,limit=1] minecraft:flying_speed base get
+await 12 has no attribute Flying Speed
+await-cmd 20 ^Test passed && execute unless entity @e[type=saintsdragons:cindervane,tag=false_cindervane]
+reject-log (?i)panicked|duplicate.*uuid
+stop

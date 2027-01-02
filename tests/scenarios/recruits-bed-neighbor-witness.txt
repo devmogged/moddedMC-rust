@@ -1,0 +1,40 @@
+# -Seed 1799152104185914547
+# Owner-approved real daytime sleep: the same uninjured guard refuses a free real bed
+# at noon and after restart takes it only after genuine damage.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+cmd setblock 1033 101 1026 minecraft:blue_bed[facing=east,part=foot]
+cmd setblock 1034 101 1026 minecraft:blue_bed[facing=east,part=head]
+await-cmd 20 ^Test passed$ && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+cmd data get block 1034 101 1026 id
+await 10 minecraft:bed
+cmd data get block 1033 101 1026 id
+await 10 minecraft:bed
+# Stock BedBlock copies its head occupancy bit into the matching adjacent foot.
+cmd setblock 1034 101 1026 minecraft:blue_bed[facing=east,part=head,occupied=true]
+await-cmd 15 ^Test passed$ && execute if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true] if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true]
+cmd setblock 1034 101 1026 minecraft:blue_bed[facing=east,part=head,occupied=false]
+await-cmd 15 ^Test passed$ && execute if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=false] if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+cmd save-all flush
+await 40 Saved the game
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 ^Test passed$ && execute if loaded 1034 101 1026 if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+cmd data get block 1034 101 1026 id
+await 10 minecraft:bed
+cmd data get block 1033 101 1026 id
+await 10 minecraft:bed
+reject-log (?i)panicked at
+stop

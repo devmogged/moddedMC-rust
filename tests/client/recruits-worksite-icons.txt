@@ -1,0 +1,45 @@
+# Resolve the six Recruits 1.15.2 worksite icons beside a vanilla fletching table.
+# A correct stack model ID can still point to the wrong baked GUI sprites.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:fletching_table
+cmd item replace entity TestClient hotbar.1 with recruits:bowman_block
+cmd item replace entity TestClient hotbar.2 with recruits:crossbowman_block
+cmd item replace entity TestClient hotbar.3 with recruits:horseman_block
+cmd item replace entity TestClient hotbar.4 with recruits:nomad_block
+cmd item replace entity TestClient hotbar.5 with recruits:recruit_block
+cmd item replace entity TestClient hotbar.6 with recruits:recruit_shield_block
+client-step 40 wait_ticks {"ticks":20}
+client hotbar_select {"slot":1}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["recruits:block/bowman_table_bottom","recruits:block/bowman_table_side","recruits:block/bowman_table_top"]}
+client hotbar_select {"slot":2}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["recruits:block/crossbowman_table_bottom","recruits:block/crossbowman_table_side","recruits:block/crossbowman_table_top"]}
+client hotbar_select {"slot":3}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["recruits:block/horseman_table_bottom","recruits:block/horseman_table_side","recruits:block/horseman_table_top"]}
+client hotbar_select {"slot":4}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["recruits:block/nomad_table_bottom","recruits:block/nomad_table_side","recruits:block/nomad_table_top"]}
+client hotbar_select {"slot":5}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["recruits:block/recruit_table_bottom","recruits:block/recruit_table_side","recruits:block/recruit_table_top"]}
+client hotbar_select {"slot":6}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["recruits:block/recruit_shield_table_bottom","recruits:block/recruit_shield_table_side","recruits:block/recruit_shield_table_top"]}
+client open_screen {"screen":"inventory"}
+client screen_move {"dx":160,"dy":0,"rendered":true}
+client screenshot {"name":"recruits-worksite-icons"}
+client close_screen
+client assert_no_render_errors
+stop

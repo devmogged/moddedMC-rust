@@ -1,0 +1,55 @@
+# -Seed 1799152104185914547
+# A real Survival player hires one villager through the Shieldman work block, at frozen game time.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_shield_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1}}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
+bot hotbar 0
+cmd tick freeze
+await 15 The game is frozen
+bot use 1027 101 1025
+await 20 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
+await-cmd 30 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] add cold_hired
+await 12 Added tag
+await-cmd 20 ^Test passed && execute if entity @e[type=recruits:recruit_shieldman,tag=cold_hired]
+cmd clear alice minecraft:emerald 0
+await 12 No items were found|No matching items
+cmd data get entity @e[tag=cold_hired,limit=1] UUID
+await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_damage base get
+await 12 Attack Damage.*is 1(?:\.0+)?\b
+cmd save-all flush
+await 60 Saved the game
+crash
+start frozen
+cmd forceload add 1025 1025
+await-cmd 45 ^Test passed && execute if entity @e[type=recruits:recruit_shieldman,tag=cold_hired] unless entity @a
+cmd data get entity @e[tag=cold_hired,limit=1] UUID
+await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_damage base get
+await 12 Attack Damage.*is 1(?:\.0+)?\b
+reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+stop
