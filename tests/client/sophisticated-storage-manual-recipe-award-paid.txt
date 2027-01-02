@@ -120,6 +120,12 @@ client-step 18 slot_click {"slot":58,"button":0,"mode":"quick_move"}
 completed-clock
 tick 235
 completed-clock
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get entity TestClient XpTotal
+expect following entity data: 0$
 client read_screen
 client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
 client assert_result {"pointer":"/slots/14/count","equals":3}
@@ -127,12 +133,6 @@ client read_screen
 client assert_result {"pointer":"/slots/10/count","equals":0}
 cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{recipesUsed:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"minecraft:gold_ingot_from_smelting_gold_ore":1}} unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed."minecraft:gold_ingot_from_smelting_deepslate_gold_ore" unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ore"}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_DISTINCT_SAME_OUTPUT_NO_AWARD
 expect \bCA_DISTINCT_SAME_OUTPUT_NO_AWARD$
-cmd data get block 4 150 5
-expect following block data:
-cmd data get entity TestClient Inventory
-expect TestClient has the following entity data:
-cmd data get entity TestClient XpTotal
-expect following entity data: 0$
 client close_screen
 tick 5
 completed-clock

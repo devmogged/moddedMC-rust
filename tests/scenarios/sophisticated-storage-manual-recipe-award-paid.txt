@@ -131,14 +131,14 @@ await-cmd 45 ^Completed overworld game time 6681013: 599 tick\(s\)$ && tick quer
 cmd tick sprint 235t
 await 45 commands\.tick\.sprint\.report
 await-cmd 45 ^Completed overworld game time 6681014: 834 tick\(s\)$ && tick query completed 6681014
+await-cmd 45 following block data: && data get block 4 150 5
+await-cmd 45 CookAwardPay has the following entity data: && data get entity CookAwardPay Inventory
+await-cmd 45 following entity data: 0$ && data get entity CookAwardPay XpTotal
 bot expect inventory-within 12 slot 14 minecraft:gold_ingot 3
 await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 3$
 bot expect inventory-within 12 slot 10 minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
 await-cmd 45 \bCA_DISTINCT_SAME_OUTPUT_NO_AWARD$ && execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking"{recipesUsed:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"minecraft:gold_ingot_from_smelting_gold_ore":1}} unless data block 4 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipesUsed."minecraft:gold_ingot_from_smelting_deepslate_gold_ore" unless data entity CookAwardPay Inventory[{id:"minecraft:raw_gold"}] unless data entity CookAwardPay Inventory[{id:"minecraft:gold_ore"}] unless data entity CookAwardPay Inventory[{id:"minecraft:coal"}] if entity @a[name=CookAwardPay,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity CookAwardPay Inventory[{id:"minecraft:paper"}] unless data entity CookAwardPay Inventory[{id:"minecraft:feather"}] if data entity CookAwardPay Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_DISTINCT_SAME_OUTPUT_NO_AWARD
-await-cmd 45 following block data: && data get block 4 150 5
-await-cmd 45 CookAwardPay has the following entity data: && data get entity CookAwardPay Inventory
-await-cmd 45 following entity data: 0$ && data get entity CookAwardPay XpTotal
 bot inventory-close
 await 15 ^\[bot\] did: inventory-close$
 cmd tick sprint 5t
