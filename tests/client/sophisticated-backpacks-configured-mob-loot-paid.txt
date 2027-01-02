@@ -1,0 +1,234 @@
+# packages: sophisticated-backpacks.mmc
+# Configured ordinary vanilla spawn callbacks: paid eggs, explicit full table, null eligibility and omitted default species.
+seed 7635
+area 0 148 0 15 159 15
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-backpacks-configured-mob-loot-paid.json sophisticated-backpacks/entity-backpacks.json
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 10 150 4 if loaded 4 150 10
+expect ^Test passed$
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd weather clear
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 2
+cmd execute if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless entity @e[type=minecraft:creeper,tag=MapArrows] if block 10 149 4 minecraft:smooth_stone if block 10 150 4 minecraft:air unless entity @e[type=minecraft:witch,tag=MapEmpty] if block 4 149 10 minecraft:smooth_stone if block 4 150 10 minecraft:air unless entity @e[type=minecraft:enderman,tag=MapExcluded] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MOBMAP_ARENA_READY
+expect \bMOBMAP_ARENA_READY$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:creeper_spawn_egg[minecraft:custom_data={MobMapPaid:7631},minecraft:custom_name={text:"MapArrows"},minecraft:entity_data={id:"minecraft:creeper",NoAI:1b,PersistenceRequired:1b,Tags:["MapArrows"]}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:witch_spawn_egg[minecraft:custom_data={MobMapPaid:7632},minecraft:custom_name={text:"MapEmpty"},minecraft:entity_data={id:"minecraft:witch",NoAI:1b,PersistenceRequired:1b,Tags:["MapEmpty"]}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:enderman_spawn_egg[minecraft:custom_data={MobMapPaid:7633},minecraft:custom_name={text:"MapExcluded"},minecraft:entity_data={id:"minecraft:enderman",NoAI:1b,PersistenceRequired:1b,Tags:["MapExcluded"]}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:bread[minecraft:custom_data={MobMapPaid:7634}] 3
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:enderman_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7633}}}] unless entity @e[type=minecraft:creeper,tag=MapArrows] unless entity @e[type=minecraft:witch,tag=MapEmpty] unless entity @e[type=minecraft:enderman,tag=MapExcluded] run say MOBMAP_REAL_FUNDS
+expect \bMOBMAP_REAL_FUNDS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 4.5 150 2.25 0 -20
+client wait_position {"pos":[4.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,4],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:enderman_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7633}}}] unless entity @e[type=minecraft:creeper,tag=MapArrows] unless entity @e[type=minecraft:witch,tag=MapEmpty] unless entity @e[type=minecraft:enderman,tag=MapExcluded] run say MOBMAP_MAPARROWS_PRE
+expect \bMOBMAP_MAPARROWS_PRE$
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 21 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:enderman_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7633}}}] unless entity @e[type=minecraft:witch,tag=MapEmpty] unless entity @e[type=minecraft:enderman,tag=MapExcluded] run say MOBMAP_MAPARROWS_PAID
+expect \bMOBMAP_MAPARROWS_PAID$
+cmd execute if entity @e[type=minecraft:creeper,tag=MapArrows]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] UUID
+expect MapArrows has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] Pos
+expect MapArrows has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest
+expect MapArrows has the following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents"
+expect MapArrows has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 10.5 150 2.25 0 -20
+client wait_position {"pos":[10.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[10.5,149.99,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,4],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:enderman_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7633}}}] unless entity @e[type=minecraft:witch,tag=MapEmpty] unless entity @e[type=minecraft:enderman,tag=MapExcluded] run say MOBMAP_MAPEMPTY_PRE
+expect \bMOBMAP_MAPEMPTY_PRE$
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 37 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if entity @e[type=minecraft:witch,tag=MapEmpty,x=9.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:witch,tag=MapEmpty,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-13369344,"sophisticatedcore:accent_color":-11427778}}}}}] unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:enderman_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7633}}}] unless entity @e[type=minecraft:enderman,tag=MapExcluded] run say MOBMAP_MAPEMPTY_PAID
+expect \bMOBMAP_MAPEMPTY_PAID$
+cmd execute if entity @e[type=minecraft:witch,tag=MapEmpty]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] UUID
+expect MapEmpty has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] Pos
+expect MapEmpty has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest
+expect MapEmpty has the following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 4.5 150 8.25 0 -20
+client wait_position {"pos":[4.5,150,8.25],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[4.5,149.99,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,10],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if entity @e[type=minecraft:witch,tag=MapEmpty,x=9.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:witch,tag=MapEmpty,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-13369344,"sophisticatedcore:accent_color":-11427778}}}}}] unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:enderman_spawn_egg",count:1,components:{"minecraft:custom_data":{MobMapPaid:7633}}}] unless entity @e[type=minecraft:enderman,tag=MapExcluded] run say MOBMAP_MAPEXCLUDED_PRE
+expect \bMOBMAP_MAPEXCLUDED_PRE$
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 53 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if entity @e[type=minecraft:witch,tag=MapEmpty,x=9.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:witch,tag=MapEmpty,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-13369344,"sophisticatedcore:accent_color":-11427778}}}}}] unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7633}}}] if entity @e[type=minecraft:enderman,tag=MapExcluded,x=3.5,y=149,z=9.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] unless entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack"}}}] unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawned_with_backpack" unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" run say MOBMAP_MAPEXCLUDED_PAID
+expect \bMOBMAP_MAPEXCLUDED_PAID$
+cmd execute if entity @e[type=minecraft:enderman,tag=MapExcluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] UUID
+expect MapExcluded has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] Pos
+expect MapExcluded has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if entity @e[type=minecraft:witch,tag=MapEmpty,x=9.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:witch,tag=MapEmpty,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-13369344,"sophisticatedcore:accent_color":-11427778}}}}}] unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7633}}}] if entity @e[type=minecraft:enderman,tag=MapExcluded,x=3.5,y=149,z=9.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] unless entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack"}}}] unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawned_with_backpack" unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" run say MOBMAP_WARM_ALL
+expect \bMOBMAP_WARM_ALL$
+cmd execute if entity @e[type=minecraft:creeper,tag=MapArrows]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] UUID
+expect MapArrows has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] Pos
+expect MapArrows has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest
+expect MapArrows has the following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents"
+expect MapArrows has the following entity data: \[.*\]$
+cmd execute if entity @e[type=minecraft:witch,tag=MapEmpty]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] UUID
+expect MapEmpty has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] Pos
+expect MapEmpty has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest
+expect MapEmpty has the following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:enderman,tag=MapExcluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] UUID
+expect MapExcluded has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] Pos
+expect MapExcluded has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 53 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if entity @e[type=minecraft:witch,tag=MapEmpty,x=9.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:witch,tag=MapEmpty,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-13369344,"sophisticatedcore:accent_color":-11427778}}}}}] unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7633}}}] if entity @e[type=minecraft:enderman,tag=MapExcluded,x=3.5,y=149,z=9.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] unless entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack"}}}] unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawned_with_backpack" unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" run say MOBMAP_COLD_ALL
+expect \bMOBMAP_COLD_ALL$
+cmd execute if entity @e[type=minecraft:creeper,tag=MapArrows]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] UUID
+expect MapArrows has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] Pos
+expect MapArrows has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest
+expect MapArrows has the following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents"
+expect MapArrows has the following entity data: \[.*\]$
+cmd execute if entity @e[type=minecraft:witch,tag=MapEmpty]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] UUID
+expect MapEmpty has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] Pos
+expect MapEmpty has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest
+expect MapEmpty has the following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:enderman,tag=MapExcluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] UUID
+expect MapExcluded has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] Pos
+expect MapExcluded has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 73 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bread",count:3,components:{"minecraft:custom_data":{MobMapPaid:7634}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7631}}}] if entity @e[type=minecraft:creeper,tag=MapArrows,x=3.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:creeper,tag=MapArrows,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] if data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7632}}}] if entity @e[type=minecraft:witch,tag=MapEmpty,x=9.5,y=149,z=3.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] if entity @e[type=minecraft:witch,tag=MapEmpty,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-13369344,"sophisticatedcore:accent_color":-11427778}}}}}] unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobMapPaid:7633}}}] if entity @e[type=minecraft:enderman,tag=MapExcluded,x=3.5,y=149,z=9.5,dx=2,dy=4,dz=2,limit=1,nbt={NoAI:1b,PersistenceRequired:1b}] unless entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1,nbt={equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack"}}}] unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawned_with_backpack" unless data entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" run say MOBMAP_COLD_TICKED_NO_DUPLICATE
+expect \bMOBMAP_COLD_TICKED_NO_DUPLICATE$
+cmd execute if entity @e[type=minecraft:creeper,tag=MapArrows]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] UUID
+expect MapArrows has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] Pos
+expect MapArrows has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest
+expect MapArrows has the following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:creeper,tag=MapArrows,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents"
+expect MapArrows has the following entity data: \[.*\]$
+cmd execute if entity @e[type=minecraft:witch,tag=MapEmpty]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] UUID
+expect MapEmpty has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] Pos
+expect MapEmpty has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:witch,tag=MapEmpty,limit=1] equipment.chest
+expect MapEmpty has the following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:enderman,tag=MapExcluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] UUID
+expect MapExcluded has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:enderman,tag=MapExcluded,limit=1] Pos
+expect MapExcluded has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client assert_no_render_errors
+client disconnect
+stop

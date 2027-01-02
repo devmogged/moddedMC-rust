@@ -1,0 +1,18 @@
+{
+  "chance": 1,
+  "addLoot": false,
+  "buffHealth": false,
+  "buffWithPotionEffects": false,
+  "equipWithArmor": false,
+  "playJukebox": false,
+  "backpackDropChance": 1,
+  "lootingChanceIncreasePerLevel": 0,
+  "leatherWeight": 0,
+  "copperWeight": 0,
+  "ironWeight": 0,
+  "goldWeight": 0,
+  "diamondWeight": 1,
+  "netheriteWeight": 0,
+  "localDifficultyEffectsBackpackSpawns": false,
+  "dropToFakePlayers": true
+}

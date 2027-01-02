@@ -15600,6 +15600,8 @@ pub struct EquipmentV1 {
     pub wear_armor_slot: unsafe extern "C" fn(EntityRef, i32, Str, u32) -> bool,
     /// Observe direct post-wear or the original accepted multipart pre-wear phase.
     pub on_successful_weapon_wear: unsafe extern "C" fn(Reg, Str, SuccessfulWeaponWearFn) -> i32,
+    /// Register a pure owned-equipment chance rule with the actual lethal actor class.
+    pub on_equipment_drop_actor: unsafe extern "C" fn(Reg, Str, EquipmentDropActorChanceFn) -> i32,
 }
 
 /// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.
@@ -15609,6 +15611,15 @@ pub type PlayerEquipmentAdmissionFn = unsafe extern "C" fn(Str, *const [u8; 16],
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
 pub type EquipmentDropFn = unsafe extern "C" fn(Str, i32, bool, u32, SpawnRandom) -> i32;
 pub type EquipmentDropChanceFn = unsafe extern "C" fn(Str, bool, u32) -> f32;
+/// Canonical saved stack, actor class and native total Looting; NaN delegates.
+pub type EquipmentDropActorChanceFn = unsafe extern "C" fn(Str, u32, u32) -> f32;
+
+pub mod equipment_drop_actor {
+    pub const NON_PLAYER: u32 = 0;
+    pub const CLIENT_BACKED_PLAYER: u32 = 1;
+    pub const SIMULATED_PLAYER: u32 = 2;
+}
+
 pub type EquipmentConversionFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str);
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);

@@ -1,0 +1,467 @@
+# -Seed 7638
+# Ordinary actor-kind Backpack death drops; source-backed paid Create Deployer, real player and uncaused high-side egg fall.
+mods target/mods/create.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-backpacks-fake-player-drop-default-paid.json sophisticated-backpacks/entity-backpacks.json
+start frozen
+await 30 moddedmc: loaded create
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 7638001: 0 tick\(s\)$ && tick query completed 7638001
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7638002: 5 tick\(s\)$ && tick query completed 7638002
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:fall_damage true
+cmd gamerule minecraft:block_drops true
+cmd time set midnight
+cmd weather clear
+await-cmd 30 true$ && gamerule minecraft:mob_drops
+await-cmd 30 true$ && gamerule minecraft:fall_damage
+await-cmd 30 true$ && gamerule minecraft:block_drops
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 160 15 minecraft:air
+cmd setblock 3 152 4 create:creative_motor[facing=east]
+cmd setblock 9 152 4 create:creative_motor[facing=east]
+cmd setblock 4 153 4 minecraft:redstone_block
+cmd setblock 10 153 4 minecraft:redstone_block
+cmd setblock 12 157 12 minecraft:glass
+cmd setblock 12 156 9 minecraft:smooth_stone
+cmd setworldspawn 4 150 2
+cmd tick sprint 20t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7638003: 25 tick\(s\)$ && tick query completed 7638003
+await-cmd 30 \bACTOR_DROP_ARENA$ && execute if loaded 0 149 0 if loaded 15 160 15 if block 4 149 4 minecraft:smooth_stone if block 10 149 4 minecraft:smooth_stone if block 4 149 10 minecraft:smooth_stone if block 10 149 10 minecraft:smooth_stone if block 12 157 12 minecraft:glass if block 12 156 9 minecraft:smooth_stone if block 12 156 11 minecraft:air if block 4 152 4 minecraft:air if block 10 152 4 minecraft:air if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] run say ACTOR_DROP_ARENA
+botstart DropKeeper
+await 30 \[bot\] joined as DropKeeper
+bot physics manual
+cmd gamemode survival DropKeeper
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd item replace entity DropKeeper hotbar.0 with minecraft:creeper_spawn_egg[minecraft:custom_data={ActorDropPaid:76381},minecraft:custom_name={text:"DropReal"},minecraft:entity_data={id:"minecraft:creeper",NoAI:1b,PersistenceRequired:1b,Health:1.0f,Tags:["DropReal"]}] 2
+cmd item replace entity DropKeeper hotbar.1 with minecraft:creeper_spawn_egg[minecraft:custom_data={ActorDropPaid:76382},minecraft:custom_name={text:"DropFake"},minecraft:entity_data={id:"minecraft:creeper",NoAI:1b,PersistenceRequired:1b,Health:1.0f,Tags:["DropFake"]}] 2
+cmd item replace entity DropKeeper hotbar.2 with minecraft:creeper_spawn_egg[minecraft:custom_data={ActorDropPaid:76383},minecraft:custom_name={text:"DropEnv"},minecraft:entity_data={id:"minecraft:creeper",NoAI:1b,PersistenceRequired:1b,Health:1.0f,Tags:["DropEnv"]}] 2
+cmd item replace entity DropKeeper hotbar.3 with create:deployer[minecraft:custom_data={ActorDropPaid:76384}] 2
+cmd item replace entity DropKeeper hotbar.4 with create:wrench[minecraft:custom_data={ActorDropPaid:76385}] 1
+cmd item replace entity DropKeeper hotbar.5 with minecraft:iron_sword[minecraft:custom_data={ActorDropPaid:76386}] 1
+cmd item replace entity DropKeeper hotbar.6 with minecraft:iron_sword[minecraft:custom_data={ActorDropPaid:76387}] 1
+cmd item replace entity DropKeeper hotbar.7 with minecraft:iron_sword[minecraft:custom_data={ActorDropPaid:76388}] 1
+cmd item replace entity DropKeeper hotbar.8 with minecraft:iron_pickaxe[minecraft:custom_data={ActorDropPaid:76389}] 1
+await-cmd 30 \bACTOR_DROP_REAL_FUNDS$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity DropKeeper Inventory[{Slot:3b,id:"create:deployer",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76384}}}] if data entity DropKeeper Inventory[{Slot:5b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity DropKeeper Inventory[{Slot:6b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] if data entity DropKeeper Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity DropKeeper Inventory[{Slot:7b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388}}}] if data entity DropKeeper Inventory[{Slot:8b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76389}}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_REAL_FUNDS
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd tp DropKeeper 4.5 150 4.5 0 -90
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:3}
+bot look-at 4.5 153.25 4.5
+await 15 ^\[bot\] did: look-at 4\.5 153\.25 4\.5$
+bot use 4 153 4 down
+await 15 ^\[bot\] did: use 4 153 4 down$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638004: 49 tick\(s\)$ && tick query completed 7638004
+await-cmd 30 \bACTOR_DROP_DEPLOYER_4_PAID$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data entity DropKeeper Inventory[{Slot:3b,id:"create:deployer",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76384}}}] if data entity DropKeeper Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity DropKeeper Inventory[{Slot:5b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] run say ACTOR_DROP_DEPLOYER_4_PAID
+cmd kinetics 3 152 4 128
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638005: 61 tick\(s\)$ && tick query completed 7638005
+await-cmd 30 Speed=-?128\b && kinetics 4 152 4
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:4}
+bot look-at 4.5 152.25 4.5
+await 15 ^\[bot\] did: look-at 4\.5 152\.25 4\.5$
+bot use 4 152 4 down
+await 15 ^\[bot\] did: use 4 152 4 down$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638006: 81 tick\(s\)$ && tick query completed 7638006
+await-cmd 30 following block data: "PUNCH"$ && data get block 4 152 4 Deployer.Mode
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:5}
+bot look-at 4.5 152.25 4.5
+await 15 ^\[bot\] did: look-at 4\.5 152\.25 4\.5$
+bot use 4 152 4 down
+await 15 ^\[bot\] did: use 4 152 4 down$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638007: 101 tick\(s\)$ && tick query completed 7638007
+await-cmd 30 \bACTOR_DROP_SWORD_4_PAID$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity DropKeeper Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_SWORD_4_PAID
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd tp DropKeeper 10.5 150 4.5 0 -90
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 4.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:3}
+bot look-at 10.5 153.25 4.5
+await 15 ^\[bot\] did: look-at 10\.5 153\.25 4\.5$
+bot use 10 153 4 down
+await 15 ^\[bot\] did: use 10 153 4 down$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638008: 125 tick\(s\)$ && tick query completed 7638008
+await-cmd 30 \bACTOR_DROP_DEPLOYER_10_PAID$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76384}}}] if data entity DropKeeper Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity DropKeeper Inventory[{Slot:6b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] run say ACTOR_DROP_DEPLOYER_10_PAID
+cmd kinetics 9 152 4 128
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638009: 137 tick\(s\)$ && tick query completed 7638009
+await-cmd 30 Speed=-?128\b && kinetics 10 152 4
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:4}
+bot look-at 10.5 152.25 4.5
+await 15 ^\[bot\] did: look-at 10\.5 152\.25 4\.5$
+bot use 10 152 4 down
+await 15 ^\[bot\] did: use 10 152 4 down$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638010: 157 tick\(s\)$ && tick query completed 7638010
+await-cmd 30 following block data: "PUNCH"$ && data get block 10 152 4 Deployer.Mode
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:6}
+bot look-at 10.5 152.25 4.5
+await 15 ^\[bot\] did: look-at 10\.5 152\.25 4\.5$
+bot use 10 152 4 down
+await 15 ^\[bot\] did: use 10 152 4 down$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638011: 177 tick\(s\)$ && tick query completed 7638011
+await-cmd 30 \bACTOR_DROP_SWORD_10_PAID$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] if data entity DropKeeper Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_SWORD_10_PAID
+await-cmd 30 \b10, 152, 4 has the following block data: \{.*\}$ && data get block 10 152 4
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd tp DropKeeper 4.5 150 8.0 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 8 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:0}
+bot look-at 4.5 149.99 10.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 10\.5$
+await-cmd 30 \bACTOR_DROP_REAL_0_BEFORE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_BEFORE
+bot use 4 149 10 up
+await 15 ^\[bot\] did: use 4 149 10 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638012: 193 tick\(s\)$ && tick query completed 7638012
+await-cmd 30 \bACTOR_DROP_REAL_0_BAG_ON_MOB$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropReal,x=4,y=149,z=10,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_BAG_ON_MOB
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:creeper,tag=DropReal]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Pos
+await-cmd 30 following entity data: 1(?:\.0)?f$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:7}
+bot look-at 4.5 150.8 10.5
+await 15 ^\[bot\] did: look-at 4\.5 150\.8 10\.5$
+bot attack minecraft:creeper 4.5 150 10.5
+await 15 ^\[bot\] did: attack minecraft:creeper 4\.5 150 10\.5$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638013: 201 tick\(s\)$ && tick query completed 7638013
+await-cmd 30 \bACTOR_DROP_REAL_0_ONE_PAID_HIT$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal,nbt={Health:1.0f}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_ONE_PAID_HIT
+cmd tp DropKeeper 4.5 150 6.0 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 6 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 32t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638014: 233 tick\(s\)$ && tick query completed 7638014
+await-cmd 30 \bACTOR_DROP_REAL_0_LETHAL_LOOSE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_LETHAL_LOOSE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}]
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Item
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] UUID
+cmd tp DropKeeper 4.5 150 10.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 10.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638015: 263 tick\(s\)$ && tick query completed 7638015
+await-cmd 30 \bACTOR_DROP_REAL_0_PHYSICAL_PICKUP$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] run say ACTOR_DROP_REAL_0_PHYSICAL_PICKUP
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+cmd tp DropKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:1}
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+await-cmd 30 \bACTOR_DROP_FAKE_0_LOCKED_BEFORE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_0_LOCKED_BEFORE
+bot use 4 149 4 up
+await 15 ^\[bot\] did: use 4 149 4 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638016: 279 tick\(s\)$ && tick query completed 7638016
+await-cmd 30 \bACTOR_DROP_FAKE_0_BAG_ON_MOB$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropFake,x=4,y=149,z=4,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_0_BAG_ON_MOB
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:creeper,tag=DropFake]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Pos
+await-cmd 30 following entity data: 1(?:\.0)?f$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd setblock 4 153 4 minecraft:air
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638017: 319 tick\(s\)$ && tick query completed 7638017
+cmd setblock 4 153 4 minecraft:redstone_block
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638018: 335 tick\(s\)$ && tick query completed 7638018
+await-cmd 30 \bACTOR_DROP_FAKE_0_LETHAL_NO_BAG$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_0_LETHAL_NO_BAG
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+cmd tp DropKeeper 12.5 157 9.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 12.5 157 9.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:2}
+bot look-at 12.5 157.5 12.001
+await 15 ^\[bot\] did: look-at 12\.5 157\.5 12\.001$
+await-cmd 30 \bACTOR_DROP_ENV_0_HIGH_SIDE_READY$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air if block 12 149 11 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_0_HIGH_SIDE_READY
+bot use 12 157 12 north
+await 15 ^\[bot\] did: use 12 157 12 north$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638019: 341 tick\(s\)$ && tick query completed 7638019
+await-cmd 30 \bACTOR_DROP_ENV_0_PAID_AIRBORNE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropEnv,x=12,y=154,z=11,dx=1,dy=3,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_0_PAID_AIRBORNE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:creeper,tag=DropEnv]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Pos
+await-cmd 30 following entity data: 1(?:\.0)?f$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd tp DropKeeper 12.5 150 7.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 12.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 50t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638020: 391 tick\(s\)$ && tick query completed 7638020
+await-cmd 30 \bACTOR_DROP_ENV_0_UNCAUSED_NO_BAG$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 149 11 minecraft:smooth_stone run say ACTOR_DROP_ENV_0_UNCAUSED_NO_BAG
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 \bACTOR_DROP_DEFAULT_WARM$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_DEFAULT_WARM
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+await-cmd 30 \b10, 152, 4 has the following block data: \{.*\}$ && data get block 10 152 4
+config-update ../fixtures/sophisticated-backpacks-fake-player-drop-enabled-paid.json sophisticated-backpacks/entity-backpacks.json
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7638021: 391 tick\(s\)$ && tick query completed 7638021
+botstart DropKeeper
+await 30 \[bot\] joined as DropKeeper
+bot physics manual
+cmd gamemode survival DropKeeper
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 \bACTOR_DROP_ENABLED_COLD_BEFORE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_ENABLED_COLD_BEFORE
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+await-cmd 30 \b10, 152, 4 has the following block data: \{.*\}$ && data get block 10 152 4
+cmd tp DropKeeper 10.5 150 8.0 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 8 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:0}
+bot look-at 10.5 149.99 10.5
+await 15 ^\[bot\] did: look-at 10\.5 149\.99 10\.5$
+await-cmd 30 \bACTOR_DROP_REAL_1_BEFORE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_BEFORE
+bot use 10 149 10 up
+await 15 ^\[bot\] did: use 10 149 10 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638022: 407 tick\(s\)$ && tick query completed 7638022
+await-cmd 30 \bACTOR_DROP_REAL_1_BAG_ON_MOB$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropReal,x=10,y=149,z=10,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_BAG_ON_MOB
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:creeper,tag=DropReal]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Pos
+await-cmd 30 following entity data: 1(?:\.0)?f$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:7}
+bot look-at 10.5 150.8 10.5
+await 15 ^\[bot\] did: look-at 10\.5 150\.8 10\.5$
+bot attack minecraft:creeper 10.5 150 10.5
+await 15 ^\[bot\] did: attack minecraft:creeper 10\.5 150 10\.5$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638023: 415 tick\(s\)$ && tick query completed 7638023
+await-cmd 30 \bACTOR_DROP_REAL_1_ONE_PAID_HIT$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal,nbt={Health:1.0f}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_ONE_PAID_HIT
+cmd tp DropKeeper 10.5 150 6.0 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 6 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 32t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638024: 447 tick\(s\)$ && tick query completed 7638024
+await-cmd 30 \bACTOR_DROP_REAL_1_LETHAL_LOOSE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_LETHAL_LOOSE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}]
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Item
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] UUID
+cmd tp DropKeeper 10.5 150 10.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 10.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638025: 477 tick\(s\)$ && tick query completed 7638025
+await-cmd 30 \bACTOR_DROP_REAL_1_PHYSICAL_PICKUP$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] run say ACTOR_DROP_REAL_1_PHYSICAL_PICKUP
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+cmd tp DropKeeper 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:1}
+bot look-at 10.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 10\.5 149\.99 4\.5$
+await-cmd 30 \bACTOR_DROP_FAKE_1_LOCKED_BEFORE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity DropKeeper Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_1_LOCKED_BEFORE
+bot use 10 149 4 up
+await 15 ^\[bot\] did: use 10 149 4 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638026: 493 tick\(s\)$ && tick query completed 7638026
+await-cmd 30 \bACTOR_DROP_FAKE_1_BAG_ON_MOB$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropFake,x=10,y=149,z=4,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_1_BAG_ON_MOB
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:creeper,tag=DropFake]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Pos
+await-cmd 30 following entity data: 1(?:\.0)?f$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest
+await-cmd 30 \b10, 152, 4 has the following block data: \{.*\}$ && data get block 10 152 4
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd setblock 10 153 4 minecraft:air
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638027: 533 tick\(s\)$ && tick query completed 7638027
+cmd setblock 10 153 4 minecraft:redstone_block
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638028: 549 tick\(s\)$ && tick query completed 7638028
+await-cmd 30 \bACTOR_DROP_FAKE_1_LETHAL_OVERFLOW$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] if data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_1_LETHAL_OVERFLOW
+await-cmd 30 \b10, 152, 4 has the following block data: \{.*\}$ && data get block 10 152 4
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+cmd tp DropKeeper 12.5 157 9.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 12.5 157 9.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:2}
+bot look-at 12.5 157.5 12.001
+await 15 ^\[bot\] did: look-at 12\.5 157\.5 12\.001$
+await-cmd 30 \bACTOR_DROP_ENV_1_HIGH_SIDE_READY$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity DropKeeper Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air if block 12 149 11 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_1_HIGH_SIDE_READY
+bot use 12 157 12 north
+await 15 ^\[bot\] did: use 12 157 12 north$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638029: 555 tick\(s\)$ && tick query completed 7638029
+await-cmd 30 \bACTOR_DROP_ENV_1_PAID_AIRBORNE$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropEnv,x=12,y=154,z=11,dx=1,dy=3,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_1_PAID_AIRBORNE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:creeper,tag=DropEnv]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Pos
+await-cmd 30 following entity data: 1(?:\.0)?f$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+cmd tp DropKeeper 12.5 150 7.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 12.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 50t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638030: 605 tick\(s\)$ && tick query completed 7638030
+await-cmd 30 \bACTOR_DROP_ENV_1_UNCAUSED_NO_BAG$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 149 11 minecraft:smooth_stone run say ACTOR_DROP_ENV_1_UNCAUSED_NO_BAG
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 \bACTOR_DROP_ENABLED_WARM$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_ENABLED_WARM
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+await-cmd 30 \b10, 152, 4 has the following block data: \{.*\}$ && data get block 10 152 4
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7638031: 605 tick\(s\)$ && tick query completed 7638031
+botstart DropKeeper
+await 30 \[bot\] joined as DropKeeper
+bot physics manual
+cmd gamemode survival DropKeeper
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 \bACTOR_DROP_ENABLED_COLD_RETAINED$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}}} unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_ENABLED_COLD_RETAINED
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+await-cmd 30 \b10, 152, 4 has the following block data: \{.*\}$ && data get block 10 152 4
+cmd tp DropKeeper 10.5 150 1.75 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 1.75 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity DropKeeper {SelectedItemSlot:8}
+bot look-at 10.5 152.5 4.02
+await 15 ^\[bot\] did: look-at 10\.5 152\.5 4\.02$
+bot dig start 10 152 4 north
+await 15 ^\[bot\] did: dig start 10 152 4 north$
+cmd tick sprint 65t
+await 45 commands\.tick\.sprint\.report
+bot dig finish
+await 15 ^\[bot\] did: dig finish$
+await-cmd 45 ^Completed overworld game time 7638032: 670 tick\(s\)$ && tick query completed 7638032
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638033: 690 tick\(s\)$ && tick query completed 7638033
+await-cmd 30 \bACTOR_DROP_MACHINE_PHYSICAL_EJECTION$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] if block 10 152 4 minecraft:air if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_MACHINE_PHYSICAL_EJECTION
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}]
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Item
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Pos
+cmd tp DropKeeper 10.5 150 4.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 4.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7638034: 730 tick\(s\)$ && tick query completed 7638034
+await-cmd 30 \bACTOR_DROP_FINAL_PHYSICAL_CUSTODY$ && execute if entity @a[name=DropKeeper,gamemode=survival,limit=1] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity DropKeeper Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] if data entity DropKeeper Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}] unless data entity DropKeeper Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity DropKeeper Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if block 10 152 4 minecraft:air if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_FINAL_PHYSICAL_CUSTODY
+await-cmd 30 DropKeeper has the following entity data: \[.*\]$ && data get entity DropKeeper Inventory
+await-cmd 30 DropKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DropKeeper UUID
+await-cmd 30 \b4, 152, 4 has the following block data: \{.*\}$ && data get block 4 152 4
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

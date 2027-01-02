@@ -1,0 +1,532 @@
+# Ordinary actor-kind Backpack death drops; real graphical Survival gestures and actual Create Deployer attack.
+# packages: create.mmc sophisticated-backpacks.mmc
+properties save-player-data=true
+seed 7638
+area 0 148 0 15 162 15
+gamerules deterministic
+config-file ../fixtures/sophisticated-backpacks-fake-player-drop-default-paid.json sophisticated-backpacks/entity-backpacks.json
+start
+expect-startup moddedmc: loaded create
+expect-startup moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+completed-clock
+tick 5
+completed-clock
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:fall_damage true
+cmd gamerule minecraft:block_drops true
+cmd time set midnight
+cmd weather clear
+cmd gamerule minecraft:mob_drops
+expect true$
+cmd gamerule minecraft:fall_damage
+expect true$
+cmd gamerule minecraft:block_drops
+expect true$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 160 15 minecraft:air
+cmd setblock 3 152 4 create:creative_motor[facing=east]
+cmd setblock 9 152 4 create:creative_motor[facing=east]
+cmd setblock 4 153 4 minecraft:redstone_block
+cmd setblock 10 153 4 minecraft:redstone_block
+cmd setblock 12 157 12 minecraft:glass
+cmd setblock 12 156 9 minecraft:smooth_stone
+cmd setworldspawn 4 150 2
+tick 20
+completed-clock
+cmd execute if loaded 0 149 0 if loaded 15 160 15 if block 4 149 4 minecraft:smooth_stone if block 10 149 4 minecraft:smooth_stone if block 4 149 10 minecraft:smooth_stone if block 10 149 10 minecraft:smooth_stone if block 12 157 12 minecraft:glass if block 12 156 9 minecraft:smooth_stone if block 12 156 11 minecraft:air if block 4 152 4 minecraft:air if block 10 152 4 minecraft:air if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] run say ACTOR_DROP_ARENA
+expect \bACTOR_DROP_ARENA$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:creeper_spawn_egg[minecraft:custom_data={ActorDropPaid:76381},minecraft:custom_name={text:"DropReal"},minecraft:entity_data={id:"minecraft:creeper",NoAI:1b,PersistenceRequired:1b,Health:1.0f,Tags:["DropReal"]}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:creeper_spawn_egg[minecraft:custom_data={ActorDropPaid:76382},minecraft:custom_name={text:"DropFake"},minecraft:entity_data={id:"minecraft:creeper",NoAI:1b,PersistenceRequired:1b,Health:1.0f,Tags:["DropFake"]}] 2
+cmd item replace entity TestClient hotbar.2 with minecraft:creeper_spawn_egg[minecraft:custom_data={ActorDropPaid:76383},minecraft:custom_name={text:"DropEnv"},minecraft:entity_data={id:"minecraft:creeper",NoAI:1b,PersistenceRequired:1b,Health:1.0f,Tags:["DropEnv"]}] 2
+cmd item replace entity TestClient hotbar.3 with create:deployer[minecraft:custom_data={ActorDropPaid:76384}] 2
+cmd item replace entity TestClient hotbar.4 with create:wrench[minecraft:custom_data={ActorDropPaid:76385}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_sword[minecraft:custom_data={ActorDropPaid:76386}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:iron_sword[minecraft:custom_data={ActorDropPaid:76387}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:iron_sword[minecraft:custom_data={ActorDropPaid:76388}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:iron_pickaxe[minecraft:custom_data={ActorDropPaid:76389}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:deployer",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76384}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76389}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_REAL_FUNDS
+expect \bACTOR_DROP_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 4.5 150 4.5 0 -90
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[4.5,153.25,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data entity TestClient Inventory[{Slot:3b,id:"create:deployer",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76384}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] run say ACTOR_DROP_DEPLOYER_4_PAID
+expect \bACTOR_DROP_DEPLOYER_4_PAID$
+cmd kinetics 3 152 4 128
+tick 12
+completed-clock
+cmd kinetics 4 152 4
+expect Speed=-?128\b
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[4.5,152.25,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd data get block 4 152 4 Deployer.Mode
+expect following block data: "PUNCH"$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[4.5,152.25,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_SWORD_4_PAID
+expect \bACTOR_DROP_SWORD_4_PAID$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 10.5 150 4.5 0 -90
+client wait_position {"pos":[10.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[10.5,153.25,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,153,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76384}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] run say ACTOR_DROP_DEPLOYER_10_PAID
+expect \bACTOR_DROP_DEPLOYER_10_PAID$
+cmd kinetics 9 152 4 128
+tick 12
+completed-clock
+cmd kinetics 10 152 4
+expect Speed=-?128\b
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[10.5,152.25,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,152,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd data get block 10 152 4 Deployer.Mode
+expect following block data: "PUNCH"$
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+client look_at {"pos":[10.5,152.25,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,152,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_SWORD_10_PAID
+expect \bACTOR_DROP_SWORD_10_PAID$
+cmd data get block 10 152 4
+expect \b10, 152, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 4.5 150 8.0 0 25
+client wait_position {"pos":[4.5,150,8],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[4.5,149.99,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,10]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_BEFORE
+expect \bACTOR_DROP_REAL_0_BEFORE$
+client-step 16 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropReal,x=4,y=149,z=10,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_BAG_ON_MOB
+expect \bACTOR_DROP_REAL_0_BAG_ON_MOB$
+cmd execute if entity @e[type=minecraft:creeper,tag=DropReal]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Health
+expect following entity data: 1(?:\.0)?f$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7}
+expect ^Test passed$
+client look_at {"pos":[4.5,150.8,10.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal,nbt={Health:1.0f}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_ONE_PAID_HIT
+expect \bACTOR_DROP_REAL_0_ONE_PAID_HIT$
+cmd tp TestClient 4.5 150 6.0 0 0
+client wait_position {"pos":[4.5,150,6],"tolerance":0.01}
+client wait_chunks
+tick 32
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}] run say ACTOR_DROP_REAL_0_LETHAL_LOOSE
+expect \bACTOR_DROP_REAL_0_LETHAL_LOOSE$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 4.5 150 10.5 0 0
+client wait_position {"pos":[4.5,150,10.5],"tolerance":0.01}
+client wait_chunks
+tick 30
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] run say ACTOR_DROP_REAL_0_PHYSICAL_PICKUP
+expect \bACTOR_DROP_REAL_0_PHYSICAL_PICKUP$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_0_LOCKED_BEFORE
+expect \bACTOR_DROP_FAKE_0_LOCKED_BEFORE$
+client-step 16 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropFake,x=4,y=149,z=4,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_0_BAG_ON_MOB
+expect \bACTOR_DROP_FAKE_0_BAG_ON_MOB$
+cmd execute if entity @e[type=minecraft:creeper,tag=DropFake]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Health
+expect following entity data: 1(?:\.0)?f$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest
+expect following entity data: \{.*\}$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd setblock 4 153 4 minecraft:air
+tick 40
+completed-clock
+cmd setblock 4 153 4 minecraft:redstone_block
+tick 16
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_0_LETHAL_NO_BAG
+expect \bACTOR_DROP_FAKE_0_LETHAL_NO_BAG$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 12.5 157 9.5 0 25
+client wait_position {"pos":[12.5,157,9.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[12.5,157.5,12.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,157,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:2,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air if block 12 149 11 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_0_HIGH_SIDE_READY
+expect \bACTOR_DROP_ENV_0_HIGH_SIDE_READY$
+client-step 6 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropEnv,x=12,y=154,z=11,dx=1,dy=3,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_0_PAID_AIRBORNE
+expect \bACTOR_DROP_ENV_0_PAID_AIRBORNE$
+cmd execute if entity @e[type=minecraft:creeper,tag=DropEnv]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Health
+expect following entity data: 1(?:\.0)?f$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 12.5 150 7.5 0 0
+client wait_position {"pos":[12.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+tick 50
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 149 11 minecraft:smooth_stone run say ACTOR_DROP_ENV_0_UNCAUSED_NO_BAG
+expect \bACTOR_DROP_ENV_0_UNCAUSED_NO_BAG$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_DEFAULT_WARM
+expect \bACTOR_DROP_DEFAULT_WARM$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+cmd data get block 10 152 4
+expect \b10, 152, 4 has the following block data: \{.*\}$
+config-update ../fixtures/sophisticated-backpacks-fake-player-drop-enabled-paid.json sophisticated-backpacks/entity-backpacks.json
+client disconnect
+restart
+expect-startup moddedmc: loaded create
+expect-startup moddedmc: loaded sophisticated-backpacks
+completed-clock
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":1}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_ENABLED_COLD_BEFORE
+expect \bACTOR_DROP_ENABLED_COLD_BEFORE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+cmd data get block 10 152 4
+expect \b10, 152, 4 has the following block data: \{.*\}$
+cmd tp TestClient 10.5 150 8.0 0 25
+client wait_position {"pos":[10.5,150,8],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[10.5,149.99,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,10]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_BEFORE
+expect \bACTOR_DROP_REAL_1_BEFORE$
+client-step 16 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropReal,x=10,y=149,z=10,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_BAG_ON_MOB
+expect \bACTOR_DROP_REAL_1_BAG_ON_MOB$
+cmd execute if entity @e[type=minecraft:creeper,tag=DropReal]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] Health
+expect following entity data: 1(?:\.0)?f$
+cmd data get entity @e[type=minecraft:creeper,tag=DropReal,limit=1] equipment.chest
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7}
+expect ^Test passed$
+client look_at {"pos":[10.5,150.8,10.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropReal,nbt={Health:1.0f}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_ONE_PAID_HIT
+expect \bACTOR_DROP_REAL_1_ONE_PAID_HIT$
+cmd tp TestClient 10.5 150 6.0 0 0
+client wait_position {"pos":[10.5,150,6],"tolerance":0.01}
+client wait_chunks
+tick 32
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_REAL_1_LETHAL_LOOSE
+expect \bACTOR_DROP_REAL_1_LETHAL_LOOSE$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 10.5 150 10.5 0 0
+client wait_position {"pos":[10.5,150,10.5],"tolerance":0.01}
+client wait_chunks
+tick 30
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] run say ACTOR_DROP_REAL_1_PHYSICAL_PICKUP
+expect \bACTOR_DROP_REAL_1_PHYSICAL_PICKUP$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[10.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_1_LOCKED_BEFORE
+expect \bACTOR_DROP_FAKE_1_LOCKED_BEFORE$
+client-step 16 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropFake,x=10,y=149,z=4,dx=1,dy=4,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_1_BAG_ON_MOB
+expect \bACTOR_DROP_FAKE_1_BAG_ON_MOB$
+cmd execute if entity @e[type=minecraft:creeper,tag=DropFake]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] Health
+expect following entity data: 1(?:\.0)?f$
+cmd data get entity @e[type=minecraft:creeper,tag=DropFake,limit=1] equipment.chest
+expect following entity data: \{.*\}$
+cmd data get block 10 152 4
+expect \b10, 152, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd setblock 10 153 4 minecraft:air
+tick 40
+completed-clock
+cmd setblock 10 153 4 minecraft:redstone_block
+tick 16
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 153 4 minecraft:redstone_block if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless entity @e[type=minecraft:creeper,tag=DropFake] if data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_FAKE_1_LETHAL_OVERFLOW
+expect \bACTOR_DROP_FAKE_1_LETHAL_OVERFLOW$
+cmd data get block 10 152 4
+expect \b10, 152, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 12.5 157 9.5 0 25
+client wait_position {"pos":[12.5,157,9.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[12.5,157.5,12.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,157,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air if block 12 149 11 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_1_HIGH_SIDE_READY
+expect \bACTOR_DROP_ENV_1_HIGH_SIDE_READY$
+client-step 6 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if entity @e[type=minecraft:creeper,tag=DropEnv,x=12,y=154,z=11,dx=1,dy=3,dz=1,limit=1,nbt={NoAI:1b,PersistenceRequired:1b,Health:1.0f,equipment:{chest:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}}] unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."sophisticatedbackpacks:spawn_contents" unless data entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest.components."minecraft:custom_data"."moddedmc:data" if block 12 156 11 minecraft:air if block 12 155 11 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] run say ACTOR_DROP_ENV_1_PAID_AIRBORNE
+expect \bACTOR_DROP_ENV_1_PAID_AIRBORNE$
+cmd execute if entity @e[type=minecraft:creeper,tag=DropEnv]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] Health
+expect following entity data: 1(?:\.0)?f$
+cmd data get entity @e[type=minecraft:creeper,tag=DropEnv,limit=1] equipment.chest
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 12.5 150 7.5 0 0
+client wait_position {"pos":[12.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+tick 50
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless entity @e[type=minecraft:creeper,tag=DropEnv] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if block 12 157 12 minecraft:glass if block 12 156 11 minecraft:air if block 12 149 11 minecraft:smooth_stone run say ACTOR_DROP_ENV_1_UNCAUSED_NO_BAG
+expect \bACTOR_DROP_ENV_1_UNCAUSED_NO_BAG$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_ENABLED_WARM
+expect \bACTOR_DROP_ENABLED_WARM$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+cmd data get block 10 152 4
+expect \b10, 152, 4 has the following block data: \{.*\}$
+client disconnect
+restart
+expect-startup moddedmc: loaded create
+expect-startup moddedmc: loaded sophisticated-backpacks
+completed-clock
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if block 10 152 4 create:deployer[axis_along_first=true,facing=down] if block 4 153 4 minecraft:redstone_block if block 10 153 4 minecraft:redstone_block if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} if data block 10 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if data block 10 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_ENABLED_COLD_RETAINED
+expect \bACTOR_DROP_ENABLED_COLD_RETAINED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+cmd data get block 10 152 4
+expect \b10, 152, 4 has the following block data: \{.*\}$
+cmd tp TestClient 10.5 150 1.75 0 0
+client wait_position {"pos":[10.5,150,1.75],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[10.5,152.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,152,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 65 attack {"ticks":65}
+completed-clock
+tick 20
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 152 4 minecraft:air if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76387}}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_MACHINE_PHYSICAL_EJECTION
+expect \bACTOR_DROP_MACHINE_PHYSICAL_EJECTION$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}},limit=1] Pos
+expect following entity data: \[.*\]$
+cmd tp TestClient 10.5 150 4.5 0 0
+client wait_position {"pos":[10.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+tick 40
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76381}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76382}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76383}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:spawned_with_backpack":1b,"sophisticatedcore:main_color":-15882485,"sophisticatedcore:accent_color":-16777216}}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76388},"minecraft:damage":2}}] if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76387},"minecraft:damage":1}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ActorDropPaid:76386}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76385}}}] if block 10 152 4 minecraft:air if block 4 152 4 create:deployer[axis_along_first=true,facing=down] if data block 4 152 4 {Deployer:{Mode:"PUNCH",HeldItem:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ActorDropPaid:76386},"minecraft:damage":1}}}} unless data block 4 152 4 Deployer.Overflow[{id:"sophisticatedbackpacks:diamond_backpack"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:creeper,tag=DropReal] unless entity @e[type=minecraft:creeper,tag=DropFake] unless entity @e[type=minecraft:creeper,tag=DropEnv] run say ACTOR_DROP_FINAL_PHYSICAL_CUSTODY
+expect \bACTOR_DROP_FINAL_PHYSICAL_CUSTODY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 4 152 4
+expect \b4, 152, 4 has the following block data: \{.*\}$
+client disconnect
+reject-log (?i)panicked|trapped|failed to register
+stop
