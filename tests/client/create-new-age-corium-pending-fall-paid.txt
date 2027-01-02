@@ -1,0 +1,142 @@
+# packages: create.mmc create-new-age.mmc
+# Matching real graphical Survival payment and frozen pending Corium continuation.
+seed 20270130
+area 1024 138 1024 1039 156 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 1024 1024 1039 1039
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if loaded 1028 150 1028 if loaded 1034 150 1028 if loaded 1028 140 1028 run say CORIUM_PENDING_LOADED
+expect \bCORIUM_PENDING_LOADED$
+cmd execute in minecraft:overworld run seed
+expect ^Seed: \[20270130\]$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 1024 140 1024 1039 155 1039 minecraft:air
+cmd fill 1024 139 1024 1039 139 1039 minecraft:obsidian
+cmd fill 1025 149 1025 1037 149 1026 minecraft:stone
+cmd setblock 1028 149 1028 minecraft:obsidian
+cmd setblock 1029 150 1028 minecraft:obsidian
+cmd setblock 1035 150 1028 minecraft:obsidian
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 150 1026.5 0 0
+client wait_position {"pos":[1028.5,150,1026.5],"tolerance":0.05}
+cmd item replace entity TestClient hotbar.0 with create_new_age:corium 2
+expect Replaced a slot on TestClient with \[Corium\]$
+cmd item replace entity TestClient hotbar.1 with create_new_age:solid_corium 2
+expect Replaced a slot on TestClient with \[Solid Corium\]$
+client hotbar_select {"slot":0}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create_new_age:corium",count:2},{Slot:1b,id:"create_new_age:solid_corium",count:2}]}] if block 1028 150 1028 minecraft:air if block 1028 149 1028 minecraft:obsidian if block 1034 150 1028 minecraft:air if block 1034 149 1028 minecraft:air if block 1029 150 1028 minecraft:obsidian if block 1035 150 1028 minecraft:obsidian unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_READY
+expect \bCORIUM_PENDING_READY$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1029.001,150.5,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1029,150,1028],"face":"west"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:2}]}] if block 1028 150 1028 create_new_age:corium if block 1028 149 1028 minecraft:obsidian if block 1034 150 1028 minecraft:air unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_HOT_PAID
+expect \bCORIUM_PENDING_HOT_PAID$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1034.5 150 1026.5 0 0
+client wait_position {"pos":[1034.5,150,1026.5],"tolerance":0.05}
+client hotbar_select {"slot":1}
+client wait_chunks
+client look_at {"pos":[1035.001,150.5,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1035,150,1028],"face":"west"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:1}]}] if block 1028 150 1028 create_new_age:corium if block 1028 149 1028 minecraft:obsidian if block 1034 150 1028 create_new_age:solid_corium if block 1034 149 1028 minecraft:air if block 1028 139 1028 minecraft:obsidian unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_SOLID_PAID
+expect \bCORIUM_PENDING_SOLID_PAID$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:1}]}] if block 1028 150 1028 create_new_age:corium if block 1028 149 1028 minecraft:obsidian if block 1034 150 1028 create_new_age:solid_corium if block 1034 149 1028 minecraft:air if block 1028 139 1028 minecraft:obsidian unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_STABLE
+expect \bCORIUM_PENDING_STABLE$
+cmd clear TestClient create_new_age:corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient create_new_age:solid_corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd setblock 1028 149 1028 minecraft:air
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:1}]}] if block 1028 150 1028 create_new_age:corium if block 1028 149 1028 minecraft:air if block 1028 140 1028 minecraft:air if block 1034 150 1028 create_new_age:solid_corium if block 1034 149 1028 minecraft:air if block 1028 139 1028 minecraft:obsidian unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_SUPPORT_REMOVED
+expect \bCORIUM_PENDING_SUPPORT_REMOVED$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:1}]}] if block 1028 150 1028 create_new_age:corium if block 1028 149 1028 minecraft:air if block 1028 140 1028 minecraft:air if block 1034 150 1028 create_new_age:solid_corium if block 1034 149 1028 minecraft:air if block 1028 139 1028 minecraft:obsidian unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_PENDING_ONE_LEFT
+expect \bCORIUM_PENDING_PENDING_ONE_LEFT$
+cmd clear TestClient create_new_age:corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient create_new_age:solid_corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1028 150 1028 if loaded 1034 150 1028 if loaded 1028 140 1028 run say CORIUM_PENDING_COLD_LOADED
+expect \bCORIUM_PENDING_COLD_LOADED$
+cmd execute in minecraft:overworld run seed
+expect ^Seed: \[20270130\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:1}]}] if block 1028 150 1028 create_new_age:corium if block 1028 149 1028 minecraft:air if block 1028 140 1028 minecraft:air if block 1034 150 1028 create_new_age:solid_corium if block 1034 149 1028 minecraft:air if block 1028 139 1028 minecraft:obsidian unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_COLD_SAME_PENDING
+expect \bCORIUM_PENDING_COLD_SAME_PENDING$
+cmd clear TestClient create_new_age:corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient create_new_age:solid_corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:1}]}] if block 1028 150 1028 minecraft:air if block 1028 149 1028 minecraft:air if block 1028 140 1028 minecraft:air if block 1034 150 1028 create_new_age:solid_corium if block 1034 149 1028 minecraft:air if block 1028 139 1028 minecraft:obsidian if entity @e[type=minecraft:falling_block,x=1028.5,y=149,z=1028.5,distance=..4,nbt={BlockState:{Name:"create_new_age:corium"}}] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_COLD_DUE
+expect \bCORIUM_PENDING_COLD_DUE$
+cmd execute if entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15]
+expect ^Test passed[.,]\s*count:\s*1$
+cmd execute if entity @e[type=minecraft:falling_block,x=1028.5,y=149,z=1028.5,distance=..4,nbt={BlockState:{Name:"create_new_age:corium"}}]
+expect ^Test passed[.,]\s*count:\s*1$
+cmd data get entity @e[type=minecraft:falling_block,x=1028.5,y=149,z=1028.5,distance=..4,nbt={BlockState:{Name:"create_new_age:corium"}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 120
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"create_new_age:corium",count:1},{Slot:1b,id:"create_new_age:solid_corium",count:1}]}] if block 1028 150 1028 minecraft:air if block 1028 149 1028 minecraft:air if block 1028 140 1028 create_new_age:corium if block 1028 141 1028 minecraft:air if block 1034 150 1028 create_new_age:solid_corium if block 1034 149 1028 minecraft:air if block 1028 139 1028 minecraft:obsidian unless entity @e[type=minecraft:falling_block,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] unless entity @e[type=minecraft:item,x=1024,y=139,z=1024,dx=15,dy=19,dz=15] run say CORIUM_PENDING_LANDED
+expect \bCORIUM_PENDING_LANDED$
+cmd clear TestClient create_new_age:corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient create_new_age:solid_corium 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+reject (?i)panicked|trapped|failed to register|dependencies missing
+client disconnect
+stop

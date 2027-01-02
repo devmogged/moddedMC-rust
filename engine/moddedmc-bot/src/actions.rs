@@ -748,6 +748,7 @@ pub async fn perform(
             let entity_id = player.lock().await.entities.target(name, anchor)?;
             send(writer, &SAttack { entity_id }).await
         }
+        ("attack-current", [name, coords @ ..]) => attack_live(player, writer, name, coords).await,
         ("attack-dragon-part", [part, coords @ ..]) => {
             let part = part
                 .parse::<i32>()
@@ -813,6 +814,23 @@ pub async fn perform(
         }
         _ => Err(format!("invalid {verb} arguments")),
     }
+}
+
+#[expect(clippy::print_stdout, reason = "scenario packet observation")]
+async fn attack_live(
+    player: &Mutex<Player>,
+    writer: &Writer,
+    name: &str,
+    coords: &[&str],
+) -> Result<(), String> {
+    let position = vector(coords)?;
+    let (entity_id, uuid, observed) = {
+        let player = player.lock().await;
+        player.entities.current_target(name, position)?
+    };
+    send(writer, &SAttack { entity_id }).await?;
+    println!("[bot] attack-current sent {name} {uuid} at {observed:?}");
+    Ok(())
 }
 
 async fn look(player: &Mutex<Player>, writer: &Writer, yaw: f32, pitch: f32) -> Result<(), String> {
