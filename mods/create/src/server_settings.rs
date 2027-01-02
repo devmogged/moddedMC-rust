@@ -174,6 +174,10 @@ pub(crate) fn mechanical_arm_range() -> i32 {
     startup_config().mechanical_arm_range
 }
 
+pub(crate) fn chain_conveyor_capacity() -> usize {
+    startup_config().chain_conveyor_capacity
+}
+
 pub(crate) fn symmetry_wand_range() -> u32 {
     startup_config().symmetry_wand_range
 }
