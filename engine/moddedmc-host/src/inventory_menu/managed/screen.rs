@@ -11,6 +11,7 @@ use std::{
 
 use moddedmc_api::abi::{self, MENU_INFINITE_ADMIN, MENU_ROUTE_PLAYER_FALLBACK};
 use pumpkin_data::{
+    data_component::DataComponent,
     data_component_impl::{BundleContentsImpl, CustomDataImpl},
     item_stack::ItemStack,
     screen::WindowType,
@@ -25,7 +26,8 @@ use pumpkin_inventory::{
     },
     player::player_inventory::PlayerInventory,
     screen_handler::{
-        InventoryPlayer, MenuAction, ScreenHandler, ScreenHandlerBehaviour, SlotClickEffect,
+        InventoryPlayer, MenuAction, PlayerReturnBefore, PlayerReturnClick,
+        PlayerReturnCommitFence, ScreenHandler, ScreenHandlerBehaviour, SlotClickEffect,
         SlotClickEffects,
     },
     slot::{NormalSlot, Slot},
@@ -357,6 +359,85 @@ fn only_screen_state_changed(state: &State, stacks: &[ItemStack]) -> bool {
             })
 }
 
+/// Only explicit item-name labels in inaccessible, non-action slots may
+/// have changed. No other component, identity, count, or inventory state is ignored.
+fn only_locked_item_names_changed(state: &State, stacks: &[ItemStack], forbidden: u64) -> bool {
+    if state.wide.is_some()
+        || stacks.len() > 54
+        || state.stacks.len() != stacks.len()
+        || state.access.len() != stacks.len()
+        || state.policies.len() != stacks.len()
+        || state.policies.iter().any(|&policy| policy != 0)
+    {
+        return false;
+    }
+    let mut changed = false;
+    let exact = state
+        .stacks
+        .iter()
+        .zip(stacks)
+        .enumerate()
+        .all(|(i, (seed, actual))| {
+            if same_stack(seed, actual) {
+                return true;
+            }
+            changed = true;
+            let access = state.access[i];
+            if access.take
+                || access.insert
+                || (state.controls | state.return_slots | forbidden) & (1 << i) != 0
+                || seed.is_empty()
+                || actual.is_empty()
+            {
+                return false;
+            }
+            let mut seed = seed.clone();
+            let mut actual = actual.clone();
+            for stack in [&mut seed, &mut actual] {
+                if !stack
+                    .patch
+                    .iter()
+                    .any(|(id, value)| *id == DataComponent::ItemName && value.is_some())
+                {
+                    return false;
+                }
+                stack.patch.retain(|(id, _)| *id != DataComponent::ItemName);
+            }
+            same_stack(&seed, &actual)
+        });
+    changed && exact
+}
+
+/// A refreshed locked label may never authorize any other inventory effect.
+fn exact_player_return(
+    before: &PlayerSnapshot,
+    after: &PlayerSnapshot,
+    slot: usize,
+    old_cursor: &ItemStack,
+    new_cursor: &ItemStack,
+) -> bool {
+    let equipment = &before.equipment().equipment;
+    let after_equipment = &after.equipment().equipment;
+    slot < PlayerInventory::MAIN_SIZE
+        && !old_cursor.is_empty()
+        && new_cursor.is_empty()
+        && before.main()[slot].is_empty()
+        && same_stack(&after.main()[slot], old_cursor)
+        && before.selected() == after.selected()
+        && equipment.len() == after_equipment.len()
+        && equipment.iter().all(|(slot, stack)| {
+            after_equipment
+                .get(slot)
+                .is_some_and(|other| same_stack(stack, other))
+        })
+        && before
+            .main()
+            .iter()
+            .zip(after.main())
+            .enumerate()
+            .all(|(i, (old, new))| i == slot || same_stack(old, new))
+}
+
 /// Only extraction may change an occupied infinite slot. Restore its exact
 /// original seed after the trial so the persisted bag never gains fake items.
 fn restore_seeds(state: &State, proposed: &mut [ItemStack], admin: bool) -> bool {
@@ -409,6 +490,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     pub(in crate::inventory_menu) hotbar_debit: Option<super::super::hotbar_debit::Capture>,
     catalogue: Option<Catalogue>,
     pending_action: Option<MenuAction>,
+    retired_for_player_return: bool,
     results: Arc<AtomicU64>,
     pub(in crate::inventory_menu) presentation: Option<Presentation>,
     pub(in crate::inventory_menu) search: Option<Search>,
@@ -685,6 +767,7 @@ impl ManagedScreen {
             hotbar_debit: None,
             catalogue: None,
             pending_action: None,
+            retired_for_player_return: false,
             results,
             presentation: None,
             search: None,
@@ -1073,6 +1156,103 @@ impl ManagedScreen {
         slots & !known == 0
     }
 
+    fn stale_locked_labels(&self, state: &State, stacks: &[ItemStack]) -> bool {
+        let forbidden = self.results.load(Ordering::Relaxed)
+            | self.cursor_actions
+            | self.result_actions
+            | self.hotbar_actions
+            | self.offhand_actions
+            | self.cursor_debit_mask
+            | self.paid_control_mask
+            | self
+                .actions
+                .iter()
+                .fold(0, |mask, (slot, _)| mask | (1 << slot));
+        self.access
+            .try_lock()
+            .is_ok_and(|access| *access == state.access)
+            && self
+                .policies
+                .try_lock()
+                .is_ok_and(|policies| *policies == state.policies)
+            && self.seen_wide.try_lock().is_ok_and(|wide| wide.is_none())
+            && only_locked_item_names_changed(state, stacks, forbidden)
+    }
+
+    fn player_return_index(
+        &self,
+        slot: i32,
+        button: i32,
+        action: &SlotActionType,
+        player: &dyn InventoryPlayer,
+        revision: i32,
+    ) -> Option<usize> {
+        let index = usize::try_from(slot).ok()?;
+        let behaviour = &self.inner.behaviour;
+        if self.retired_for_player_return
+            || player.is_spectator()
+            || player.has_infinite_materials()
+            || !Arc::ptr_eq(&self.player_inventory, &player.get_inventory())
+            || button != 0
+            || *action != SlotActionType::Pickup
+            || index < self.inner.count
+            || behaviour.container_slots != self.inner.count
+            || behaviour.slots.len() != self.inner.count + PlayerInventory::MAIN_SIZE
+            || behaviour.sync_handler.is_none()
+            || behaviour.revision.load(Ordering::Relaxed) as i32 != revision
+            || self.catalogue.is_some()
+            || self.pending_action.is_some()
+            || self.inner.wide_drag.is_some()
+            || !behaviour.drag_slots.is_empty()
+        {
+            return None;
+        }
+        Some(index)
+    }
+
+    fn exact_return_before(
+        &self,
+        slot: i32,
+        button: i32,
+        action: &SlotActionType,
+        player: &dyn InventoryPlayer,
+        revision: i32,
+    ) -> Option<PlayerReturnBefore> {
+        let index = self.player_return_index(slot, button, action, player, revision)?;
+        let behaviour = &self.inner.behaviour;
+        let target = behaviour.slots.get(index)?;
+        let trial: Arc<dyn Inventory> = self.trial_player.clone();
+        let physical = target.get_index();
+        let cursor = lock(&behaviour.cursor_stack).clone();
+        let before = PlayerSnapshot::capture(&self.player_inventory);
+        if !Arc::ptr_eq(&target.get_inventory(), &trial)
+            || physical >= PlayerInventory::MAIN_SIZE
+            || cursor.is_empty()
+            || !before.main()[physical].is_empty()
+            || !before.same_state(&PlayerSnapshot::capture(&self.trial_player))
+            || !behaviour
+                .previous_tracked_stacks
+                .get(index)?
+                .received_stack
+                .as_ref()
+                .is_some_and(ItemStack::is_empty)
+            || !behaviour
+                .previous_cursor_stack
+                .received_stack
+                .as_ref()
+                .is_some_and(|stack| same_stack(stack, &cursor))
+        {
+            return None;
+        }
+        Some(PlayerReturnBefore {
+            screen_slot: slot,
+            inventory_slot: physical,
+            revision,
+            player: before,
+            cursor,
+        })
+    }
+
     fn project(&self, state: &State) {
         lock(&self.access).clone_from(&state.access);
         lock(&self.seen_wide).clone_from(&state.wide);
@@ -1161,7 +1341,14 @@ impl ScreenHandler for ManagedScreen {
         }
         self.inner.quick_move(player, slot)
     }
+    fn begin_ordinary_close(&mut self) {
+        self.retired_for_player_return = true;
+    }
+    fn player_return_unretired(&self) -> bool {
+        !self.retired_for_player_return
+    }
     fn on_closed(&mut self, player: &dyn InventoryPlayer) {
+        self.retired_for_player_return = true;
         let persist = Arc::clone(&self.persist);
         pumpkin_inventory::native_menu::settle_cursor(
             player,
@@ -1222,10 +1409,42 @@ impl ScreenHandler for ManagedScreen {
         }
     }
 
-    #[allow(
-        clippy::too_many_lines,
-        reason = "Keep the complete click transaction and its commit order together."
-    )]
+    fn player_return_before(
+        &self,
+        slot: i32,
+        button: i32,
+        action: &SlotActionType,
+        player: &dyn InventoryPlayer,
+        revision: i32,
+    ) -> Option<PlayerReturnBefore> {
+        // Optional pre-listener admission must not take a new blocking
+        // view lock on ordinary controls, other gestures, or a busy mutation.
+        self.player_return_index(slot, button, action, player, revision)?;
+        {
+            let view = self.view.try_lock().ok()?;
+            let state = view.as_ref()?;
+            let stacks = self.trial_inventory.stacks.try_read().ok()?;
+            if !self.stale_locked_labels(state, &stacks) {
+                return None;
+            }
+        }
+        // The ordinary transaction rechecks the live labels and exact preimage
+        // after listeners. Do not hold the optional view lock during capture.
+        self.exact_return_before(slot, button, action, player, revision)
+    }
+
+    fn on_player_return_slot_click(
+        &mut self,
+        slot: i32,
+        button: i32,
+        action: SlotActionType,
+        player: &dyn InventoryPlayer,
+        before: &PlayerReturnBefore,
+        fence: &mut dyn PlayerReturnCommitFence,
+    ) -> PlayerReturnClick {
+        self.checked_slot_click(slot, button, action, player, Some((before, fence)))
+    }
+
     fn on_slot_click(
         &mut self,
         slot: i32,
@@ -1233,12 +1452,40 @@ impl ScreenHandler for ManagedScreen {
         action: SlotActionType,
         player: &dyn InventoryPlayer,
     ) {
+        let _ = self.checked_slot_click(slot, button, action, player, None);
+    }
+}
+
+impl ManagedScreen {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep the complete click transaction and its commit order together."
+    )]
+    fn checked_slot_click(
+        &mut self,
+        slot: i32,
+        button: i32,
+        action: SlotActionType,
+        player: &dyn InventoryPlayer,
+        protected: Option<(&PlayerReturnBefore, &mut dyn PlayerReturnCommitFence)>,
+    ) -> PlayerReturnClick {
+        let (return_before, return_fence) = match protected {
+            Some((before, fence)) => (Some(before), Some(fence)),
+            None => (None, None),
+        };
         self.hotbar_debit = None;
+        if return_before.is_some() && self.retired_for_player_return {
+            return PlayerReturnClick::Refused;
+        }
         if player.is_spectator() || !self.can_use(player) {
-            return;
+            return if return_before.is_some() {
+                PlayerReturnClick::Refused
+            } else {
+                PlayerReturnClick::Ordinary
+            };
         }
         if self.catalogue_click(slot, button, &action) {
-            return;
+            return PlayerReturnClick::Ordinary;
         }
         if let Ok(index) = usize::try_from(slot)
             && self.actions.iter().any(|(slot, _)| *slot == index)
@@ -1252,18 +1499,22 @@ impl ScreenHandler for ManagedScreen {
             } else if action == SlotActionType::Swap {
                 self.pending_action = self.control_hotbar_action(index, button);
             }
-            return;
+            return PlayerReturnClick::Ordinary;
         }
         if let Ok(index) = usize::try_from(slot)
             && index < self.inner.count
             && self.results.load(Ordering::Relaxed) & (1 << index) != 0
             && !matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove)
         {
-            return;
+            return PlayerReturnClick::Ordinary;
         }
         let mut view = lock(&self.view);
         let Some(state) = view.as_mut() else {
-            return;
+            return if return_before.is_some() {
+                PlayerReturnClick::Refused
+            } else {
+                PlayerReturnClick::Ordinary
+            };
         };
         let stale_wide = match (&*lock(&self.seen_wide), &state.wide) {
             (None, None) => false,
@@ -1282,18 +1533,42 @@ impl ScreenHandler for ManagedScreen {
                 !matches && only_screen_state_changed(state, &stacks),
             )
         };
-        if *lock(&self.access) != state.access
+        let stale = *lock(&self.access) != state.access
             || stale_wide
             || *lock(&self.policies) != state.policies
-            || (!projection_matches && !presentation_changed)
-        {
+            || (!projection_matches && !presentation_changed);
+        let exceptional = if stale {
+            return_before.and_then(|expected| {
+                let stacks = self
+                    .trial_inventory
+                    .stacks
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if !self.stale_locked_labels(state, &stacks) {
+                    return None;
+                }
+                let actual =
+                    self.exact_return_before(slot, button, &action, player, expected.revision)?;
+                (actual.screen_slot == expected.screen_slot
+                    && actual.inventory_slot == expected.inventory_slot
+                    && actual.player.same_state(&expected.player)
+                    && same_stack(&actual.cursor, &expected.cursor))
+                .then_some(actual.inventory_slot)
+            })
+        } else {
+            None
+        };
+        if stale && exceptional.is_none() {
+            if return_before.is_some() {
+                return PlayerReturnClick::Refused;
+            }
             self.inner.wide_drag = None;
             self.inner.behaviour.drag_slots.clear();
             self.project(state);
             self.inner.sync_state();
-            return;
+            return PlayerReturnClick::Ordinary;
         }
-        if presentation_changed {
+        if presentation_changed || exceptional.is_some() {
             // Publish the current marker into the trial before the click. The
             // transfer and persistence callback still receive the exact live
             // preimage, including that marker, under the managed view lock.
@@ -1316,6 +1591,13 @@ impl ScreenHandler for ManagedScreen {
         };
         let cursor = self.inner.behaviour.cursor_stack.clone();
         let old_cursor = lock(&cursor).clone();
+        if exceptional.is_some()
+            && !return_before.is_some_and(|expected| {
+                before.same_state(&expected.player) && same_stack(&old_cursor, &expected.cursor)
+            })
+        {
+            return PlayerReturnClick::Refused;
+        }
         let mut effects = Vec::new();
         let infinite = state.policies.iter().any(|&policy| policy != 0);
         let admin = infinite && super::super::is_gamemaster(player);
@@ -1390,7 +1672,7 @@ impl ScreenHandler for ManagedScreen {
             drop(view);
             self.refresh();
             self.inner.sync_state();
-            return;
+            return PlayerReturnClick::Ordinary;
         }
         let changed = if let (Some(before), Some(after)) = (&state.wide, &wide) {
             !before.same(after)
@@ -1398,6 +1680,17 @@ impl ScreenHandler for ManagedScreen {
             !same_stacks(&state.stacks, &proposed)
         };
         let after = PlayerSnapshot::capture(&self.trial_player);
+        if let Some(index) = exceptional
+            && (changed
+                || wide.is_some()
+                || converted.is_some()
+                || infinite
+                || !effects.is_empty()
+                || !exact_player_return(&before, &after, index, &old_cursor, &lock(&cursor)))
+        {
+            *lock(&cursor) = old_cursor;
+            return PlayerReturnClick::Refused;
+        }
         after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
         let new_cursor = lock(&cursor).clone();
         let drops: Vec<_> = effects
@@ -1410,9 +1703,46 @@ impl ScreenHandler for ManagedScreen {
         let player_changed = !before.same_state(&after)
             || !same_stack(&old_cursor, &new_cursor)
             || !drops.is_empty();
-        let save = (changed || player_changed)
+        // No external validity or staged item hook runs under the new fence.
+        // Hold the exact native owner only for the already checked player-only
+        // durable publication, and never wait on the reversed screen locks.
+        let mut lease = match (exceptional, return_fence) {
+            (Some(_), Some(fence)) => fence.try_enter(),
+            _ => None,
+        };
+        if exceptional.is_some()
+            && (lease.is_none()
+                || self.retired_for_player_return
+                || !new_cursor.is_empty()
+                || !same_stack(&new_cursor, &lock(&cursor))
+                || !return_before.is_some_and(|expected| {
+                    expected.revision
+                        == self.inner.behaviour.revision.load(Ordering::Relaxed) as i32
+                }))
+        {
+            *lock(&cursor) = old_cursor;
+            return PlayerReturnClick::Refused;
+        }
+        let mut save = (changed || player_changed)
             .then(|| player.prepare_menu_save(&old_cursor))
             .flatten();
+        let selection = if exceptional.is_some() {
+            // Follow the existing menu-save -> selection ordering. A changed
+            // selected slot or a busy gate refuses the entire staged gesture.
+            let Some(selection) = self.player_inventory.try_selection_gate() else {
+                *lock(&cursor) = old_cursor;
+                return PlayerReturnClick::Refused;
+            };
+            if save.is_none()
+                || !before.same_state(&PlayerSnapshot::capture(&self.player_inventory))
+            {
+                *lock(&cursor) = old_cursor;
+                return PlayerReturnClick::Refused;
+            }
+            Some(selection)
+        } else {
+            None
+        };
         let mut cooking_award = None;
         let committed =
             after.commit_with_inventory_event(&self.player_inventory, &before, player, |after| {
@@ -1450,6 +1780,11 @@ impl ScreenHandler for ManagedScreen {
         } else {
             *lock(&cursor) = old_cursor;
         }
+        if exceptional.is_some() {
+            drop(selection);
+            drop(save.take());
+            drop(lease.take());
+        }
         drop(proposed);
         drop(projected);
         drop(view);
@@ -1479,9 +1814,18 @@ impl ScreenHandler for ManagedScreen {
             if infinite {
                 self.refresh();
             }
-        } else {
+        } else if exceptional.is_none() {
             self.refresh();
             self.inner.sync_state();
+        }
+        if exceptional.is_some() {
+            if committed {
+                PlayerReturnClick::Committed
+            } else {
+                PlayerReturnClick::Refused
+            }
+        } else {
+            PlayerReturnClick::Ordinary
         }
     }
 }
