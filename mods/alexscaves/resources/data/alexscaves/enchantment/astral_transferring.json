@@ -1,0 +1,21 @@
+{
+  "description": {
+    "translate": "enchantment.alexscaves.astral_transferring",
+    "fallback": "Astral Transferring"
+  },
+  "supported_items": "alexscaves:totem_of_possession",
+  "weight": 2,
+  "max_level": 1,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 12
+  },
+  "max_cost": {
+    "base": 41,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "mainhand"
+  ]
+}

@@ -1,0 +1,159 @@
+# Astral Transferring ordinary nonplayer Mob binding, physically paid marked Totems.
+# Three physical bindings and three real held-use episodes: ordinary stronger control, enchanted resistant/weaker control, one stronger eligible transfer. No entity health is written after a physical hit; no binding is seeded on an item. Exact live health, UUID, actual worn hand and cold custody; no exact elapsed player-tick parity claim from waits alone.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add 1024 1024 1071 1039
+await-cmd 40 \bTA_SETUP_CHUNKS$ && execute if loaded 1033 150 1032 if loaded 1043 150 1032 if loaded 1056 150 1033 run say TA_SETUP_CHUNKS
+cmd fill 1026 149 1026 1059 149 1038 minecraft:bedrock
+cmd fill 1026 150 1026 1059 156 1038 minecraft:air
+cmd setworldspawn 1033 150 1035
+cmd summon minecraft:cow 1033.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["at_plain_subject"],UUID:[I;0,0,0,9101],Health:10f}
+cmd attribute @e[type=minecraft:cow,tag=at_plain_subject,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:pig 1036.0 150 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["at_plain_stronger"],UUID:[I;0,0,0,9102],Health:10f}
+cmd summon minecraft:cow 1043.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["at_resist_subject"],UUID:[I;0,0,0,9111],Health:10f}
+cmd attribute @e[type=minecraft:cow,tag=at_resist_subject,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:warden 1043.5 150 1030.0 {NoAI:1b,PersistenceRequired:1b,Tags:["at_resistant"],UUID:[I;0,0,0,9112],Health:500f}
+cmd summon minecraft:pig 1046.0 150 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["at_resist_weaker"],UUID:[I;0,0,0,9113],Health:1f}
+cmd summon minecraft:cow 1053.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["at_astral_subject"],UUID:[I;0,0,0,9121],Health:10f}
+cmd attribute @e[type=minecraft:cow,tag=at_astral_subject,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:pig 1056.0 150 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["at_astral_stronger"],UUID:[I;0,0,0,9122],Health:10f}
+cmd summon minecraft:sheep 1051.5 150 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["at_astral_weaker"],UUID:[I;0,0,0,9123],Health:1f}
+botstart astral_keeper
+await 30 \[bot\] joined as astral_keeper
+bot physics manual
+cmd gamemode survival astral_keeper
+cmd tp astral_keeper 1033.5 150 1035.1 180 0
+await 20 \[bot\] teleported to .*1033\.5.*1035\.1
+await-cmd 30 \bTA_ARENA$ && execute if loaded 1033 150 1032 if loaded 1043 150 1032 if loaded 1056 150 1033 positioned 1033.5 150 1032.5 if entity @e[type=minecraft:cow,tag=at_plain_subject,distance=..0.05,nbt={UUID:[I;0,0,0,9101],Health:10f,NoAI:1b},limit=1] positioned 1036.0 150 1033.5 if entity @e[type=minecraft:pig,tag=at_plain_stronger,distance=..0.05,nbt={UUID:[I;0,0,0,9102],Health:10f,NoAI:1b},limit=1] positioned 1043.5 150 1032.5 if entity @e[type=minecraft:cow,tag=at_resist_subject,distance=..0.05,nbt={UUID:[I;0,0,0,9111],Health:10f,NoAI:1b},limit=1] positioned 1043.5 150 1030.0 if entity @e[type=minecraft:warden,tag=at_resistant,distance=..0.05,nbt={UUID:[I;0,0,0,9112],Health:500f,NoAI:1b},limit=1] positioned 1046.0 150 1033.5 if entity @e[type=minecraft:pig,tag=at_resist_weaker,distance=..0.05,nbt={UUID:[I;0,0,0,9113],Health:1f,NoAI:1b},limit=1] positioned 1053.5 150 1032.5 if entity @e[type=minecraft:cow,tag=at_astral_subject,distance=..0.05,nbt={UUID:[I;0,0,0,9121],Health:10f,NoAI:1b},limit=1] positioned 1056.0 150 1033.5 if entity @e[type=minecraft:pig,tag=at_astral_stronger,distance=..0.05,nbt={UUID:[I;0,0,0,9122],Health:10f,NoAI:1b},limit=1] positioned 1051.5 150 1033.5 if entity @e[type=minecraft:sheep,tag=at_astral_weaker,distance=..0.05,nbt={UUID:[I;0,0,0,9123],Health:1f,NoAI:1b},limit=1] run say TA_ARENA
+cmd item replace entity astral_keeper hotbar.0 with alexscaves:totem_of_possession[minecraft:custom_data={AstralPaid:681201},minecraft:damage=7] 1
+cmd item replace entity astral_keeper hotbar.1 with alexscaves:totem_of_possession[minecraft:custom_data={AstralPaid:681202},minecraft:damage=7] 1
+cmd item replace entity astral_keeper hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={AstralPaid:681203}] 17
+bot hotbar 0
+await-cmd 30 \bTA_FUNDS$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:0,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:0b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681201},"minecraft:damage":7}}] if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202},"minecraft:damage":7}}] unless data entity astral_keeper Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID unless data entity astral_keeper Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID unless data entity astral_keeper Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:astral_transferring" unless data entity astral_keeper Inventory[{Slot:1b}].components."minecraft:enchantments"."alexscaves:astral_transferring" if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] run say TA_FUNDS
+wait 2
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity astral_keeper UUID
+await-cmd 30 following entity data: \{.*\}$ && data get entity astral_keeper Statistics
+bot hotbar 0
+cmd tp astral_keeper 1033.5 150 1035.1 180 0
+await 20 \[bot\] teleported to .*1033\.5.*1035\.1
+wait 2
+bot look-at 1033.5 151.25 1032.5
+bot expect entity cow near 1033.5 150 1032.5 within 0.000001 count 1
+await 30 \[bot\] did: expect entity cow near 1033\.5 150 1032\.5 within 0\.000001 count 1
+bot attack-current cow 1033.5 150 1032.5
+await 8 ^\[bot\] did: attack-current cow 1033\.5 150 1032\.5$
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=at_plain_subject,limit=1] UUID
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_plain_subject,limit=1] Health
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=at_plain_subject,limit=1] last_hurt_by_mob
+await-cmd 30 following entity data: [0-9]+$ && data get entity astral_keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 30 \bTA_PLAIN_BOUND$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:0,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:0b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681201,BoundEntityUUID:[I;0,0,0,9101],BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202},"minecraft:damage":7}}] unless data entity astral_keeper Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:astral_transferring" if data entity @e[type=minecraft:pig,tag=at_plain_stronger,limit=1] {UUID:[I;0,0,0,9102],Health:10f,NoAI:1b} if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] positioned 1036.0 150 1033.5 if entity @e[type=minecraft:pig,tag=at_plain_stronger,distance=..0.05] run say TA_PLAIN_BOUND
+bot use-item main
+await-cmd 30 following entity data: (?:[89]|[1-9][0-9]+)$ && data get entity astral_keeper Inventory[{Slot:0b}].components."minecraft:damage"
+bot release-item
+await 8 \[bot\] did: release-item
+await-cmd 30 \bTA_PLAIN_REFUSED$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:0,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:0b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681201,BoundEntityUUID:[I;0,0,0,9101],BoundEntityTag:{id:"minecraft:cow"}}}}] unless data entity astral_keeper Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:astral_transferring" if data entity @e[type=minecraft:cow,tag=at_plain_subject,limit=1] {UUID:[I;0,0,0,9101],NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_plain_stronger,limit=1] {UUID:[I;0,0,0,9102],Health:10f,NoAI:1b} if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] run say TA_PLAIN_REFUSED
+cmd data modify storage alexscaves:astral_test plain_wear set from entity astral_keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await 15 Modified storage alexscaves:astral_test
+wait 2
+cmd data modify storage alexscaves:astral_test plain_wear set from entity astral_keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await 15 Nothing changed
+await-cmd 30 following entity data: (?:[89]|[1-9][0-9]+)$ && data get entity astral_keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 30 following entity data: \{.*\}$ && data get entity astral_keeper Statistics
+bot hotbar 1
+cmd enchant astral_keeper alexscaves:astral_transferring 1
+await-cmd 30 \bTA_ENCHANTED$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:1,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:0b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681201,BoundEntityUUID:[I;0,0,0,9101],BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202},"minecraft:enchantments":{"alexscaves:astral_transferring":1},"minecraft:damage":7}}] unless data entity astral_keeper Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] run say TA_ENCHANTED
+bot hotbar 1
+cmd tp astral_keeper 1043.5 150 1035.1 180 0
+await 20 \[bot\] teleported to .*1043\.5.*1035\.1
+wait 2
+bot look-at 1043.5 151.25 1032.5
+bot expect entity cow near 1043.5 150 1032.5 within 0.000001 count 1
+await 30 \[bot\] did: expect entity cow near 1043\.5 150 1032\.5 within 0\.000001 count 1
+bot attack-current cow 1043.5 150 1032.5
+await 8 ^\[bot\] did: attack-current cow 1043\.5 150 1032\.5$
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=at_resist_subject,limit=1] UUID
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_resist_subject,limit=1] Health
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=at_resist_subject,limit=1] last_hurt_by_mob
+await-cmd 30 following entity data: [0-9]+$ && data get entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 30 \bTA_RESIST_BOUND$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:1,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202,BoundEntityUUID:[I;0,0,0,9111],BoundEntityTag:{id:"minecraft:cow"}},"minecraft:enchantments":{"alexscaves:astral_transferring":1}}}] if data entity @e[type=minecraft:warden,tag=at_resistant,limit=1] {UUID:[I;0,0,0,9112],Health:500f,NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_resist_weaker,limit=1] {UUID:[I;0,0,0,9113],Health:1f,NoAI:1b} positioned 1043.5 150 1030.0 if entity @e[type=minecraft:warden,tag=at_resistant,distance=..0.05] if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] positioned 1046.0 150 1033.5 if entity @e[type=minecraft:pig,tag=at_resist_weaker,distance=..0.05] run say TA_RESIST_BOUND
+bot use-item main
+await-cmd 30 following entity data: (?:[89]|[1-9][0-9]+)$ && data get entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+bot release-item
+await 8 \[bot\] did: release-item
+await-cmd 30 \bTA_RESIST_REFUSED$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:1,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202,BoundEntityUUID:[I;0,0,0,9111],BoundEntityTag:{id:"minecraft:cow"}},"minecraft:enchantments":{"alexscaves:astral_transferring":1}}}] if data entity @e[type=minecraft:cow,tag=at_resist_subject,limit=1] {UUID:[I;0,0,0,9111],NoAI:1b} if data entity @e[type=minecraft:warden,tag=at_resistant,limit=1] {UUID:[I;0,0,0,9112],Health:500f,NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_resist_weaker,limit=1] {UUID:[I;0,0,0,9113],Health:1f,NoAI:1b} if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] run say TA_RESIST_REFUSED
+cmd data modify storage alexscaves:astral_test resisted_wear set from entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await 15 Modified storage alexscaves:astral_test
+wait 2
+cmd data modify storage alexscaves:astral_test resisted_wear set from entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await 15 Nothing changed
+await-cmd 30 following entity data: (?:[89]|[1-9][0-9]+)$ && data get entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 30 following entity data: \{.*\}$ && data get entity astral_keeper Statistics
+bot hotbar 1
+cmd tp astral_keeper 1053.5 150 1035.1 180 0
+await 20 \[bot\] teleported to .*1053\.5.*1035\.1
+wait 2
+bot look-at 1053.5 151.25 1032.5
+bot expect entity cow near 1053.5 150 1032.5 within 0.000001 count 1
+await 30 \[bot\] did: expect entity cow near 1053\.5 150 1032\.5 within 0\.000001 count 1
+bot attack-current cow 1053.5 150 1032.5
+await 8 ^\[bot\] did: attack-current cow 1053\.5 150 1032\.5$
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] UUID
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] Health
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] last_hurt_by_mob
+await-cmd 30 following entity data: [0-9]+$ && data get entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 30 \bTA_POSITIVE_BOUND$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:1,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202,BoundEntityUUID:[I;0,0,0,9121],BoundEntityTag:{id:"minecraft:cow"}},"minecraft:enchantments":{"alexscaves:astral_transferring":1}}}] if data entity @e[type=minecraft:pig,tag=at_astral_stronger,limit=1] {UUID:[I;0,0,0,9122],Health:10f,NoAI:1b} if data entity @e[type=minecraft:sheep,tag=at_astral_weaker,limit=1] {UUID:[I;0,0,0,9123],Health:1f,NoAI:1b} if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] positioned 1056.0 150 1033.5 if entity @e[type=minecraft:pig,tag=at_astral_stronger,distance=..0.05] run say TA_POSITIVE_BOUND
+bot use-item main
+await-cmd 30 \bTA_TRANSFERRED$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:1,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202,BoundEntityUUID:[I;0,0,0,9122],BoundEntityTag:{id:"minecraft:pig"}},"minecraft:enchantments":{"alexscaves:astral_transferring":1}}}] if data entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] {UUID:[I;0,0,0,9121],NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_astral_stronger,limit=1] {UUID:[I;0,0,0,9122],Health:10f,NoAI:1b} if data entity @e[type=minecraft:sheep,tag=at_astral_weaker,limit=1] {UUID:[I;0,0,0,9123],Health:1f,NoAI:1b} if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] run say TA_TRANSFERRED
+await-cmd 30 following entity data: (?:[89]|[1-9][0-9]+)$ && data get entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+wait 0.6
+bot release-item
+await 8 \[bot\] did: release-item
+await-cmd 30 \bTA_RELEASED$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:1,Health:20f,fall_distance:0d} if data entity astral_keeper Inventory[{Slot:0b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681201,BoundEntityUUID:[I;0,0,0,9101],BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202,BoundEntityUUID:[I;0,0,0,9122],BoundEntityTag:{id:"minecraft:pig"}},"minecraft:enchantments":{"alexscaves:astral_transferring":1}}}] if data entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] {UUID:[I;0,0,0,9121],NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_astral_stronger,limit=1] {UUID:[I;0,0,0,9122],Health:10f,NoAI:1b} if data entity @e[type=minecraft:sheep,tag=at_astral_weaker,limit=1] {UUID:[I;0,0,0,9123],Health:1f,NoAI:1b} if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] run say TA_RELEASED
+await-cmd 30 following entity data: (?:[89]|[1-9][0-9]+)$ && data get entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+cmd data modify storage alexscaves:astral_test resisted_wear set from entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await 15 Modified storage alexscaves:astral_test
+cmd data modify storage alexscaves:astral_test astral_wear set from entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await 15 Modified storage alexscaves:astral_test
+wait 2
+cmd data modify storage alexscaves:astral_test astral_wear set from entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await 15 Nothing changed
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_plain_subject,limit=1] Health
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_resist_subject,limit=1] Health
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity astral_keeper Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity astral_keeper UUID
+await-cmd 30 following entity data: \{.*\}$ && data get entity astral_keeper Statistics
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:pig,tag=at_astral_stronger,limit=1] UUID
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1071 1039
+botstart astral_keeper
+await 30 \[bot\] joined as astral_keeper
+bot physics manual
+bot hotbar 1
+await-cmd 30 \bTA_COLD$ && execute if entity @a[name=astral_keeper,gamemode=survival,limit=1] if data entity astral_keeper {SelectedItemSlot:1,Health:20f,fall_distance:0d} if loaded 1033 150 1032 if loaded 1043 150 1032 if loaded 1056 150 1033 if data entity astral_keeper Inventory[{Slot:0b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681201,BoundEntityUUID:[I;0,0,0,9101],BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity astral_keeper Inventory[{Slot:1b,id:"alexscaves:totem_of_possession",count:1,components:{"minecraft:custom_data":{AstralPaid:681202,BoundEntityUUID:[I;0,0,0,9122],BoundEntityTag:{id:"minecraft:pig"}},"minecraft:enchantments":{"alexscaves:astral_transferring":1}}}] if data entity @e[type=minecraft:cow,tag=at_plain_subject,limit=1] {UUID:[I;0,0,0,9101],NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_plain_stronger,limit=1] {UUID:[I;0,0,0,9102],Health:10f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=at_resist_subject,limit=1] {UUID:[I;0,0,0,9111],NoAI:1b} if data entity @e[type=minecraft:warden,tag=at_resistant,limit=1] {UUID:[I;0,0,0,9112],Health:500f,NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_resist_weaker,limit=1] {UUID:[I;0,0,0,9113],Health:1f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] {UUID:[I;0,0,0,9121],NoAI:1b} if data entity @e[type=minecraft:pig,tag=at_astral_stronger,limit=1] {UUID:[I;0,0,0,9122],Health:10f,NoAI:1b} if data entity @e[type=minecraft:sheep,tag=at_astral_weaker,limit=1] {UUID:[I;0,0,0,9123],Health:1f,NoAI:1b} if data entity astral_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{AstralPaid:681203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{AstralPaid:681203}}}}] run say TA_COLD
+cmd data modify storage alexscaves:astral_test plain_wear set from entity astral_keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await 15 Nothing changed
+cmd data modify storage alexscaves:astral_test astral_wear set from entity astral_keeper Inventory[{Slot:1b}].components."minecraft:damage"
+await 15 Nothing changed
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_plain_subject,limit=1] Health
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_resist_subject,limit=1] Health
+await-cmd 30 following entity data: [1-9](?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:cow,tag=at_astral_subject,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity astral_keeper Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity astral_keeper UUID
+await-cmd 30 following entity data: \{.*\}$ && data get entity astral_keeper Statistics
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:pig,tag=at_astral_stronger,limit=1] UUID
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
