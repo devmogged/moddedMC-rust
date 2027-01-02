@@ -608,6 +608,7 @@ jobs:
             mods/createaddition/src
             mods/curios/resources/data/curios/curios/slots
             tests/fixtures
+            tests/oracle
             tests/scenarios
       - name: Verify pinned importer block data
         run: |
@@ -658,6 +659,8 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             start_suite "repo-rules" node scripts/repo-rules.mjs --base HEAD^1 --head HEAD
           fi
+
+          start_suite "nullscape-verifiers" python3 -B -m unittest discover -s tests/oracle -p 'test_nullscape_*.py'
 
           failed=0
           for name in "${!pids[@]}"; do
