@@ -204,12 +204,22 @@ fn is_fire_resistant(item: &Value) -> bool {
     fastnbt::to_bytes(item).is_ok_and(|bytes| crate::release_armor::fire_resistant(&bytes))
 }
 
+const MAX_CATALYST_STATE_CACHE: usize = 4096;
+
+#[derive(Clone)]
+struct CachedCatalystState {
+    transparent: bool,
+    block_kind: Option<FanProcessingType>,
+    block_id: Box<str>,
+}
+
 #[derive(Default)]
 struct Catalysts {
     generation: u64,
     blocks: HashMap<String, Vec<FanProcessingType>>,
     fluids: HashMap<String, FanProcessingType>,
     transparent: HashSet<String>,
+    state_cache: HashMap<u32, CachedCatalystState>,
 }
 
 static CATALYSTS: Mutex<Option<Catalysts>> = Mutex::new(None);
@@ -273,18 +283,49 @@ impl Catalysts {
             .cloned()
     }
 
-    fn kind_at(&self, world: World<'_>, pos: Pos, selector: &str) -> Option<FanProcessingType> {
-        let id = selector.split('[').next().unwrap_or(selector);
-        let block = self.block_kind(selector);
+    fn state_info(&mut self, content: Content, state: u32) -> CachedCatalystState {
+        if let Some(cached) = self.state_cache.get(&state) {
+            return cached.clone();
+        }
+        let info = if let Some(selector) = content.describe_state(state) {
+            let id = selector.split('[').next().unwrap_or(&selector);
+            CachedCatalystState {
+                transparent: self.transparent.contains(id),
+                block_kind: self.block_kind(&selector),
+                block_id: Box::from(id),
+            }
+        } else {
+            CachedCatalystState {
+                transparent: false,
+                block_kind: None,
+                block_id: Box::from(""),
+            }
+        };
+        if self.state_cache.len() >= MAX_CATALYST_STATE_CACHE {
+            self.state_cache.clear();
+        }
+        self.state_cache.insert(state, info.clone());
+        info
+    }
+
+    fn kind_at_state(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        pos: Pos,
+        state: u32,
+    ) -> Option<FanProcessingType> {
+        let info = self.state_info(content, state);
         let fluid = world
-            .fluid_id(pos)
-            .and_then(|id| self.fluids.get(&id).cloned());
+            .with_fluid_id(pos, |id| self.fluids.get(id).cloned())
+            .flatten();
         // The original registry checks higher priorities first.
-        let native = block
+        let native = info
+            .block_kind
             .into_iter()
             .chain(fluid)
             .max_by_key(FanProcessingType::native_priority);
-        if let Some((id, priority)) = crate::addon_fan::best(world, pos, id)
+        if let Some((id, priority)) = crate::addon_fan::best(world, pos, &info.block_id)
             && native
                 .as_ref()
                 .is_none_or(|kind| priority > kind.native_priority())
@@ -330,11 +371,12 @@ fn flow_limit(
     range: f32,
     face: u8,
     positions: &[Pos],
-    selectors: &[String],
-    transparent: &HashSet<String>,
+    states: &[u32],
+    content: Content,
+    catalysts: &mut Catalysts,
 ) -> f32 {
-    for (i, (&pos, selector)) in positions.iter().zip(selectors).enumerate() {
-        if transparent.contains(selector.split('[').next().unwrap_or_default()) {
+    for (i, (&pos, &state)) in positions.iter().zip(states).enumerate() {
+        if catalysts.state_info(content, state).transparent {
             continue;
         }
         let Some(shape) = world.collision_shape(pos) else {
@@ -363,16 +405,20 @@ pub(crate) fn chute_pull_limit(world: World<'_>, origin: Pos, range: f32) -> f32
     };
     let mut states = [UNLOADED_STATE; 3];
     world.read(positions, &mut states[..len]);
-    let selectors = states[..len]
-        .iter()
-        .map(|&state| content.describe_state(state).unwrap_or_default())
-        .collect::<Vec<_>>();
     let mut cache = CATALYSTS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     refresh_catalysts(&mut cache, resources.generation());
-    cache.as_ref().map_or(0.0, |cat| {
-        flow_limit(world, range, BELOW, positions, &selectors, &cat.transparent)
+    cache.as_mut().map_or(0.0, |cat| {
+        flow_limit(
+            world,
+            range,
+            BELOW,
+            positions,
+            &states[..len],
+            *content,
+            cat,
+        )
     })
 }
 
@@ -400,7 +446,14 @@ pub struct AirCurrent {
 }
 
 impl AirCurrent {
-    fn rebuild(world: World<'_>, origin: Pos, face: u8, speed: f32, catalysts: &Catalysts) -> Self {
+    fn rebuild(
+        world: World<'_>,
+        origin: Pos,
+        face: u8,
+        speed: f32,
+        content: Content,
+        catalysts: &mut Catalysts,
+    ) -> Self {
         let range =
             3.0 + (FAN_DISTANCE as f32 - 3.0) * (speed.abs() / FAN_ROTATION_ARGMAX).min(1.0);
         let len = range.ceil() as usize;
@@ -409,28 +462,20 @@ impl AirCurrent {
             std::array::from_fn(|i| offset(origin, direction.map(|axis| axis * (i as i32 + 1))));
         let mut states = [UNLOADED_STATE; FAN_DISTANCE];
         world.read(&positions[..len], &mut states[..len]);
-        let content = CONTENT.get();
-        let selectors = states[..len]
-            .iter()
-            .map(|&state| {
-                content
-                    .and_then(|content| content.describe_state(state))
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<_>>();
         let distance = flow_limit(
             world,
             range,
             face,
             &positions[..len],
-            &selectors,
-            &catalysts.transparent,
+            &states[..len],
+            content,
+            catalysts,
         );
         let pushing = speed.is_sign_positive() == positive(face);
-        let mut types: Vec<_> = selectors[..distance.ceil() as usize]
+        let mut types: Vec<_> = states[..distance.ceil() as usize]
             .iter()
             .zip(positions)
-            .map(|(selector, pos)| catalysts.kind_at(world, pos, selector))
+            .map(|(&state, pos)| catalysts.kind_at_state(world, content, pos, state))
             .collect();
         if !pushing {
             types.reverse();
@@ -771,7 +816,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     refresh_catalysts(&mut catalysts, resources.generation());
-    let Some(catalysts) = catalysts.as_ref() else {
+    let Some(catalysts) = catalysts.as_mut() else {
         return;
     };
     let fans = kinetics.take_positions_of(crate::kinetics::KindBucket::Fan);
@@ -795,7 +840,9 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     && flow.block_cooldown > 0
             })
             .unwrap_or_else(|| {
-                Box::new(AirCurrent::rebuild(world, origin, face, speed, catalysts))
+                Box::new(AirCurrent::rebuild(
+                    world, origin, face, speed, *content, catalysts,
+                ))
             });
         flow.block_cooldown -= 1;
         flow.tick_entities(world, &recipes);
@@ -814,9 +861,8 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 }
                 let mut state = [UNLOADED_STATE];
                 world.read(&[pos], &mut state);
-                let Some(kind) = content
-                    .describe_state(state[0])
-                    .and_then(|selector| catalysts.kind_at(world, pos, &selector))
+                let Some(kind) = catalysts
+                    .kind_at_state(world, *content, pos, state[0])
                     .or_else(|| segment.clone())
                 else {
                     continue;

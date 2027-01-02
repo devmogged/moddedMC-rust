@@ -347,10 +347,55 @@ pub(crate) fn register(
     Ok(())
 }
 
+struct PipeStates {
+    by_state: HashMap<u32, (&'static str, bool)>,
+    pipe: [[Option<u32>; 2]; 64],
+    encased: [Option<u32>; 64],
+}
+
+static PIPE_STATES: OnceLock<PipeStates> = OnceLock::new();
+
+fn pipe_states() -> Option<&'static PipeStates> {
+    let content = *CONTENT.get()?;
+    Some(PIPE_STATES.get_or_init(|| {
+        let mut by_state = HashMap::with_capacity(192);
+        let mut pipe = [[None; 2]; 64];
+        let mut encased = [None; 64];
+        let active = active_ids();
+        if active.contains(&PIPE) {
+            for mask in 0u8..64 {
+                for wet in [false, true] {
+                    let sel = format!("{PIPE}[{}]", properties(mask, Some(wet)));
+                    if let Some(id) = content.state(&sel) {
+                        by_state.insert(id, (PIPE, wet));
+                        pipe[usize::from(mask)][usize::from(wet)] = Some(id);
+                    }
+                }
+            }
+        }
+        if active.contains(&ENCASED) {
+            for mask in 0u8..64 {
+                let sel = format!("{ENCASED}[{}]", properties(mask, None));
+                if let Some(id) = content.state(&sel) {
+                    by_state.insert(id, (ENCASED, false));
+                    encased[usize::from(mask)] = Some(id);
+                }
+            }
+        }
+        PipeStates {
+            by_state,
+            pipe,
+            encased,
+        }
+    }))
+}
+
+fn pipe_state_info(state: u32) -> Option<(&'static str, bool)> {
+    pipe_states()?.by_state.get(&state).copied()
+}
+
 fn block_id(state: u32) -> Option<&'static str> {
-    let description = CONTENT.get()?.describe_state(state)?;
-    let name = description.split('[').next()?;
-    active_ids().iter().copied().find(|id| *id == name)
+    pipe_state_info(state).map(|(id, _)| id)
 }
 
 pub(crate) fn is_pipe(state: u32) -> bool {
@@ -400,21 +445,31 @@ fn topology(host: &Host, world: World<'_>, pos: Pos) -> [Connection; 6] {
     }))
 }
 
-fn selector(id: &str, topology: [Connection; 6], wet: bool) -> String {
-    let mask = topology.into_iter().enumerate().fold(0, |mask, (i, conn)| {
-        mask | (u8::from(conn.solid() || (id == ENCASED && conn == Connection::Opening)) << i)
-    });
-    format!("{id}[{}]", properties(mask, (id == PIPE).then_some(wet)))
+fn state_for(id: &str, topology: [Connection; 6], wet: bool) -> Option<u32> {
+    let states = pipe_states()?;
+    let mask = topology
+        .into_iter()
+        .enumerate()
+        .fold(0u8, |mask, (i, conn)| {
+            mask | (u8::from(conn.solid() || (id == ENCASED && conn == Connection::Opening)) << i)
+        });
+    if id == ENCASED {
+        states.encased[usize::from(mask)]
+    } else if id == PIPE {
+        states.pipe[usize::from(mask)][usize::from(wet)]
+    } else {
+        None
+    }
 }
 
 pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     let host = HOST.get()?;
     let id = block_id(args.state)?;
-    CONTENT.get()?.state(&selector(
-        id,
-        topology(host, args.world, args.position),
-        args.world.fluid_id(args.position).as_deref() == Some("minecraft:water"),
-    ))
+    let wet = args
+        .world
+        .with_fluid_id(args.position, |fluid| fluid == "minecraft:water")
+        .unwrap_or(false);
+    state_for(id, topology(host, args.world, args.position), wet)
 }
 
 /// Use glass directly on a copper pipe, preserving every in-flight stack and
@@ -441,9 +496,6 @@ pub(crate) fn use_block(event: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(id) = block_id(event.state) else {
             return BlockUseResult::Pass;
         };
-        let Some(content) = CONTENT.get() else {
-            return BlockUseResult::Pass;
-        };
         let mut seen = std::collections::HashSet::new();
         let mut queue = vec![event.position];
         let mut fixed = false;
@@ -451,16 +503,13 @@ pub(crate) fn use_block(event: &mut UseBlock<'_>) -> BlockUseResult {
             if !seen.insert(pos) {
                 continue;
             }
-            let Some(state) =
-                state_at(event.world, pos).filter(|&state| block_id(state) == Some(id))
-            else {
+            let Some((state, wet)) = state_at(event.world, pos).and_then(|state| {
+                let (block, wet) = pipe_state_info(state)?;
+                (block == id).then_some((state, wet))
+            }) else {
                 continue;
             };
-            let wet = content
-                .describe_state(state)
-                .is_some_and(|value| value.contains("waterlogged=true"));
-            if let Some(target) =
-                content.state(&selector(id, topology(host, event.world, pos), wet))
+            if let Some(target) = state_for(id, topology(host, event.world, pos), wet)
                 && target != state
             {
                 fixed |= event.world.compare_state(pos, state, target);
@@ -487,11 +536,7 @@ pub(crate) fn use_block(event: &mut UseBlock<'_>) -> BlockUseResult {
         if snapshot.state != event.state || PipeState::read(&snapshot.nbt).is_none() {
             return None;
         }
-        let target = CONTENT.get()?.state(&selector(
-            ENCASED,
-            topology(host, event.world, event.position),
-            false,
-        ))?;
+        let target = state_for(ENCASED, topology(host, event.world, event.position), false)?;
         let after = if event.creative {
             before.clone()
         } else if event.stack.count() == 1 {
@@ -923,7 +968,7 @@ fn break_pipe(
     drop_block: bool,
     overload: bool,
 ) -> bool {
-    let Some(id) = block_id(snapshot.state) else {
+    let Some((id, wet)) = pipe_state_info(snapshot.state) else {
         return false;
     };
     let mut stacks: Vec<Vec<u8>> = match pipe
@@ -944,9 +989,6 @@ fn break_pipe(
     let Some(content) = CONTENT.get() else {
         return false;
     };
-    let wet = content
-        .describe_state(snapshot.state)
-        .is_some_and(|s| s.contains("waterlogged=true"));
     let Some(replacement_state) = content.state(if wet {
         "minecraft:water[level=0]"
     } else {
@@ -1411,11 +1453,9 @@ fn clear_visual(host: &Host, world: World<'_>, visual: &mut Visual) {
 
 fn tick_one(host: &Host, world: World<'_>, pos: Pos, time: i64, visual: &mut Visual) -> Option<()> {
     let state = state_at(world, pos)?;
-    let id = block_id(state)?;
+    let (id, wet) = pipe_state_info(state)?;
     let topology = topology(host, world, pos);
-    let content = CONTENT.get()?;
-    let wet = content.describe_state(state)?.contains("waterlogged=true");
-    if let Some(next) = content.state(&selector(id, topology, wet))
+    if let Some(next) = state_for(id, topology, wet)
         && next != state
     {
         world.compare_state(pos, state, next);

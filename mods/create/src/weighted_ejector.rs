@@ -409,15 +409,17 @@ fn release_drop_velocity(flight: &Flight, tick: f64) -> Option<[f64; 3]> {
 }
 
 fn loaded_air(world: moddedmc_api::content::World<'_>, position: moddedmc_api::Pos) -> bool {
-    world
-        .block_state(position)
-        .and_then(|state| crate::CONTENT.get()?.describe_state(state))
-        .is_some_and(|name| {
-            matches!(
-                name.as_str(),
-                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
-            )
-        })
+    static AIR_STATES: std::sync::OnceLock<[Option<u32>; 3]> = std::sync::OnceLock::new();
+    let Some(state) = world.block_state(position) else {
+        return false;
+    };
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let air = AIR_STATES.get_or_init(|| {
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id))
+    });
+    air.contains(&Some(state))
 }
 
 // A clear-air endpoint has no external inventory owner. Keep the source's
