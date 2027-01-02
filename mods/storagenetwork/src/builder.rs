@@ -137,11 +137,10 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
     }
     let build_at = topology::neighbor(clicked, face)?;
     let before = fluid_world::require().ok()?.inspect(ctx.world, build_at)?;
-    if !before.liquid_block
-        && !matches!(
-            api.content.describe_state(before.state)?.as_str(),
-            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
-        )
+    // The released interaction considers any empty block, but placeStateSafe
+    // actually pays only ordinary AIR or a liquid block. Cave/void air never
+    // reaches the registered provider debit.
+    if !before.liquid_block && api.content.describe_state(before.state)?.as_str() != "minecraft:air"
     {
         return None;
     }

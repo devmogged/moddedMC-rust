@@ -1,0 +1,250 @@
+# Ordinary released SSN Builder exact air / cave-air / void-air / torch / source-water physical survival custody.
+# packages: storagenetwork.mmc sophisticated-storage.mmc
+# -Seed 6678
+mods target/mods/storagenetwork.mmc
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6678001: 0 tick\(s\)$ && tick query completed 6678001
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6678002: 5 tick\(s\)$ && tick query completed 6678002
+await-cmd 30 \bBUILDER_EDGES_LOADED$ && execute if loaded 1026 150 1027 if loaded 1030 150 1030 run say BUILDER_EDGES_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 149 1024 1036 149 1036 minecraft:stone
+cmd fill 1024 150 1024 1036 155 1036 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1025 150 1027 minecraft:oak_log[axis=x]
+cmd setblock 1025 150 1029 minecraft:stone
+cmd setblock 1026 150 1029 minecraft:stone
+cmd setblock 1027 150 1029 minecraft:stone
+cmd setblock 1028 150 1029 minecraft:stone
+cmd setblock 1025 150 1030 minecraft:cave_air
+cmd setblock 1026 150 1030 minecraft:void_air
+cmd setblock 1027 150 1030 minecraft:torch
+cmd setblock 1029 150 1030 minecraft:stone
+cmd setblock 1031 150 1030 minecraft:stone
+cmd setblock 1030 150 1029 minecraft:stone
+cmd setblock 1030 150 1031 minecraft:stone
+cmd setblock 1030 150 1030 minecraft:water[level=0]
+cmd setworldspawn 1028 150 1024
+botstart BuilderKeeper
+await 30 \[bot\] joined as BuilderKeeper
+bot physics manual
+cmd gamemode survival BuilderKeeper
+cmd tp BuilderKeeper 1028.5 150 1024.5 0 25
+await 20 \[bot\] teleported to .*
+cmd item replace entity BuilderKeeper hotbar.0 with storagenetwork:builder_remote[minecraft:custom_data={BuilderOwner:6678001}] 1
+cmd item replace entity BuilderKeeper hotbar.1 with minecraft:oak_log[minecraft:custom_data={BuilderMark:6678002}] 3
+cmd item replace entity BuilderKeeper hotbar.2 with minecraft:birch_log[minecraft:custom_data={BuilderDecoy:6678003}] 2
+cmd item replace entity BuilderKeeper hotbar.4 with minecraft:diamond[minecraft:custom_data={BuilderControl:6678004}] 1
+await-cmd 30 \bBUILDER_EDGES_FUNDED$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if data entity BuilderKeeper Inventory[{Slot:1b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data entity BuilderKeeper Inventory[{Slot:2b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] unless data block 1028 150 1027 Items[0] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_FUNDED
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 150.5 1027.02
+await 15 ^\[bot\] did: look-at 1028\.5 150\.5 1027\.02$
+bot use 1028 150 1027 north
+await 15 ^\[bot\] did: use 1028 150 1027 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678003: 25 tick\(s\)$ && tick query completed 6678003
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 64 minecraft:oak_log 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:oak_log 3$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot inventory-click 7 swap-1
+await 15 ^\[bot\] did: inventory-click 7 swap-1$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678004: 45 tick\(s\)$ && tick query completed 6678004
+bot expect inventory-within 12 slot 7 minecraft:oak_log 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:oak_log 3$
+bot expect inventory-within 12 slot 64 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:air 0$
+bot expect inventory-within 12 slot 65 minecraft:birch_log 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:birch_log 2$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot inventory-click 8 swap-2
+await 15 ^\[bot\] did: inventory-click 8 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678005: 65 tick\(s\)$ && tick query completed 6678005
+bot expect inventory-within 12 slot 8 minecraft:birch_log 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:birch_log 2$
+bot expect inventory-within 12 slot 65 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bBUILDER_EDGES_BANKED$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_BANKED
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+cmd tp BuilderKeeper 1026.5 150 1024.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 1026.5 150.9 1027.02
+await 15 ^\[bot\] did: look-at 1026\.5 150\.9 1027\.02$
+bot use 1026 150 1027 north
+await 15 ^\[bot\] did: use 1026 150 1027 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678006: 85 tick\(s\)$ && tick query completed 6678006
+await-cmd 30 \bBUILDER_EDGES_BOUND$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote"}].components."minecraft:custom_data"."moddedmc:data" if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_BOUND
+bot look-at 1025.5 150.55 1027.02
+await 15 ^\[bot\] did: look-at 1025\.5 150\.55 1027\.02$
+bot dig start 1025 150 1027 north
+await 15 ^\[bot\] did: dig start 1025 150 1027 north$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 2t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678007: 87 tick\(s\)$ && tick query completed 6678007
+await-cmd 30 \bBUILDER_EDGES_SELECTED$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_SELECTED
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+cmd tp BuilderKeeper 1025.5 150 1032.5 180 20
+await 20 \[bot\] teleported to .*
+bot look-at 1025.5 150.5 1029.99
+await 15 ^\[bot\] did: look-at 1025\.5 150\.5 1029\.99$
+bot use 1025 150 1029 south
+await 15 ^\[bot\] did: use 1025 150 1029 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678008: 107 tick\(s\)$ && tick query completed 6678008
+await-cmd 30 \bBUILDER_EDGES_CAVE_REFUSED$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_CAVE_REFUSED
+cmd tp BuilderKeeper 1026.5 150 1032.5 180 20
+await 20 \[bot\] teleported to .*
+bot look-at 1026.5 150.5 1029.99
+await 15 ^\[bot\] did: look-at 1026\.5 150\.5 1029\.99$
+bot use 1026 150 1029 south
+await 15 ^\[bot\] did: use 1026 150 1029 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678009: 127 tick\(s\)$ && tick query completed 6678009
+await-cmd 30 \bBUILDER_EDGES_VOID_REFUSED$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_VOID_REFUSED
+cmd tp BuilderKeeper 1027.5 150 1032.5 180 20
+await 20 \[bot\] teleported to .*
+bot look-at 1027.15 150.92 1029.99
+await 15 ^\[bot\] did: look-at 1027\.15 150\.92 1029\.99$
+bot use 1027 150 1029 south
+await 15 ^\[bot\] did: use 1027 150 1029 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678010: 147 tick\(s\)$ && tick query completed 6678010
+await-cmd 30 \bBUILDER_EDGES_TORCH_REFUSED$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_TORCH_REFUSED
+cmd tp BuilderKeeper 1028.5 150 1032.5 180 20
+await 20 \[bot\] teleported to .*
+bot look-at 1028.5 150.55 1029.99
+await 15 ^\[bot\] did: look-at 1028\.5 150\.55 1029\.99$
+bot use 1028 150 1029 south
+await 15 ^\[bot\] did: use 1028 150 1029 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678011: 167 tick\(s\)$ && tick query completed 6678011
+await-cmd 30 \bBUILDER_EDGES_AIR_PAID$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_AIR_PAID
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6678012: 167 tick\(s\)$ && tick query completed 6678012
+botstart BuilderKeeper
+await 30 \[bot\] joined as BuilderKeeper
+bot physics manual
+await-cmd 30 \bBUILDER_EDGES_AIR_COLD$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_AIR_COLD
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+cmd tp BuilderKeeper 1030.5 151 1031.5 180 55
+await 20 \[bot\] teleported to .*
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 1030.5 149.99 1030.5
+await 15 ^\[bot\] did: look-at 1030\.5 149\.99 1030\.5$
+bot use 1030 149 1030 up
+await 15 ^\[bot\] did: use 1030 149 1030 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678013: 187 tick\(s\)$ && tick query completed 6678013
+await-cmd 30 \bBUILDER_EDGES_WATER_PAID$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_WATER_PAID
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6678014: 187 tick\(s\)$ && tick query completed 6678014
+botstart BuilderKeeper
+await 30 \[bot\] joined as BuilderKeeper
+bot physics manual
+await-cmd 30 \bBUILDER_EDGES_WATER_COLD$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity BuilderKeeper Inventory[{id:"minecraft:oak_log"}] unless data entity BuilderKeeper Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_WATER_COLD
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+cmd tp BuilderKeeper 1028.5 150 1024.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 150.5 1027.02
+await 15 ^\[bot\] did: look-at 1028\.5 150\.5 1027\.02$
+bot use 1028 150 1027 north
+await 15 ^\[bot\] did: use 1028 150 1027 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678015: 207 tick\(s\)$ && tick query completed 6678015
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 7 minecraft:oak_log 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 64 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:air 0$
+bot inventory-click 7 swap-1
+await 15 ^\[bot\] did: inventory-click 7 swap-1$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678016: 227 tick\(s\)$ && tick query completed 6678016
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 slot 64 minecraft:oak_log 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 8 minecraft:birch_log 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:birch_log 2$
+bot expect inventory-within 12 slot 65 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:air 0$
+bot inventory-click 8 swap-2
+await 15 ^\[bot\] did: inventory-click 8 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6678017: 247 tick\(s\)$ && tick query completed 6678017
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 slot 65 minecraft:birch_log 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:birch_log 2$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bBUILDER_EDGES_RETURNED$ && execute if entity @a[name=BuilderKeeper,gamemode=survival,limit=1] if data entity BuilderKeeper Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity BuilderKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if data entity BuilderKeeper Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data entity BuilderKeeper Inventory[{Slot:2b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 Items[0] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_RETURNED
+await-cmd 30 BuilderKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BuilderKeeper UUID
+await-cmd 30 BuilderKeeper has the following entity data: \[.*\]$ && data get entity BuilderKeeper Inventory
+await-cmd 30 \b1028, 150, 1027 has the following block data: \{.*\}$ && data get block 1028 150 1027
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

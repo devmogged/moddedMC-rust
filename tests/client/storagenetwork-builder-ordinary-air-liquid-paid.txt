@@ -1,0 +1,272 @@
+# Same ordinary released SSN Builder exact physical registered-paid survival controls.
+# packages: storagenetwork.mmc sophisticated-storage.mmc
+properties save-player-data=true
+seed 6678
+area 1024 148 1024 1036 156 1036
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1024 1024 1039 1039
+tick 5
+completed-clock
+cmd execute if loaded 1026 150 1027 if loaded 1030 150 1030 run say BUILDER_EDGES_LOADED
+expect \bBUILDER_EDGES_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 149 1024 1036 149 1036 minecraft:stone
+cmd fill 1024 150 1024 1036 155 1036 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1025 150 1027 minecraft:oak_log[axis=x]
+cmd setblock 1025 150 1029 minecraft:stone
+cmd setblock 1026 150 1029 minecraft:stone
+cmd setblock 1027 150 1029 minecraft:stone
+cmd setblock 1028 150 1029 minecraft:stone
+cmd setblock 1025 150 1030 minecraft:cave_air
+cmd setblock 1026 150 1030 minecraft:void_air
+cmd setblock 1027 150 1030 minecraft:torch
+cmd setblock 1029 150 1030 minecraft:stone
+cmd setblock 1031 150 1030 minecraft:stone
+cmd setblock 1030 150 1029 minecraft:stone
+cmd setblock 1030 150 1031 minecraft:stone
+cmd setblock 1030 150 1030 minecraft:water[level=0]
+cmd setworldspawn 1028 150 1024
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 150 1024.5 0 25
+client wait_position {"pos":[1028.5,150,1024.5],"tolerance":0.01}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:builder_remote[minecraft:custom_data={BuilderOwner:6678001}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log[minecraft:custom_data={BuilderMark:6678002}] 3
+cmd item replace entity TestClient hotbar.2 with minecraft:birch_log[minecraft:custom_data={BuilderDecoy:6678003}] 2
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={BuilderControl:6678004}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] unless data block 1028 150 1027 Items[0] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_FUNDED
+expect \bBUILDER_EDGES_FUNDED$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,150.5,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1027]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 20 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/64/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client-step 20 slot_click {"slot":7,"button":1,"mode":"swap"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/7/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:birch_log"}
+client assert_result {"pointer":"/slots/65/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client-step 20 screen_key {"key":"key.keyboard.3","slot":8}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:birch_log"}
+client assert_result {"pointer":"/slots/8/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/65/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_BANKED
+expect \bBUILDER_EDGES_BANKED$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+cmd tp TestClient 1026.5 150 1024.5 0 25
+client wait_position {"pos":[1026.5,150,1024.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1026.5,150.9,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1027]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote"}].components."minecraft:custom_data"."moddedmc:data" if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_BOUND
+expect \bBUILDER_EDGES_BOUND$
+client look_at {"pos":[1025.5,150.55,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 2 attack {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_SELECTED
+expect \bBUILDER_EDGES_SELECTED$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 150 1032.5 180 20
+client wait_position {"pos":[1025.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client look_at {"pos":[1025.5,150.5,1029.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1029]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_CAVE_REFUSED
+expect \bBUILDER_EDGES_CAVE_REFUSED$
+cmd tp TestClient 1026.5 150 1032.5 180 20
+client wait_position {"pos":[1026.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client look_at {"pos":[1026.5,150.5,1029.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1029]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_VOID_REFUSED
+expect \bBUILDER_EDGES_VOID_REFUSED$
+cmd tp TestClient 1027.5 150 1032.5 180 20
+client wait_position {"pos":[1027.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client look_at {"pos":[1027.15,150.92,1029.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1029]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:air if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_TORCH_REFUSED
+expect \bBUILDER_EDGES_TORCH_REFUSED$
+cmd tp TestClient 1028.5 150 1032.5 180 20
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client look_at {"pos":[1028.5,150.55,1029.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1029]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_AIR_PAID
+expect \bBUILDER_EDGES_AIR_PAID$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:water[level=0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_AIR_COLD
+expect \bBUILDER_EDGES_AIR_COLD$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+cmd tp TestClient 1030.5 151 1031.5 180 55
+client wait_position {"pos":[1030.5,151,1031.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,149.99,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,149,1030]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_WATER_PAID
+expect \bBUILDER_EDGES_WATER_PAID$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 "sophisticatedstorage:shared_bank" unless data block 1028 150 1027 controllerPos unless data block 1028 150 1027 UpgradeItems[0] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] unless data block 1028 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_WATER_COLD
+expect \bBUILDER_EDGES_WATER_COLD$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+cmd tp TestClient 1028.5 150 1024.5 0 25
+client wait_position {"pos":[1028.5,150,1024.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,150.5,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1027]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 20 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+client-step 20 slot_click {"slot":7,"button":1,"mode":"swap"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/64/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:birch_log"}
+client assert_result {"pointer":"/slots/8/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/65/count","equals":0}
+client-step 20 screen_key {"key":"key.keyboard.3","slot":8}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:birch_log"}
+client assert_result {"pointer":"/slots/65/count","equals":2}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{BuilderOwner:6678001,blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{BuilderControl:6678004}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{BuilderMark:6678002}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:birch_log",count:2,components:{"minecraft:custom_data":{BuilderDecoy:6678003}}}] if block 1028 150 1027 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1027 Items[0] if block 1026 150 1027 storagenetwork:master if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if block 1025 150 1027 minecraft:oak_log[axis=x] if block 1025 150 1030 minecraft:cave_air if block 1026 150 1030 minecraft:void_air if block 1027 150 1030 minecraft:torch if block 1028 150 1030 minecraft:oak_log[axis=x] if block 1030 150 1030 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=12,dy=8,dz=12] run say BUILDER_EDGES_RETURNED
+expect \bBUILDER_EDGES_RETURNED$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 1028 150 1027
+expect \b1028, 150, 1027 has the following block data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+stop
